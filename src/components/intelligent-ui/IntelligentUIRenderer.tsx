@@ -8,6 +8,10 @@
 import React, { useState, useMemo, useCallback } from "react"
 import { Sparkles, Code2, Copy, Check, RotateCcw } from "lucide-react"
 import { parseOpenUILang } from "./parser"
+import { inspectOpenUISource } from "./recovery"
+import { openIntelligentSurface } from "@/lib/workbench"
+import { Button } from "@/components/ui/button"
+import { readUIState, saveUIState } from "./state"
 import type {
   OpenUIPrimitive,
   OpenUIValue,
@@ -66,39 +70,54 @@ export interface IntelligentUIRendererProps {
   className?: string
 }
 
-export const IntelligentUIRenderer: React.FC<IntelligentUIRendererProps> = ({
+class GeneratedViewBoundary extends React.Component<{ code: string; children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (this.state.failed) return <div className="wb-panel-stack" role="alert"><strong>This generated view could not render.</strong><p>Your conversation and the source are still available.</p><Button variant="outline" onClick={() => this.setState({ failed: false })}>Retry view</Button><Button variant="outline" onClick={() => openIntelligentSurface(this.props.code)}>Open source in workspace</Button><details><summary>View source</summary><pre>{this.props.code}</pre></details></div>
+    return this.props.children
+  }
+}
+
+export function IntelligentUIRenderer({ code, className }: IntelligentUIRendererProps) {
+  const previous = React.useRef<string | null>(null)
+  const checked = useMemo(() => {
+    const inspection = inspectOpenUISource(code)
+    if (!inspection.complete) return inspection
+    try { const parsed = parseOpenUILang(code); return parsed.rootNode ? { complete: true, error: parsed.errors.length ? `Some parts could not be read: ${parsed.errors[0]}` : undefined } : { complete: false, error: parsed.errors[0] || "No valid root view was found. Open the source to repair it." } }
+    catch { return { complete: false, error: "The generated source could not be parsed. Open the source to repair it." } }
+  }, [code])
+  React.useEffect(() => { if (checked.complete) previous.current = code }, [code, checked.complete])
+  const visible = checked.complete ? code : previous.current
+  return <div className="openui-surface">
+    {checked.error && <div className="wb-panel-stack" role="status"><p>{checked.error}</p><Button variant="outline" onClick={() => openIntelligentSurface(code)}>Open source in workspace</Button><details><summary>View source</summary><pre>{code}</pre></details></div>}
+    {visible && <GeneratedViewBoundary key={visible} code={visible}><IntelligentUIContent code={visible} className={className} /></GeneratedViewBoundary>}
+  </div>
+}
+
+const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
   code,
   className = "",
 }) => {
   const [showRawCode, setShowRawCode] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [copyError, setCopyError] = useState("")
 
   // Parse OpenUI program
   const program = useMemo(() => parseOpenUILang(code), [code])
 
   // Reactive state values for $variables
-  // Reactive state values for $variables
-  const [stateValues, setStateValues] = useState<Record<string, OpenUIPrimitive>>(() => {
-    const init: Record<string, OpenUIPrimitive> = {}
-    for (const [k, v] of program.stateVariables) {
-      init[k] = v
-    }
-    return init
-  })
+  const [stateValues, setStateValues] = useState<Record<string, OpenUIPrimitive>>(() => readUIState(code, program.stateVariables))
 
   // Synchronize state variables when program or code changes
   React.useEffect(() => {
-    const init: Record<string, OpenUIPrimitive> = {}
-    for (const [k, v] of program.stateVariables) {
-      init[k] = v
-    }
-    setStateValues(init)
+    setStateValues(readUIState(code, program.stateVariables))
   }, [code, program])
 
   // Update a single reactive state variable
   const updateState = useCallback((key: string, val: OpenUIPrimitive) => {
-    setStateValues((prev) => ({ ...prev, [key]: val }))
-  }, [])
+    setStateValues((prev) => { const next = { ...prev, [key]: val }; saveUIState(code, next); return next })
+  }, [code])
 
   // Reset state to initial program state
   const resetState = useCallback(() => {
@@ -107,14 +126,15 @@ export const IntelligentUIRenderer: React.FC<IntelligentUIRendererProps> = ({
       init[k] = v
     }
     setStateValues(init)
-  }, [program])
+    saveUIState(code, init)
+  }, [program, code])
 
   // Copy code to clipboard
   const handleCopyCode = useCallback(() => {
     navigator.clipboard.writeText(code).then(() => {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
-    })
+    }).catch(() => setCopyError("Could not copy. Open the source and select the text to copy it."))
   }, [code])
 
   /**
@@ -264,15 +284,21 @@ export const IntelligentUIRenderer: React.FC<IntelligentUIRendererProps> = ({
       argIndex: number,
       fallback: T
     ): T => {
+      const safeValue = (value: OpenUIValue): T => {
+        const resolved = evaluate(value)
+        const structured = ["content", "action", "headers", "rows", "markers", "labels", "values", "options"].includes(propNames[0])
+        if (!structured && resolved !== null && typeof resolved === "object") return JSON.stringify(resolved) as T
+        return resolved as T
+      }
       if (node.props) {
         for (const name of propNames) {
           if (node.props[name] !== undefined) {
-            return evaluate(node.props[name]) as unknown as T
+            return safeValue(node.props[name])
           }
         }
       }
       if (node.args && node.args.length > argIndex && node.args[argIndex] !== undefined) {
-        return evaluate(node.args[argIndex]) as unknown as T
+        return safeValue(node.args[argIndex])
       }
       return fallback
     },
@@ -392,7 +418,7 @@ export const IntelligentUIRenderer: React.FC<IntelligentUIRendererProps> = ({
 
         // Layout: Grid
         if (compName === "grid") {
-          const cols = Number(getProp<number>(compNode, ["columns", "cols"], 999, 2)) || 2
+          const cols = Math.max(1, Math.min(4, Number(getProp<number>(compNode, ["columns", "cols"], 1, 2)) || 2))
           const nonColArgs = rawArgs.filter((a) => {
             const ev = evaluate(a)
             return typeof ev !== "number" || (typeof a === "object" && a !== null)
@@ -905,6 +931,7 @@ export const IntelligentUIRenderer: React.FC<IntelligentUIRendererProps> = ({
 
         {/* Action controls */}
         <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="ghost" onClick={() => openIntelligentSurface(code)}>Open beside chat</Button>
           {program.stateVariables.size > 0 && (
             <button
               type="button"
@@ -947,6 +974,7 @@ export const IntelligentUIRenderer: React.FC<IntelligentUIRendererProps> = ({
       </div>
 
       {/* Raw OpenUI Lang Spec drawer if toggled */}
+      {copyError && <p role="alert" className="wb-error">{copyError}</p>}
       {showRawCode && (
         <div className="p-3 bg-black/60 border-b border-white/[0.08] overflow-x-auto">
           <div className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--muted))] mb-1.5">

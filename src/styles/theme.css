@@ -3,6 +3,7 @@
 @import "./project-workspace.css";
 @import "./daily-work.css";
 @import "./refinement.css";
+@import "./workbench.css";
 @source "../";
 @source "../../index.html";
 
@@ -27,7 +28,7 @@
 .fullscreen-mark .ascii-caption > span { font-family: var(--font-dots); font-size: 48px; }
 .workspace-loading.ascii-loader { min-height: 320px; justify-content: center; }
 .boot-graphic .ascii-loader { width: 100%; }
-@media (prefers-reduced-motion: reduce) { .ascii-glyphs pre { transition: none; } .workspace-inspector { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) { .ascii-glyphs pre { transition: none; } .workspace-inspector { animation: none; }  } }
 
 /* Operations: neutral instruments, native controls, and brief state motion. */
 .project-main { background: hsl(var(--surface)); }
@@ -127,7 +128,7 @@
 @media (max-width: 1200px) { .work-center-grid { grid-template-columns: 1fr; } .work-context-stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 800px) { .work-launch-strip { grid-template-columns: 1fr; } .work-task-queue > li { flex-wrap: wrap; } .work-task-actions { margin-left: 40px; } .work-task-composer { flex-wrap: wrap; } .work-task-composer > input { flex-basis: 100%; } .work-queue-filters { flex-wrap: wrap; } .work-queue-filters > div { flex-basis: 100%; } .work-center-heading { align-items: flex-start; } }
 @media (max-width: 560px) { .work-context-stack { display: flex; } .work-center-heading { flex-direction: column; } }
-@media (prefers-reduced-motion: reduce) { .work-command-center { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) { .work-command-center { animation: none; }  } }
 
 .operations-workspace { height: 100%; overflow: auto; padding: 24px 32px; color: hsl(var(--ink)); }
 .operations-actions, .operations-toolbar, .operations-range { display: flex; align-items: center; gap: 8px; }
@@ -219,7 +220,7 @@
 @media (max-width: 1100px) { .operations-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .operations-grid { grid-template-columns: 1fr; } .memory-composition.has-globe { grid-template-columns: minmax(0, 1fr) 240px; } .has-globe > .memory-detail { grid-column: 2; } }
 @media (max-width: 800px) { .operations-workspace { padding: 24px 16px; } .operations-toolbar { flex-wrap: wrap; } .operations-toolbar > .instrument-label { display: none; } .memory-composition.has-globe { grid-template-columns: 1fr; } .memory-network, .has-globe > .memory-list, .has-globe > .memory-detail { grid-column: 1; grid-row: auto; } .boot-register { gap: 16px; } .memory-network-map { min-height: 240px; } }
 @media (max-width: 480px) { .operations-metrics { grid-template-columns: 1fr; } .operations-panel { padding: 16px; } .operations-readings li { grid-template-columns: 1fr auto; } .operations-readings small { grid-column: 1 / -1; } }
-@media (prefers-reduced-motion: reduce) { .contour-core-active img, .boot-ascii, .boot-register span, .contour-core-active[data-state=thinking] .contour-state-ring { animation: none; } .contour-state-ring, .operations-workspace button, .memory-network button { transition: none; transform: none !important; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) { .contour-core-active img, .boot-ascii, .boot-register span, .contour-core-active[data-state=thinking] .contour-state-ring { animation: none; } .contour-state-ring, .operations-workspace button, .memory-network button { transition: none; transform: none !important; }  } }
 
 @font-face { font-family: "Manrope"; src: url("../assets/fonts/Manrope-Variable.ttf") format("truetype"); font-weight: 200 800; font-display: swap; }
 @font-face { font-family: "Archivo Black"; src: url("../assets/fonts/ArchivoBlack-Regular.ttf") format("truetype"); font-weight: 400 900; font-display: swap; }
@@ -287,14 +288,14 @@
 .animate-shiny-text { animation: none; }
 
 /* Sub-Frame Law: prefers-reduced-motion collapses all continuous motion */
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
+ } }
 
 /* Base resets & theme tokens mapped to Atmospheric Halftone OS */
 :root {
@@ -439,7 +440,7 @@ body {
   -webkit-app-region: no-drag;
 }
 
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) {
   *, ::before, ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -447,7 +448,7 @@ body {
     transition-property: opacity !important;
     scroll-behavior: auto !important;
   }
-}
+ } }
 
 /* ============================================================================
    WATERMELON UI + BENCHO SCOPED DESIGN TOKENS (APPEND-ONLY)

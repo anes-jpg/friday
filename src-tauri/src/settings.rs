@@ -18,7 +18,12 @@ pub struct VoiceSettings { pub profile: String, pub endpoint: String, pub style:
 pub struct ListeningSettings { pub enabled: bool, pub sensitivity: f32 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AppearanceSettings { pub theme: String, pub reduced_motion: bool }
+pub struct AppearanceSettings {
+    pub theme: String,
+    pub reduced_motion: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<String>,
+}
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MonitoringSettings { pub preview_limit: u8, pub storage_limit_gb: f64 }
@@ -55,6 +60,7 @@ pub fn validate(settings: &DesktopSettings) -> Result<(), String> {
     if !settings.daily_spend_cap_usd.is_finite() || settings.daily_spend_cap_usd < 0.0 { return Err("Invalid daily spend cap".into()); }
     if !(1..=4).contains(&settings.monitoring.preview_limit) || !(1.0..=1000.0).contains(&settings.monitoring.storage_limit_gb) || !(0.2..=0.95).contains(&settings.listening.sensitivity) { return Err("Invalid monitoring or listening limits".into()); }
     if !["dark", "bright"].contains(&settings.appearance.theme.as_str()) { return Err("Invalid theme".into()); }
+    if settings.appearance.motion.as_deref().is_some_and(|motion| !["system", "full", "reduced"].contains(&motion)) { return Err("Invalid motion preference".into()); }
     Ok(())
 }
 pub fn profile_url(profile: &ProviderProfile) -> String {
@@ -88,7 +94,7 @@ pub fn load(state: &AppState) -> Result<DesktopSettings, String> {
         profiles: vec![ProviderProfile { id: "primary".into(), name: "Primary provider".into(), base_url: config.base_url, model: config.heavy_model, light_model: config.light_model, api_mode: "chat".into(), has_key: key.is_some(), fallback: false }],
         voice: VoiceSettings { profile: "en_GB-alba-medium".into(), endpoint: "http://127.0.0.1:8880/v1".into(), style: "calm".into() },
         listening: ListeningSettings { enabled: false, sensitivity: 0.55 },
-        appearance: AppearanceSettings { theme: "dark".into(), reduced_motion: false },
+        appearance: AppearanceSettings { theme: "dark".into(), reduced_motion: false, motion: None },
         monitoring: MonitoringSettings { preview_limit: 2, storage_limit_gb: 10.0 }, daily_spend_cap_usd: 5.0,
     };
     validate(&settings)?;
@@ -238,7 +244,7 @@ mod tests {
             profiles: vec![ProviderProfile { id: "one".into(), name: "Friendly label".into(), base_url: "https://example.com/v1".into(), model: "vendor/exact:model".into(), light_model: "small:model".into(), api_mode: "responses".into(), has_key: false, fallback: false }],
             voice: VoiceSettings { profile: "local".into(), endpoint: "http://127.0.0.1:8880/v1".into(), style: "calm".into() },
             listening: ListeningSettings { enabled: true, sensitivity: 0.55 },
-            appearance: AppearanceSettings { theme: "dark".into(), reduced_motion: false },
+            appearance: AppearanceSettings { theme: "dark".into(), reduced_motion: false, motion: None },
             monitoring: MonitoringSettings { preview_limit: 2, storage_limit_gb: 10.0 }, daily_spend_cap_usd: 5.0,
         }
     }
@@ -257,6 +263,23 @@ mod tests {
         assert!(validate(&settings).is_err());
         settings.profiles.pop();
         settings.voice.endpoint = "https://speech.example/v1".into();
+        assert!(validate(&settings).is_err());
+    }
+
+    #[test]
+    fn motion_preference_preserves_legacy_settings_and_round_trips() {
+        let mut settings = fixture();
+        let legacy = serde_json::to_string(&settings).expect("legacy settings");
+        let restored: DesktopSettings = serde_json::from_str(&legacy).expect("read legacy settings");
+        assert!(restored.appearance.motion.is_none());
+        for preference in ["system", "full", "reduced"] {
+            settings.appearance.motion = Some(preference.into());
+            assert!(validate(&settings).is_ok());
+            let saved = serde_json::to_string(&settings).expect("serialize motion");
+            let restored: DesktopSettings = serde_json::from_str(&saved).expect("read motion");
+            assert_eq!(restored.appearance.motion.as_deref(), Some(preference));
+        }
+        settings.appearance.motion = Some("invalid".into());
         assert!(validate(&settings).is_err());
     }
 }

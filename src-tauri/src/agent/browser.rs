@@ -111,34 +111,6 @@ impl BrowserOperator {
             "Web Page".to_string()
         };
 
-        // Extract clean visible text content (up to 4000 chars)
-        let mut text_content = String::new();
-        let mut in_script = false;
-
-        for part in html.split('<') {
-            if let Some(tag_end) = part.find('>') {
-                let tag = &part[..tag_end].to_lowercase();
-                let text = &part[tag_end + 1..];
-
-                if tag.starts_with("script") || tag.starts_with("style") {
-                    in_script = true;
-                } else if tag.starts_with("/script") || tag.starts_with("/style") {
-                    in_script = false;
-                }
-
-                if !in_script && !text.trim().is_empty() {
-                    let cleaned = text.split_whitespace().collect::<Vec<_>>().join(" ");
-                    if !cleaned.is_empty() {
-                        text_content.push_str(&cleaned);
-                        text_content.push(' ');
-                        if text_content.len() >= 4000 {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
         // Fast tag scan without external regex: <button>, <input>, <a href>, <textarea>, <select>
         // 1. Process <button> tags
         let mut cur = 0;
@@ -287,7 +259,7 @@ impl BrowserOperator {
         BrowserSnapshot {
             url: url.to_string(),
             title,
-            text_content: text_content.trim().to_string(),
+            text_content: crate::tools::web_content::research_page_text(html),
             actions,
             elapsed_ms,
         }

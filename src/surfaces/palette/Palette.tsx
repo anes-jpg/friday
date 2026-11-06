@@ -18,6 +18,7 @@ import { openWorkRecord, resumeProject } from "@/lib/work-navigation";
 import { workspaceRoutes } from "@/surfaces/console/navigation";
 import { useWindowMode } from "@/lib/window-mode";
 import { toast } from "sonner";
+import { ArrowUpRight, FolderOpen, MessageSquare, FileText, Settings2, Clock, Puzzle, Zap, MapPin } from "lucide-react";
 
 export type PaletteAction = {
   id: string;
@@ -326,18 +327,18 @@ export function Palette({
       onOpenChange={handleOpenChange}
       title="FRIDAY command palette"
       description="Search your workspace, memories, actions, and destinations"
-      className="friday-palette top-[18%] translate-y-0 overflow-hidden rounded-2xl border-black/15 p-0 sm:max-w-[680px] dark:border-white/15"
+      className="friday-palette wm-command-palette top-[16vh] translate-y-0 overflow-hidden rounded-2xl p-0 sm:max-w-[560px]"
       showCloseButton={false}
     >
-      <div className="bg-black text-white">
+      <div className="wm-command-search">
         <CommandInput
-          placeholder="Search everything, or choose a command…"
+          placeholder="Search files, projects, and commands…"
           value={search}
           onValueChange={setSearch}
-          className="text-white placeholder:text-white/40 font-instrument"
+          className="wm-command-input"
         />
       </div>
-      <CommandList className="max-h-[420px] bg-[hsl(var(--surface-raised))] p-2 font-instrument">
+      <CommandList className="wm-command-list">
         <CommandEmpty className="py-6 text-center text-xs text-[hsl(var(--muted))]">
           No matching command.
         </CommandEmpty>
@@ -347,22 +348,25 @@ export function Palette({
           return (
             <div key={group}>
               {index > 0 && <CommandSeparator className="my-1 border-[hsl(var(--line))]" />}
-              <CommandGroup heading={group} className="text-[11px] uppercase tracking-wider text-[hsl(var(--muted))] font-medium">
-                {items.map((action) => (
+              <CommandGroup heading={group}>
+                {items.map((action) => {
+                  // Watermelon command-search: icon, sentence-case label, trailing keycap.
+                  const Icon = group === "Projects" ? FolderOpen : group === "Conversations" ? MessageSquare : group === "Settings" ? Settings2 : group === "Recent" ? Clock : group === "Skills" ? Puzzle : group === "Saved places" ? MapPin : group === "Actions" ? Zap : group === "Navigation" ? ArrowUpRight : FileText;
+                  return (
                   <CommandItem
                     key={action.id}
                     value={`${group} ${action.label} ${action.keywords || ""} ${action.id}`}
                     onSelect={() => execute(action)}
-                    className="min-h-10 rounded-lg data-[selected=true]:bg-black data-[selected=true]:text-white dark:data-[selected=true]:bg-white dark:data-[selected=true]:text-black text-xs cursor-pointer px-3 py-2 flex items-center justify-between"
+                    className="wm-command-row"
                   >
-                    <span className="truncate">{action.label}</span>
+                    <Icon aria-hidden="true" /><span className="truncate">{action.label}</span>
                     {action.shortcut && (
-                      <CommandShortcut className="font-instrument text-[10px] text-[hsl(var(--muted))] ml-2 shrink-0">
-                        {action.shortcut}
+                      <CommandShortcut className="wm-command-shortcut">
+                        <kbd>{action.shortcut}</kbd>
                       </CommandShortcut>
                     )}
                   </CommandItem>
-                ))}
+                )})}
               </CommandGroup>
             </div>
           );

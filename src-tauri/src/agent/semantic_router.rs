@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LocalIntent {
+    Timer(u64, String),
+    TimerControl(String),
     Media(String),        // "mute", "volume_up", "volume_down", "play_pause", "next", "prev"
     SystemVitals(String), // "gpu", "ram", "all"
     Git(String),          // "branch", "status"
@@ -31,6 +33,15 @@ impl SemanticRouter {
         // Guardrails: Never route complex reasoning, code generation, tutorials, or open-ended questions locally
         if Self::is_guarded_query(trimmed) {
             return None;
+        }
+
+        if let Some((seconds, label)) = crate::live_activities::parse_timer(trimmed) {
+            return Some(LocalIntent::Timer(seconds, label));
+        }
+        for action in ["pause", "resume", "cancel"] {
+            if trimmed == format!("{action} timer") || trimmed == format!("{action} the timer") {
+                return Some(LocalIntent::TimerControl(action.into()));
+            }
         }
 
         // 1. Media Control Patterns
@@ -148,10 +159,9 @@ impl SemanticRouter {
             | "lower volume" | "turn volume down" | "soften sound" | "lower the volume" => {
                 Some("volume_down".to_string())
             }
-            "play" | "pause" | "play pause" | "play / pause" | "play/pause" | "resume"
-            | "toggle play" | "toggle playback" | "stop music" | "pause music" | "play music"
-            | "resume music" | "pause playback" | "resume playback" | "stop audio"
-            | "pause audio" | "resume audio" => {
+            "play" | "resume" | "play music" | "resume music" | "resume playback" | "resume audio" => Some("play".into()),
+            "pause" | "stop music" | "pause music" | "pause playback" | "stop audio" | "pause audio" => Some("pause".into()),
+            "play pause" | "play / pause" | "play/pause" | "toggle play" | "toggle playback" => {
                 Some("play_pause".to_string())
             }
             "next" | "next song" | "next track" | "skip song" | "skip track" | "skip"
@@ -433,7 +443,7 @@ mod tests {
         assert_eq!(SemanticRouter::route("mute"), Some(LocalIntent::Media("mute".into())));
         assert_eq!(SemanticRouter::route("turn it down!"), Some(LocalIntent::Media("volume_down".into())));
         assert_eq!(SemanticRouter::route("volume up"), Some(LocalIntent::Media("volume_up".into())));
-        assert_eq!(SemanticRouter::route("pause music"), Some(LocalIntent::Media("play_pause".into())));
+        assert_eq!(SemanticRouter::route("pause music"), Some(LocalIntent::Media("pause".into())));
         assert_eq!(SemanticRouter::route("skip track"), Some(LocalIntent::Media("next".into())));
         assert_eq!(SemanticRouter::route("previous song"), Some(LocalIntent::Media("prev".into())));
     }

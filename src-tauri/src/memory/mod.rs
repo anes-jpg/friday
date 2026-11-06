@@ -1,6 +1,7 @@
 pub mod db;
 pub mod episodic;
 pub mod facts;
+pub mod context;
 pub mod semantic_cache;
 pub mod workspace;
 pub mod runs;

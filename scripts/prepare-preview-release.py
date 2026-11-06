@@ -23,12 +23,13 @@ DOC_PATHS = [
     "docs/images/releases/friday-release-cover.png",
 ]
 SOURCE_ROOTS = [
-    "src", "src-tauri/src", "src-tauri/capabilities", "src-tauri/icons", "core",
+    "src", "src-tauri/src", "src-tauri/capabilities", "src-tauri/icons", "src-tauri/windows", "core",
     "android-client/app/src", "android-client/gradle", "tests", "public",
     "docs/adr", "docs/images", "docs/architecture",
+    "skills/friday-continuity",
 ]
 SOURCE_FILES = [
-    ".gitignore", "AGENTS.md", "DESIGN.md", "package.json", "pnpm-lock.yaml",
+    ".gitignore", "AGENTS.md", "DESIGN.md", "FRIDAY_HANDOFF.md", "package.json", "pnpm-lock.yaml",
     "index.html", "tsconfig.json", "tsconfig.node.json", "vite.config.ts",
     "components.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock",
     "src-tauri/build.rs", "src-tauri/tauri.conf.json", "src-tauri/windows.manifest",
@@ -41,6 +42,13 @@ SOURCE_FILES = [
     "scripts/configure_companion_tailscale.ps1", "scripts/piper_server.py",
     "scripts/speech_service.ps1", "scripts/ocr_service.ps1",
     "scripts/verify-workspace-ui.mjs", "scripts/capture-repository-ui.mjs",
+    "scripts/build-windows-installers.ps1", "scripts/brand-windows-installers.py",
+    "scripts/create-installer-artwork.py", "docs/plans/harness-companion-installers.md",
+    "scripts/package-friday-handoff.py", "scripts/verify-workbench-ui.mjs",
+    "scripts/verify-workspace-refinement.mjs", "src-tauri/test-native.ps1",
+    "docs/plans/workspace-shell-2026-10-30.md",
+    "docs/plans/workspace-ui-refinement-2026-10-30.md",
+    "docs/plans/workspace-verification-2026-10-30.md",
 ]
 EXCLUDED_PARTS = {
     ".git", ".agents", ".codex", "node_modules", ".venv", ".companion-venv",
@@ -65,6 +73,31 @@ def file_record(path, name=None):
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
     return {"name": name or path.name, "size": path.stat().st_size, "sha256": digest.hexdigest()}
+
+
+def installer_verification(packages):
+    report = ROOT / "src-tauri/target/release/bundle/installer-verification.json"
+    if not report.is_file():
+        raise ValueError("Build and validate the branded installers with scripts/build-windows-installers.ps1 before preparing this release")
+    verification = json.loads(report.read_text(encoding="utf-8"))
+    if verification.get("branded") is not True or verification.get("msiValidation") != "passed":
+        raise ValueError("Branded installer compilation and MSI validation have not passed")
+    records = {Path(record["path"]).name: record for record in verification.get("assets", [])}
+    for path, _ in packages:
+        if path.suffix not in {".exe", ".msi"}:
+            continue
+        record = records.get(path.name)
+        current = file_record(path)
+        if not record or current["sha256"] != record["sha256"] or current["size"] != record["size"]:
+            raise ValueError(f"Installer changed after validation: {path.name}")
+    return {
+        "windowsInstallerCompilation": "passed",
+        "windowsMsiValidation": "passed",
+        "wizardVisualInspection": verification.get("visualInspection", "not recorded"),
+        "testResults": "Packaging checks file integrity; it does not rerun or certify application tests. See the current build logs.",
+        "pending": ["Clean-machine Windows installation", "Physical Android and instrumentation",
+            "Native speech and latency", "Remote network and Tailscale end-to-end"],
+    }
 
 
 def source_candidates():
@@ -94,6 +127,9 @@ def source_candidates():
             raise ValueError(f"Possible credential in source file; review before packaging: {relative}")
         selected.append(path)
     required = ["src-tauri/src/companion.rs", "src-tauri/src/tools/web_content.rs",
+        "src-tauri/windows/FridayUI.wxs", "src-tauri/windows/artwork/wix-background.bmp",
+        "scripts/build-windows-installers.ps1", "scripts/brand-windows-installers.py",
+        "scripts/create-installer-artwork.py",
         "android-client/app/src/main/java/com/example/fridaymobile/network/CompanionEndpoint.kt",
         "vendor/sherpa-onnx/sherpa-onnx/rust/sherpa-onnx-sys/build.rs"]
     included = {path.relative_to(ROOT).as_posix() for path in selected}
@@ -154,6 +190,7 @@ def main():
         (ROOT / "src-tauri/target/release/bundle/msi/friday_1.0.0_x64_en-US.msi", "FRIDAY-1.0.0-windows-x64.msi"),
         (apk, "FRIDAY-Companion-1.1-android-debug.apk"),
     ]
+    verification = installer_verification(packages)
     for path, name in packages:
         if not path.is_file():
             raise ValueError(f"Missing package: {path.relative_to(ROOT)}")
@@ -187,14 +224,7 @@ def main():
         "versions": {"windows": desktop, "android": android["versionName"], "androidVersionCode": android["versionCode"]},
         "signing": {"windows": "NotSigned", "android": "Android Debug / APK v2",
             "androidCertificateSha256": "dd4ad2336e2afe01985ed58d93935c915a6408e221e687ec0563600a0473b98d"},
-        "verification": {"frontendTestsPassed": 203, "frontendBuild": "passed",
-            "windowsBundleBuild": "passed", "androidUnitTestsPassed": 8,
-            "androidLintErrors": 0, "androidLintWarnings": 33, "androidSignature": "passed",
-            "pythonCompanionTestsPassed": 18, "nativeCompanionTestsPassed": 1,
-            "nativeWebResearchTestsPassed": 6,
-            "publisherChecks": "Passed in PowerShell 7 and Windows PowerShell 5.1: auth failure, interrupted upload, resume, existing release, digest conflict, exact staging scope",
-            "pending": ["Clean-machine Windows installation", "Physical Android and instrumentation",
-                "Native speech and latency", "Remote network and Tailscale end-to-end"]},
+        "verification": verification,
         "documentsToPublish": docs, "assets": assets,
     }
     manifest_path = OUTPUT / "release-manifest.json"

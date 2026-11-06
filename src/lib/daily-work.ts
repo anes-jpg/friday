@@ -48,6 +48,7 @@ interface DailyStore extends Data {
   ready: boolean; error: string | null; selectedSourceIds: string[]; selectedTaskId?: string; contextProjectId?: string
   captureOpen: boolean; searchOpen: boolean; routineOpen: boolean; draft: Partial<Capture>
   reminderDraft?: ReminderDraft
+  routineDraft?: { routine: Routine; notice: string }
   launchReady: boolean
   hydrate: (refresh?: boolean) => Promise<void>
   saveCapture: (capture: Capture) => Promise<void>

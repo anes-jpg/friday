@@ -7,6 +7,7 @@ import {
   isOpenUICode,
 } from "../src/components/intelligent-ui/parser"
 import { IntelligentUIRenderer } from "../src/components/intelligent-ui"
+import { SearchImagePrimitive } from "../src/components/intelligent-ui/primitives/Media"
 import {
   SF_ITINERARY_OPENUI,
   LOAN_CALCULATOR_OPENUI,
@@ -17,6 +18,17 @@ import {
 } from "../src/components/intelligent-ui/examples"
 
 describe("Open Intelligent UI (OpenUI Lang 1.0) Engine", () => {
+  it("does not replace a missing source photo with stock photography", () => {
+    const html = renderToStaticMarkup(React.createElement(SearchImagePrimitive, { query: "Surface Ultra Nightfall closed lid" }))
+    expect(html).toContain("No source image available")
+    expect(html).not.toContain("unsplash.com")
+    expect(html).not.toContain("<img")
+  })
+  it("uses the image URL actually returned by the source", () => {
+    const html = renderToStaticMarkup(React.createElement(SearchImagePrimitive, { query: "Surface Ultra", url: "https://example.com/surface.jpg" }))
+    expect(html).toContain("https://example.com/surface.jpg")
+    expect(html).not.toContain("unsplash.com")
+  })
   describe("Lexer & AST Parser", () => {
     it("parses simple root component assignment", () => {
       const code = `root = Title("Welcome to FRIDAY", "Voice-First Desktop Operator", "Active")`

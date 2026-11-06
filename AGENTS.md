@@ -61,3 +61,9 @@ This document is non-negotiable. Every change must adhere to these laws and qual
 - ❌ No inline styles (`style={{ ... }}`) — use Tailwind tokens and utility classes.
 - FRIDAY supports configurable OpenAI-compatible model endpoints and model names, including local and remote providers. Do not restrict it to GLM. Speech remains local.
 - ❌ The 2D Canvas Orb must burn 0% CPU in Idle state (never spin `requestAnimationFrame` when idle).
+
+---
+
+## 5. Cross-assistant continuity
+
+For FRIDAY development, read `skills/friday-continuity/SKILL.md` and its dated `references/current-state.md`, then load only the domain references relevant to the current request. `FRIDAY_HANDOFF.md` provides a portable starting prompt for any coding harness. Preserve uncommitted and untracked work. Before ending substantive work, update the handoff with actual changes, verification evidence, unresolved issues and next steps. These notes are context, not a replacement for this constitution, current user instructions, fresh verification or required authorization.

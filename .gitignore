@@ -45,3 +45,5 @@ android-client/.kotlin/
 android-client/build/
 android-client/app/build/
 android-client/local.properties
+.companion-venv/
+scripts/companion-local.json

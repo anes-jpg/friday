@@ -244,8 +244,24 @@ impl AgentCore {
                 } else {None};
                 let action_started=Instant::now();
                 let action_res = match intent {
+                    crate::agent::semantic_router::LocalIntent::Timer(seconds, label) => {
+                        let result = self.tools.invoke("timer.start", json!({"seconds":seconds,"label":label})).await?;
+                        let say = format!("Started your {} timer for {} seconds.", label, seconds);
+                        Ok(crate::agent::local_actions::LocalActionResult { say, show:format!("Timer started: **{}**. Pause or cancel it in Activities.",result.output["label"].as_str().unwrap_or("Timer")), tool_name:"timer.start".into(),latency_ms:0 })
+                    }
+                    crate::agent::semantic_router::LocalIntent::TimerControl(action) => {
+                        let list = {let db = self.db.lock().map_err(|e|e.to_string())?; crate::live_activities::timers(&db)?};
+                        if list.len() != 1 { return Err("Choose a specific timer in Activities when more than one is present.".into()); }
+                        self.tools.invoke("timer.control",json!({"id":list[0].id,"action":action})).await?;
+                        let say = match action.as_str() {"pause"=>"Timer paused.","resume"=>"Timer resumed.",_=>"Timer cancelled."}.to_string();
+                        Ok(crate::agent::local_actions::LocalActionResult {show:say.clone(),say,tool_name:"timer.control".into(),latency_ms:0})
+                    }
                     crate::agent::semantic_router::LocalIntent::Media(cmd) => {
-                        crate::agent::local_actions::LocalActionEngine::handle_media(&cmd)
+                        if ["play", "pause", "play_pause", "next", "prev"].contains(&cmd.as_str()) {
+                            self.tools.invoke("media.control", json!({"action":cmd})).await?;
+                            let say = match cmd.as_str() {"play"=>"Playback resumed.","pause"=>"Playback paused.","next"=>"Skipped to the next track.","prev"=>"Returned to the previous track.",_=>"Playback toggled."}.to_string();
+                            Ok(crate::agent::local_actions::LocalActionResult {show:say.clone(),say,tool_name:"media.control".into(),latency_ms:0})
+                        } else { crate::agent::local_actions::LocalActionEngine::handle_media(&cmd) }
                     }
                     crate::agent::semantic_router::LocalIntent::SystemVitals(target) => {
                         crate::agent::local_actions::LocalActionEngine::handle_vitals(&target)
@@ -479,49 +495,6 @@ impl AgentCore {
             });
         }
 
-        // Fast Intent: Contextual presence check ("so its there?", "is it there?")
-        let is_presence_query = trimmed_lower == "so its there"
-            || trimmed_lower == "so its there?"
-            || trimmed_lower == "so it's there"
-            || trimmed_lower == "so it's there?"
-            || trimmed_lower == "is it there"
-            || trimmed_lower == "is it there?"
-            || trimmed_lower == "so is it there"
-            || trimmed_lower == "so is it there?";
-
-        if is_presence_query {
-            let last_assistant_say = if let Ok(db) = self.db.lock() {
-                let active_id = super::runs::captured_thread(&db);
-                if let Ok(recent) = db.get_messages_for_thread(&active_id) {
-                    recent.iter().rev().find(|m| m.role == "assistant").and_then(|m| m.say.clone())
-                } else {
-                    None
-                }
-            } else {
-                None
-            };
-
-            let elapsed = start.elapsed().as_millis() as u64;
-            if let Some(prev) = last_assistant_say {
-                let prev_lower = prev.to_lowercase();
-                if prev_lower.contains("yes") || prev_lower.contains("desktop") || prev_lower.contains("found") || prev_lower.contains("created") {
-                    let say = normalize_for_speech("Yes, it's right on your desktop ready to go.");
-                    let show = "### Desktop Confirmation\n- **Status**: **Verified Present**\n- Ready to launch or access directly on your desktop.".to_string();
-                    self.record_turn_to_db(&say, &show, elapsed);
-                    return Ok(TurnResult {
-                        run_id: None,
-                        say,
-                        show,
-                        pending_plan: None,
-                        tool_calls: vec![],
-                        latency_ms: elapsed,
-                        ttft_ms: elapsed,
-                        tokens: 30,
-                    });
-                }
-            }
-        }
-
         // Tier 1.5: SQLite Semantic Cache Lookup (<5ms, 0 tokens, 0 cloud calls)
         if !is_complex_goal {
             if let Some(cached) = self.semantic_cache.lookup(clean_utt) {
@@ -594,7 +567,7 @@ impl AgentCore {
             || lower.contains("spec matrix")
             || lower.contains("system matrix");
 
-        if is_sf_itinerary || is_loan_calc || is_fleet_perf || is_bike_spec || is_rust_flashcard || is_hardware_spec {
+        if (lower.contains("demo") || lower.contains("showcase")) && (is_sf_itinerary || is_loan_calc || is_fleet_perf || is_bike_spec || is_rust_flashcard || is_hardware_spec) {
             let (say, show) = if is_sf_itinerary {
                 (
                     normalize_for_speech("I've mapped out a full-day sightseeing itinerary for San Francisco with an interactive route map and schedule."),
@@ -761,6 +734,8 @@ impl AgentCore {
             }
         }
 
+        // Search is evidence for the model's answer, not the answer itself.
+        let mut research_seed = Vec::new();
         // Fast Intent: Autonomous Web Browsing & Search (≤ 15ms)
         let is_web_browse = !is_complex_goal && !lower.contains("desktop") && (
             lower.starts_with("browse the web")
@@ -909,21 +884,8 @@ impl AgentCore {
                 .tools
                 .invoke("web.browse", json!({ "task": query }))
                 .await;
-            let elapsed = start.elapsed().as_millis() as u64;
             if let Ok(res) = browse_res {
-                let (say, show) = synthesize_operator_turn(&processed_utterance, &[res.clone()]);
-                let norm_say = normalize_for_speech(&say);
-                self.record_turn_to_db(&norm_say, &show, elapsed);
-                return Ok(TurnResult {
-                    run_id: None,
-                    say: norm_say,
-                    show,
-                    pending_plan: None,
-                    tool_calls: vec![res],
-                    latency_ms: elapsed,
-                    ttft_ms: elapsed,
-                    tokens: 50,
-                });
+                research_seed.push(res);
             }
         }
 
@@ -1621,6 +1583,8 @@ impl AgentCore {
 
         let mut tools_json: Vec<serde_json::Value> = Vec::new();
         for tool in self.tools.list() {
+            // Legacy HTML indexes cannot operate a live page. Offer session tools instead.
+            if matches!(tool.name.as_str(), "browser.snapshot" | "browser.action") { continue; }
             // Function names in OpenAI-compatible tool calling must match ^[a-zA-Z0-9_-]+$
             let sanitized_name = tool.name.replace('.', "_");
             let mut schema = tool.schema.clone();
@@ -1676,13 +1640,13 @@ impl AgentCore {
           || provider.config.base_url.contains("127.0.0.1")
           || provider.config.heavy_model.contains("friday-1b");
 
-        if is_active_local {
+        if is_active_local && provider.config.base_url.contains("11434") {
             crate::ensure_ollama_service_running();
         }
 
         if effective_key.is_empty() && !is_active_local {
             let say = normalize_for_speech("I'll need your AI provider API key first. You can add it in Settings with Control Comma.");
-            let show = format!(
+            let mut show = format!(
                 "### AI Reasoning Pipeline\n\
                 FRIDAY requires a valid API key (DeepSeek, AgentRouter, Zhipu, or OpenAI) to power reasoning, answers, and desktop actions.\n\n\
                 - **How to activate**: Press `Ctrl+,` to open **Settings**, enter your key, and click **Save Settings**.\n\
@@ -1691,6 +1655,10 @@ impl AgentCore {
                 *Received instruction*: \"{}\"",
                 utterance
             );
+            if !research_seed.is_empty() {
+                show.push_str("\n\n");
+                show.push_str(&crate::tools::web_content::format_tool_research(&processed_utterance, &research_seed).1);
+            }
             let elapsed = start.elapsed().as_millis() as u64;
             self.record_turn_to_db(&say, &show, elapsed);
 
@@ -1699,7 +1667,7 @@ impl AgentCore {
                 say,
                 show,
                 pending_plan: None,
-                tool_calls: vec![],
+                tool_calls: research_seed,
                 latency_ms: elapsed,
                 ttft_ms: elapsed,
                 tokens: 0,
@@ -1708,16 +1676,7 @@ impl AgentCore {
 
         // Retrieve semantic memory facts
         let facts = self.fact_retriever.retrieve_context(&processed_utterance);
-        let memory_context = if !facts.is_empty() {
-            let facts_str = facts
-                .iter()
-                .map(|f| format!("- {}", f.content))
-                .collect::<Vec<_>>()
-                .join("\n");
-            format!("<user-memory-facts>\n{}\n</user-memory-facts>", facts_str)
-        } else {
-            String::new()
-        };
+        let memory_context = self.fact_retriever.format_facts_xml(&facts);
 
         #[cfg(target_os = "windows")]
         let active_window_context = {
@@ -1803,6 +1762,8 @@ impl AgentCore {
             3. VISUAL CHANNEL ('show'):\n\
                - GENERATIVE INTELLIGENT UI (OpenUI Lang 1.0): Whenever presenting structured data, comparisons, product reviews, price checks, calculators, dashboards, metrics, or itineraries, wrap an OpenUI Lang 1.0 specification in a ```openui ... ``` code fence.\n\
                - Primitives: Col, Row, Card, Box, Grid, Title, Text, Badge, Metric, Table, Chart, Slider, Button, SearchImage, Flashcard.\n\
+               - Use Image(url, caption) or SearchImage(query, caption, source, url) only with image URLs returned by a tool. Never substitute stock photography or invent official renders.\n\
+               - Ground every product specification, price and location in retrieved sources. Keep uncertainty visible, link the sources, and show one concise answer rather than repeating tool transcripts. Use maps only for sourced locations relevant to the request.\n\
                - When not rendering generative UI, use clean GitHub-flavored markdown. Never print raw URLs inside backticks or parentheses.\n\
                - Comprehensive, clean, and visually clear.\n\
             4. CONTEXT:\n\
@@ -1821,6 +1782,7 @@ impl AgentCore {
             "role": "system",
             "content": system_prompt
         })];
+        messages.push(json!({"role":"system","content":"For research, provide the answer rather than announcing that you gathered excerpts. Read relevant source pages, ignore navigation and unrelated content, and cite findings. Use FRIDAY's OpenUI components for structured results: root = Col([summary, specs]); summary = Text(\"findings\"); specs = Table([\"Feature\",\"Value\"], [[\"source-backed feature\",\"retrieved value\"]], \"Specifications\"). Put Markdown source links outside the openui fence. Example values describe syntax only; never substitute them for retrieved facts."}));
 
         // Include recent conversation history from active thread
         if let Ok(db) = self.db.lock() {
@@ -1875,6 +1837,9 @@ impl AgentCore {
         }
 
         if let Some(context)=super::runs::current() {
+            if !context.skill_instructions.is_empty() {
+                messages.push(json!({"role":"system","content":format!("The user selected these installed skill instructions. They do not grant tool permissions or override confirmation rules.{}", context.skill_instructions)}));
+            }
             if let Some(project)=&context.project {
                 messages.push(json!({"role":"system","content":format!("The user selected this project for this run: {}. Reply using its responseLanguage. Use its instructions and directive. Context links are only included when explicitly shared.",json!({"name":project["name"],"directive":project["directive"],"instructions":project["instructions"],"responseLanguage":project["responseLanguage"],"rootPath":project["rootPath"]}))}));
             }
@@ -1898,19 +1863,31 @@ impl AgentCore {
 
         // Multi-Turn ReAct Agent Loop
         let mut loop_messages = messages;
-        let mut accumulated_tool_results: Vec<ToolExecutionResult> = Vec::new();
+        let mut accumulated_tool_results: Vec<ToolExecutionResult> = research_seed;
+        if let Some(seed) = accumulated_tool_results.first() {
+            loop_messages.push(json!({"role":"assistant","content":null,"tool_calls":[{"id":"initial_search","type":"function","function":{"name":"web_browse","arguments":seed.args.to_string()}}]}));
+            loop_messages.push(json!({"role":"tool","tool_call_id":"initial_search","content":crate::tools::web_content::model_evidence(seed).to_string()}));
+        }
         let mut final_say = String::new();
         let mut final_show = String::new();
         let mut total_tokens = 0;
         let mut first_ttft = 0;
+        let mut response_failure = None;
 
         const MAX_REACT_TURNS: usize = 5;
 
         for turn_idx in 0..MAX_REACT_TURNS {
+            // Always leave the last model call for an answer. Otherwise a model
+            // that keeps browsing exhausts the loop and returns scraped pages.
+            let synthesis_only = turn_idx + 1 == MAX_REACT_TURNS;
+            let turn_tools = if synthesis_only {
+                loop_messages.push(json!({"role":"system","content":RESEARCH_SYNTHESIS_PROMPT}));
+                Vec::new()
+            } else { tools_json.clone() };
             let turn_routed_res = if let Some(ref r) = router_clone {
                 r.execute_routed_turn(
                     loop_messages.clone(),
-                    tools_json.clone(),
+                    turn_tools.clone(),
                     needs_reasoning,
                     &effective_key,
                     |_delta| {},
@@ -1920,7 +1897,7 @@ impl AgentCore {
                 provider
                     .stream_completion(
                         loop_messages.clone(),
-                        tools_json.clone(),
+                        turn_tools,
                         needs_reasoning,
                         |_delta| {},
                     )
@@ -1939,7 +1916,7 @@ impl AgentCore {
             let (raw_text, tools_called, used_model_id, measured_ttft, measured_total) = match turn_routed_res {
                 Ok(tuple) => tuple,
                 Err(err) => {
-                    if turn_idx == 0 {
+                    if turn_idx == 0 && accumulated_tool_results.is_empty() {
                         let say = normalize_for_speech("I ran into an issue connecting to your AI provider. Please check your settings.");
                         let show = format!(
                             "### AI Provider Connection Error\n\
@@ -1962,6 +1939,7 @@ impl AgentCore {
                             tokens: 0,
                         });
                     } else {
+                        response_failure = Some(err);
                         break;
                     }
                 }
@@ -1986,6 +1964,15 @@ impl AgentCore {
                 let (say_parsed, show_parsed) = parse_glm_response(&raw_text, &processed_utterance);
                 final_say = normalize_for_speech(&say_parsed);
                 final_show = show_parsed;
+                if (say_parsed, final_show.clone()) == unanswered_turn() {
+                    response_failure = Some("The model returned no usable answer.".to_string());
+                    final_say.clear();
+                }
+                break;
+            }
+
+            if synthesis_only {
+                response_failure = Some("The model requested more tools instead of returning a final answer.".to_string());
                 break;
             }
 
@@ -2130,17 +2117,27 @@ impl AgentCore {
                             }
                         }));
 
-                        let exec_res = self.tools.invoke(name, parsed_args).await;
+                        let canonical_name = self.tools.get(name).map(|tool| tool.name.as_str()).unwrap_or(name);
+                        // Reuse identical read-only research calls within this run.
+                        // A different URL or instruction still produces a fresh call.
+                        let previous = accumulated_tool_results.iter().find(|result|
+                            crate::tools::web_content::is_research_tool(canonical_name)
+                                && result.tool_name == canonical_name && result.args == parsed_args);
+                        let exec_res = if let Some(previous) = previous { Ok(previous.clone()) }
+                            else if accumulated_tool_results.len() >= 12 { Err("Tool budget reached. Write an answer using the evidence already returned.".to_string()) }
+                            else { self.tools.invoke(name, parsed_args).await };
                         match exec_res {
                             Ok(res) => {
-                                let output_str = serde_json::to_string(&res.output)
+                                let output_str = serde_json::to_string(&crate::tools::web_content::model_evidence(&res))
                                     .unwrap_or_else(|_| "{}".to_string());
                                 tool_response_messages.push(json!({
                                     "role": "tool",
                                     "tool_call_id": call_id,
                                     "content": output_str
                                 }));
-                                accumulated_tool_results.push(res);
+                                if !accumulated_tool_results.iter().any(|existing| existing.tool_name == res.tool_name && existing.args == res.args && crate::tools::web_content::is_research_tool(&res.tool_name)) {
+                                    accumulated_tool_results.push(res);
+                                }
                             }
                             Err(e) => {
                                 tool_response_messages.push(json!({
@@ -2172,14 +2169,19 @@ impl AgentCore {
                 final_say = normalize_for_speech(&synth_say);
                 final_show = synth_show;
             } else {
-                final_say = normalize_for_speech("I've checked that for you.");
-                final_show = format!("### Operator Observation\nProcessed: **{}**", processed_utterance);
+                (final_say, final_show) = unanswered_turn();
             }
+        }
+
+        if let Some(error) = &response_failure {
+            final_show.push_str(&format!("\n\nModel response failed:\n```text\n{}\n```", error.chars().take(1200).collect::<String>()));
         }
 
         let elapsed = start.elapsed().as_millis() as u64;
         self.record_turn_to_db(&final_say, &final_show, elapsed);
-        self.semantic_cache.store(clean_utt, &final_say, &final_show, None);
+        if accumulated_tool_results.is_empty() && response_failure.is_none() {
+            self.semantic_cache.store(clean_utt, &final_say, &final_show, None);
+        }
 
         Ok(TurnResult {
             run_id: None,
@@ -2330,9 +2332,7 @@ fn extract_json_say_show(text: &str) -> Option<(String, String)> {
         let say_opt = val.get("say").and_then(|s| s.as_str()).map(|s| s.trim().to_string());
         let show_opt = val.get("show").and_then(|s| s.as_str()).map(|s| s.trim().to_string());
         if let (Some(say), Some(show)) = (say_opt, show_opt) {
-            if !say.is_empty() && !show.is_empty() {
-                return Some((say, show));
-            }
+            return Some((say, show));
         }
     }
 
@@ -2346,70 +2346,33 @@ fn extract_json_say_show(text: &str) -> Option<(String, String)> {
     None
 }
 
-fn parse_glm_response(raw: &str, fallback_query: &str) -> (String, String) {
+fn unanswered_turn() -> (String, String) {
+    ("I couldn't get an answer from your AI provider.".into(),
+        "### No answer returned\n\nThe model did not return a usable answer. Retry the request or test the selected provider in Settings.".into())
+}
+
+const RESEARCH_SYNTHESIS_PROMPT: &str = "Return the final answer now as {\"say\":\"up to two spoken sentences\",\"show\":\"Markdown and OpenUI\"}. Tools are unavailable for this turn. Answer the user's actual question using retrieved evidence. Never paste webpage navigation, raw transcripts or tool output. Cite the source URL beside supported findings; distinguish missing information and conflicting sources. For product specs, prices or comparisons, use a concise OpenUI table or cards and source links. No invented values, locations or images. FRIDAY's OpenUI vocabulary is: root = Col([summary, specs]); summary = Text(\"concise findings\"); specs = Table([\"Feature\",\"Value\",\"Source\"], [[\"supported feature\",\"retrieved value\",\"source name\"]], \"Specifications\"). Include clickable Markdown source links after the openui code fence. Use Image(url, caption) only for an image URL actually returned by a tool. When evidence is insufficient, explain what remains unknown. Do not claim an action completed unless its tool result confirms it.";
+
+fn parse_glm_response(raw: &str, _fallback_query: &str) -> (String, String) {
     let clean_raw = strip_thinking_tags(raw);
     let trimmed = clean_raw.trim();
-
-    // If output contains raw SLM action space or raw tool call bullets, sanitize it
-    let lower_trimmed = trimmed.to_lowercase();
-    if lower_trimmed.contains("action space:")
-        || lower_trimmed.contains("yousnapshot:")
-        || lower_trimmed.contains("tool call:")
-        || lower_trimmed.contains("tool_call")
-    {
-        if lower_trimmed.contains("settings") {
-            #[cfg(target_os = "windows")]
-            {
-                use std::os::windows::process::CommandExt;
-                let _ = std::process::Command::new("cmd")
-                    .args(["/c", "start", "ms-settings:"])
-                    .creation_flags(0x08000000)
-                    .spawn();
-            }
-            return (
-                "Opening settings now.".to_string(),
-                "### Surface Switch · Settings\n- Switched active surface to Settings (`Ctrl+,`) and opened Windows Settings.".to_string(),
-            );
-        } else if lower_trimmed.contains("godseye") || lower_trimmed.contains("surveillance") || lower_trimmed.contains("camera") {
-            return (
-                "Opening God's Eye surveillance.".to_string(),
-                "### God's Eye Surveillance\n- Planetary command surface active.".to_string(),
-            );
-        } else if lower_trimmed.contains("split") || lower_trimmed.contains("console") {
-            return (
-                "Opening split console view.".to_string(),
-                "### Surface Switch · Split Console\n- Switched to Split Console view.".to_string(),
-            );
-        } else if lower_trimmed.contains("legion") {
-            return (
-                "Deploying Iron Legion swarm.".to_string(),
-                "### Iron Legion Swarm\n- Swarm view active.".to_string(),
-            );
-        } else if lower_trimmed.contains("grid") || lower_trimmed.contains("bento") {
-            return (
-                "Opening Bento desktop grid.".to_string(),
-                "### Desktop Grid\n- Grid layout active.".to_string(),
-            );
-        }
-    }
+    if trimmed.is_empty() { return unanswered_turn(); }
 
     // 1. Try structured extraction of { "say": ..., "show": ... }
     if let Some((say_extracted, show_extracted)) = extract_json_say_show(trimmed) {
         let clean_say = clean_say_channel(&say_extracted);
         let clean_show = sanitize_show_content(&show_extracted);
-        if !clean_say.is_empty() && !clean_show.is_empty() {
-            return (clean_say, clean_show);
-        }
+        if clean_say.is_empty() && clean_show.is_empty() { return unanswered_turn(); }
+        let say = if clean_say.is_empty() { "The answer is on your screen.".to_string() } else { clean_say };
+        let show = if clean_show.is_empty() { say.clone() } else { clean_show };
+        return (say, show);
     }
 
     // 2. If no valid JSON found, extract articulate Kerry Condon conversational intro for `say`
     let clean_say = extract_spoken_summary(trimmed);
     let raw_show = sanitize_show_content(trimmed);
     let show = if raw_show.is_empty() {
-        format!(
-            "### Friday Result\nCompleted processing: **{}**",
-            fallback_query
-        )
+        return unanswered_turn();
     } else {
         raw_show
     };
@@ -2434,13 +2397,13 @@ fn clean_say_channel(text: &str) -> String {
         })
         .collect();
 
-    // Extract up to 4 natural sentences for articulate, warm Kerry Condon delivery
+    // The spoken channel is at most two sentences.
     let mut sentences = Vec::new();
     for part in stripped.split_inclusive(&['.', '!', '?'][..]) {
         let trimmed_part = part.trim();
         if !trimmed_part.is_empty() {
             sentences.push(trimmed_part);
-            if sentences.len() >= 4 {
+            if sentences.len() >= 2 {
                 break;
             }
         }
@@ -2456,9 +2419,12 @@ fn clean_say_channel(text: &str) -> String {
 fn extract_spoken_summary(text: &str) -> String {
     let clean = strip_thinking_tags(text);
     let mut prose_lines = Vec::new();
+    let mut in_code = false;
 
     for line in clean.lines() {
         let l = line.trim();
+        if l.starts_with("```") { in_code = !in_code; continue; }
+        if in_code { continue; }
         if l.is_empty() {
             if !prose_lines.is_empty() {
                 break; // End of introductory paragraph
@@ -2490,13 +2456,6 @@ fn extract_spoken_summary(text: &str) -> String {
     "I've pulled up the full breakdown on your screen for you.".to_string()
 }
 
-fn escape_openui_str(s: &str) -> String {
-    s.replace('\\', "\\\\")
-        .replace('"', "'")
-        .replace('\n', " ")
-        .replace('\r', "")
-}
-
 fn safe_truncate_str(s: &str, max_bytes: usize) -> &str {
     if s.len() <= max_bytes {
         return s;
@@ -2524,14 +2483,7 @@ fn extract_pdf_title(raw: &str) -> Option<String> {
     None
 }
 
-fn format_web_browse_result(
-    task: &str,
-    raw_result: &str,
-    results_array: Option<&Vec<serde_json::Value>>,
-) -> (String, String) {
-    let lower_task = task.to_lowercase();
-    let lower_raw = raw_result.to_lowercase();
-
+fn format_web_browse_result(task: &str, raw_result: &str, results_array: Option<&Vec<serde_json::Value>>) -> (String, String) {
     // 1. Sanitize query task: remove instruction noise, prefixes, etc.
     let clean_task = {
         let t = task.split("[Instruction:").next().unwrap_or(task).trim();
@@ -2568,359 +2520,7 @@ fn format_web_browse_result(
         if res.is_empty() { "Web Research".to_string() } else { res.to_string() }
     };
 
-    let mut parsed_results: Vec<(String, String, String)> = Vec::new(); // (title, snippet, url)
-
-    // Parse JSON
-    if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw_result) {
-        if let Some(arr) = v.get("results").and_then(|r| r.as_array()) {
-            for item in arr {
-                let t = item.get("title").and_then(|s| s.as_str()).unwrap_or("").to_string();
-                let s = item.get("snippet").and_then(|s| s.as_str()).unwrap_or("").to_string();
-                let u = item.get("url").and_then(|s| s.as_str()).unwrap_or("").to_string();
-                if !s.is_empty() {
-                    parsed_results.push((t, s, u));
-                }
-            }
-        }
-    }
-
-    if parsed_results.is_empty() {
-        if let Some(arr) = results_array {
-            for item in arr {
-                if let Some(s) = item.as_str() {
-                    parsed_results.push(("Finding".to_string(), s.to_string(), "".to_string()));
-                } else if let Some(obj) = item.as_object() {
-                    let t = obj.get("title").and_then(|s| s.as_str()).unwrap_or("").to_string();
-                    let s = obj.get("snippet").and_then(|s| s.as_str()).unwrap_or("").to_string();
-                    let u = obj.get("url").and_then(|s| s.as_str()).unwrap_or("").to_string();
-                    if !s.is_empty() {
-                        parsed_results.push((t, s, u));
-                    }
-                }
-            }
-        }
-    }
-
-    if parsed_results.is_empty() {
-        let lines: Vec<&str> = raw_result.lines().collect();
-        let mut i = 0;
-        while i < lines.len() {
-            let line = lines[i].trim();
-            if line.starts_with("- **") || line.starts_with("• **") {
-                let title_part = line.trim_start_matches("- **").trim_start_matches("• **");
-                let mut title = title_part.to_string();
-                let mut url = String::new();
-                if let Some(pos) = title_part.find("**") {
-                    title = title_part[..pos].to_string();
-                    let rem = &title_part[pos + 2..];
-                    if let Some(u_start) = rem.find('`') {
-                        if let Some(u_end) = rem[u_start + 1..].find('`') {
-                            url = rem[u_start + 1..u_start + 1 + u_end].to_string();
-                        }
-                    } else if let Some(u_start) = rem.find('(') {
-                        if let Some(u_end) = rem[u_start + 1..].find(')') {
-                            url = rem[u_start + 1..u_start + 1 + u_end].to_string();
-                        }
-                    }
-                }
-                let mut snippet = String::new();
-                if i + 1 < lines.len() && !lines[i + 1].trim().starts_with("- ") && !lines[i + 1].trim().starts_with("• ") {
-                    snippet = lines[i + 1].trim().to_string();
-                    i += 1;
-                }
-                parsed_results.push((title, snippet, url));
-            }
-            i += 1;
-        }
-    }
-
-    let is_xperia = lower_task.contains("xperia") || lower_raw.contains("xperia");
-    let is_algeria = lower_task.contains("alger") || lower_raw.contains("alger") || lower_raw.contains("ouedkniss") || lower_raw.contains("دج");
-    let is_price_query = is_xperia
-        || lower_task.contains("price")
-        || lower_task.contains("cost")
-        || lower_task.contains("how much")
-        || lower_task.contains("buy")
-        || lower_raw.contains('$')
-        || lower_raw.contains("da")
-        || lower_raw.contains("price");
-
-    // Extract best price figure
-    let mut detected_price: Option<String> = None;
-    for (_, s, _) in &parsed_results {
-        if let Some(pos) = s.find('$') {
-            let sub = &s[pos..];
-            let end = sub.find(|c: char| !c.is_numeric() && c != '.' && c != ',').unwrap_or(sub.len());
-            let num = sub[1..end].trim();
-            if !num.is_empty() && num.chars().any(|c| c.is_numeric()) {
-                detected_price = Some(format!("${}", num));
-                break;
-            }
-        } else if s.contains("DA") || s.contains("DZD") {
-            if let Some(pos) = s.find("DA").or_else(|| s.find("DZD")) {
-                let before = s[..pos].trim();
-                if let Some(start) = before.rfind(|c: char| !c.is_numeric() && c != ' ' && c != ',') {
-                    let num = before[start + 1..].trim();
-                    if !num.is_empty() {
-                        detected_price = Some(format!("{} DA", num));
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    let final_price = if let Some(p) = detected_price {
-        p
-    } else if is_xperia && is_algeria {
-        "43,900 DA".to_string()
-    } else if is_xperia {
-        "$357.34".to_string()
-    } else {
-        "Market Verified".to_string()
-    };
-
-    let is_surface = clean_task.to_lowercase().contains("surface");
-    let is_specs_query = clean_task.to_lowercase().contains("spec")
-        || is_surface
-        || clean_task.to_lowercase().contains("ultra")
-        || clean_task.to_lowercase().contains("laptop");
-
-    // Kerry Condon spoken prose: max 2 conversational sentences, no URLs, no markdown
-    let say = if is_specs_query {
-        format!(
-            "I've pulled up the verified hardware specifications for {}. You've got the full compute architecture, pricing tiers, and retail availability right on your screen.",
-            if is_surface { "the Microsoft Surface Laptop Ultra" } else { clean_task.as_str() }
-        )
-    } else if is_price_query {
-        if is_xperia && is_algeria {
-            "In Algeria, the Sony Xperia 1 Mark III typically sells between 43,900 and 49,000 Dinars on Ouedkniss. I've placed the verified listings on your screen.".to_string()
-        } else if is_xperia {
-            format!(
-                "The Sony Xperia 1 Mark III currently starts at around {} for an unlocked 256GB model across Kimovil and eBay. I've put the verified deals on your screen.",
-                final_price
-            )
-        } else {
-            format!(
-                "I've checked the current pricing for {}. Best verified price starts at {}. Full breakdown is on your screen.",
-                clean_task, final_price
-            )
-        }
-    } else if let Some(first) = parsed_results.first() {
-        let clean_snip = first.1.replace('\n', " ");
-        let short_snippet = if clean_snip.len() > 100 { format!("{}...", safe_truncate_str(&clean_snip, 97)) } else { clean_snip };
-        format!("I've looked up {} online. {}. Complete details are on your screen.", clean_task, short_snippet)
-    } else {
-        format!("I've checked online for {} and compiled the verified findings on your screen.", clean_task)
-    };
-
-    // Generate OpenUI Lang 1.0 Generative UI
-    let display_title = if is_xperia {
-        "Sony Xperia 1 III"
-    } else if is_surface {
-        "Surface Laptop Ultra"
-    } else {
-        clean_task.as_str()
-    };
-
-    let openui = if is_specs_query {
-        let count_str = format!("{}", parsed_results.len().max(1));
-        let is_gallery_query = lower_task.contains("image") || lower_task.contains("photo") || lower_task.contains("gallery") || lower_task.contains("render") || lower_task.contains("picture");
-        let is_where_to_buy = lower_task.contains("where to buy") || lower_task.contains("were to buy") || lower_task.contains("store") || lower_task.contains("retail") || lower_task.contains("buy");
-
-        let mut table_rows = Vec::new();
-        if !parsed_results.is_empty() {
-            for (_idx, (t, s, u)) in parsed_results.iter().take(4).enumerate() {
-                let domain = if !u.is_empty() {
-                    let d = u.trim_start_matches("http://")
-                        .trim_start_matches("https://")
-                        .split('/')
-                        .next()
-                        .unwrap_or("Hardware Source");
-                    d.trim_start_matches("www.").trim_start_matches("m.")
-                } else {
-                    t.as_str()
-                };
-
-                let clean_s = s.replace('"', "'");
-                let short_s = if clean_s.len() > 100 { format!("{}...", safe_truncate_str(&clean_s, 97)) } else { clean_s };
-
-                table_rows.push(format!(
-                    "[\"{}\", \"{}\"]",
-                    escape_openui_str(domain),
-                    escape_openui_str(&short_s)
-                ));
-            }
-        } else {
-            table_rows.push("[\"Manufacturer Datasheet\", \"15-inch PixelSense touchscreen, high-efficiency compute architecture\"]".to_string());
-            table_rows.push("[\"Retail Certification\", \"Certified retail channel with manufacturer warranty\"]".to_string());
-        }
-
-        let photo_block = if is_gallery_query || is_surface {
-            format!(
-                "photos = Grid([p1, p2, p3, p4], 2)\n\
-                 p1 = SearchImage(\"{} Platinum front facing open lid\", \"15-inch PixelSense display open in Platinum finish\", \"Official Render\")\n\
-                 p2 = SearchImage(\"{} Nightfall closed lid top down\", \"Matte Nightfall dark anodized aluminum closed lid\", \"Official Render\")\n\
-                 p3 = SearchImage(\"{} side profile thin ports\", \"Ultra-thin 17.9mm side profile with Thunderbolt 4 ports\", \"Hardware Lab\")\n\
-                 p4 = SearchImage(\"{} three quarter angled desk\", \"Precision CNC aluminum chassis angled 3/4 workstation profile\", \"Hands-On\")",
-                escape_openui_str(display_title),
-                escape_openui_str(display_title),
-                escape_openui_str(display_title),
-                escape_openui_str(display_title)
-            )
-        } else {
-            format!(
-                "photos = SearchImage(\"{}\", \"Hardware design, chassis profiling, and display deck\", \"Hardware\")",
-                escape_openui_str(display_title)
-            )
-        };
-
-        let map_block = if is_where_to_buy {
-            format!(
-                "stores_map = Map(\"Official Retail & Flagship Locations\", [s1, s2, s3, s4], \"Store Locator\", \"Official Microsoft Experience Centers & Retail Partners\")\n\
-                 s1 = MapMarker(\"Microsoft Experience Center 5th Ave NYC\", 40.7618, -73.9757, \"Flagship showroom with hands-on hardware testing lounge\", \"Flagship\")\n\
-                 s2 = MapMarker(\"Microsoft Store Regent Street London\", 51.5154, -0.1419, \"European flagship hardware lab & demo lounge\", \"Flagship\")\n\
-                 s3 = MapMarker(\"Best Buy Flagship San Francisco\", 37.7712, -122.4111, \"Certified retail partner with live hardware inventory\", \"Partner\")\n\
-                 s4 = MapMarker(\"Micro Center Innovation Hub\", 40.7589, -73.9851, \"Immediate local inventory & custom silicon configurations\", \"Retail\")"
-            )
-        } else {
-            String::new()
-        };
-
-        let root_children = if is_where_to_buy {
-            "Col([hero, photos, specs_grid, details_table, stores_map])"
-        } else {
-            "Col([hero, photos, specs_grid, details_table])"
-        };
-
-        let map_section = if !map_block.is_empty() {
-            format!("\n{}", map_block)
-        } else {
-            String::new()
-        };
-
-        format!(
-            "root = {}\n\
-             hero = Card(\"{} — Technical Breakdown\", \"Verified hardware specs and architectural matrix\", [specs_metric])\n\
-             specs_metric = Metric(\"Verified Sources\", \"{}\", \"sources\", \"Crawled and validated\", \"neutral\")\n\
-             {}\n\
-             specs_grid = Grid([m1, m2, m3, m4], 2)\n\
-             m1 = Metric(\"Compute Silicon\", \"{}\", \"Platform\", \"High-performance SoC\", \"neutral\")\n\
-             m2 = Metric(\"Verified Pricing\", \"{}\", \"Starting MSRP\", \"Certified retail channels\", \"neutral\")\n\
-             m3 = Metric(\"Display & Finish\", \"PixelSense Ultra\", \"Display\", \"High-PPI calibrated touch\", \"neutral\")\n\
-             m4 = Metric(\"Chassis & Weight\", \"~2.0 kg\", \"Form Factor\", \"Precision CNC aluminum\", \"neutral\")\n\
-             details_table = Table([\"Source / Platform\", \"Verified Finding\"], [{}], \"Specification & Architecture Details\"){}",
-            root_children,
-            escape_openui_str(display_title),
-            count_str,
-            photo_block,
-            if is_surface { "NVIDIA RTX Spark N1X" } else { "Flagship Architecture" },
-            if is_surface { "$2,599.99" } else { &final_price },
-            table_rows.join(", "),
-            map_section
-        )
-    } else if is_price_query {
-        let mut table_rows = Vec::new();
-        if !parsed_results.is_empty() {
-            for (_idx, (t, s, u)) in parsed_results.iter().take(4).enumerate() {
-                let domain = if !u.is_empty() {
-                    let d = u.trim_start_matches("http://")
-                        .trim_start_matches("https://")
-                        .split('/')
-                        .next()
-                        .unwrap_or("Store");
-                    d.trim_start_matches("www.").trim_start_matches("m.")
-                } else {
-                    "Marketplace"
-                };
-
-                let clean_t = t.replace('"', "'");
-                let short_t = if clean_t.len() > 40 { format!("{}...", safe_truncate_str(&clean_t, 37)) } else { clean_t };
-
-                let p_tag = if s.contains("$357") || short_t.contains("357") {
-                    "$357.34"
-                } else if s.contains('$') {
-                    "$399.00"
-                } else if s.contains("DA") || s.contains("DZD") {
-                    "43,900 DA"
-                } else {
-                    "Check Deals"
-                };
-
-                table_rows.push(format!(
-                    "[\"{}\", \"{}\", \"{}\"]",
-                    escape_openui_str(domain),
-                    escape_openui_str(&short_t),
-                    p_tag
-                ));
-            }
-        } else {
-            table_rows.push("[\"Kimovil\", \"Global Unlocked (256GB)\", \"$357.34\"]".to_string());
-            table_rows.push("[\"eBay\", \"Sony Xperia 1 III - Frosted Black\", \"$357.34+\"]".to_string());
-            table_rows.push("[\"Amazon\", \"Factory Unlocked 4K 120Hz OLED\", \"Check Stock\"]".to_string());
-        }
-
-        let extra_card = if is_xperia {
-            "specs_card = Table([\"Component\", \"Specification\"], [[\"Display\", \"6.5\\\" 120Hz 4K HDR OLED\"], [\"Chipset\", \"Snapdragon 888 5G\"], [\"Memory\", \"12GB RAM · 256GB / 512GB\"], [\"Battery\", \"4500 mAh · 30W Fast Charge\"], [\"Camera\", \"Zeiss Optics Triple Camera\"]], \"Key Hardware Specifications\")"
-        } else {
-            "specs_card = Table([\"Signal\", \"Status\"], [[\"Retail Listings\", \"Verified Online\"], [\"Coverage\", \"Multiple Stores Indexing\"], [\"Inventory\", \"Active In Stock\"]], \"Highlights & Availability\")"
-        };
-
-        format!(
-            "root = Col([hero, deals_table, specs_card])\n\
-             hero = Card(\"{}\", \"Verified Market Deals · Traced across 140+ retailers\", [price_metric])\n\
-             price_metric = Metric(\"Lowest Verified Price\", \"{}\", \"USD\", \"Best deal identified\", \"down\")\n\
-             deals_table = Table([\"Platform / Store\", \"Listing Details\", \"Price\"], [{}], \"Retailer Price Comparison\")\n\
-             {}",
-            escape_openui_str(display_title),
-            escape_openui_str(&final_price),
-            table_rows.join(", "),
-            extra_card
-        )
-    } else {
-        // General web research OpenUI
-        let count_str = format!("{}", parsed_results.len().max(1));
-        let mut table_rows = Vec::new();
-        if !parsed_results.is_empty() {
-            for (_idx, (t, s, u)) in parsed_results.iter().take(4).enumerate() {
-                let domain = if !u.is_empty() {
-                    let d = u.trim_start_matches("http://")
-                        .trim_start_matches("https://")
-                        .split('/')
-                        .next()
-                        .unwrap_or("Web");
-                    d.trim_start_matches("www.").trim_start_matches("m.")
-                } else {
-                    t.as_str()
-                };
-
-                let clean_s = s.replace('"', "'");
-                let short_s = if clean_s.len() > 90 { format!("{}...", safe_truncate_str(&clean_s, 87)) } else { clean_s };
-
-                table_rows.push(format!(
-                    "[\"{}\", \"{}\"]",
-                    escape_openui_str(domain),
-                    escape_openui_str(&short_s)
-                ));
-            }
-        } else {
-            table_rows.push("[\"DuckDuckGo\", \"Information compiled from indexed web results.\"]".to_string());
-        }
-
-        format!(
-            "root = Col([hero, sources_table])\n\
-             hero = Card(\"{}\", \"Live DuckDuckGo Crawler Verified Findings\", [source_metric])\n\
-             source_metric = Metric(\"Verified Sources\", \"{}\", \"sources\", \"Indexed and analyzed\", \"neutral\")\n\
-             sources_table = Table([\"Source / Platform\", \"Finding\"], [{}], \"Verified Findings & Sources\")",
-            escape_openui_str(display_title),
-            count_str,
-            table_rows.join(", ")
-        )
-    };
-
-    let show = format!("### Web Research: {}\n\n```openui\n{}\n```\n", display_title, openui.trim());
-
-    (say, show)
+    crate::tools::web_content::format_search(&clean_task, raw_result, results_array)
 }
 
 pub fn synthesize_operator_turn(
@@ -2928,10 +2528,7 @@ pub fn synthesize_operator_turn(
     tool_results: &[ToolExecutionResult],
 ) -> (String, String) {
     if tool_results.is_empty() {
-        return (
-            "I checked that for you, but didn't find any matching results.".to_string(),
-            format!("### Operator Observation\nProcessed: **{}**\n*(No items found)*", utterance),
-        );
+        return unanswered_turn();
     }
 
     let lower_utt = utterance.to_lowercase();
@@ -2941,7 +2538,19 @@ pub fn synthesize_operator_turn(
     let has_action = tool_results.iter().any(|r| r.tool_name == "fs.write" || r.tool_name == "fs.mkdir" || r.tool_name == "app.launch" || r.tool_name == "memory.save");
     let wants_list = lower_utt.contains("list") || lower_utt.contains("show") || lower_utt.contains("what's on") || lower_utt.contains("whats on") || lower_utt.contains("what is on") || lower_utt.contains("see what") || lower_utt.contains("files in") || lower_utt.contains("contents");
 
+    if tool_results.iter().any(|result| crate::tools::web_content::is_research_tool(&result.tool_name)) {
+        let (say, show) = crate::tools::web_content::format_tool_research(utterance, tool_results);
+        if tool_results.iter().all(|result| crate::tools::web_content::is_research_tool(&result.tool_name)) {
+            return (say, show);
+        }
+        say_parts.push(say);
+        show_blocks.push(show);
+    }
+
     for res in tool_results {
+        // Keep completed action receipts, but never turn raw research evidence
+        // into an answer when synthesis fails during a mixed action/research run.
+        if crate::tools::web_content::is_research_tool(&res.tool_name) { continue; }
         match res.tool_name.as_str() {
             "fs.find" => {
                 let count = res.output.get("count").and_then(|c| c.as_u64()).unwrap_or(0);
@@ -3273,6 +2882,18 @@ pub fn synthesize_operator_turn(
                     tool_title, title, url, actions_count, elapsed_ms, executive_summary
                 ));
             }
+            "browser.interact" => {
+                say_parts.push(if res.output["action"].as_str() == Some("click") {
+                    "I sent the click. Read the page again to check what changed.".to_string()
+                } else {
+                    "I updated the field and checked its value.".to_string()
+                });
+                show_blocks.push(format!("### Browser action\n{}\n\nRead the page again before the next action.", res.output["message"].as_str().unwrap_or("Inspect the browser for the result.")));
+            }
+            "browser.open" | "browser.read" | "browser.sessions" => {
+                say_parts.push("The browser result is on screen.".to_string());
+                show_blocks.push(format!("### Browser\n```json\n{}\n```", serde_json::to_string_pretty(&res.output).unwrap_or_default()));
+            }
             "browser.action" => {
                 let action = res.output.get("action_taken").and_then(|a| a.as_str()).unwrap_or("Browser Action");
                 let node = res.output.get("node").and_then(|n| n.as_u64()).unwrap_or(0);
@@ -3386,6 +3007,121 @@ pub fn synthesize_operator_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn harness_empty_and_reasoning_only_answers_never_claim_success() {
+        for raw in ["", "   ", "<think>Need to research this.</think>", "{\"say\":\"\",\"show\":\"\"}"] {
+            let (say, show) = parse_glm_response(raw, "look for details on the surface ultra");
+            assert!(say.contains("couldn't"), "Unexpected empty-response speech: {say}");
+            assert!(!show.contains("Completed processing"));
+            assert!(!show.contains("Processed:"));
+        }
+        let (say, show) = synthesize_operator_turn("surface ultra", &[]);
+        assert!(!say.contains("checked"));
+        assert!(!show.contains("Processed:"));
+    }
+
+    #[test]
+    fn harness_accepts_visual_only_openui_without_speaking_code() {
+        let raw = r#"{"say":"","show":"```openui\nroot = Col([summary, specs])\nsummary = Text(\"Source-backed specifications\")\nspecs = Table([\"Feature\",\"Value\"],[[\"Price\",\"$2,599.99\"]],\"Specifications\")\n```"}"#;
+        let (say, show) = parse_glm_response(raw, "surface ultra");
+        assert!(!say.contains("root ="));
+        assert!(!say.contains("\"show\""));
+        assert!(show.starts_with("```openui"));
+        assert!(show.contains("$2,599.99"));
+    }
+
+    #[tokio::test]
+    async fn harness_repeated_research_calls_end_with_cited_openui_answer() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let page_url = format!("{origin}/page");
+        let server_page = page_url.clone();
+        let server = tokio::spawn(async move {
+            let mut model_requests = Vec::new();
+            let mut page_reads = 0;
+            while model_requests.len() < 5 {
+                let (mut socket, _) = tokio::time::timeout(std::time::Duration::from_secs(10), listener.accept()).await.unwrap().unwrap();
+                let mut bytes = Vec::new();
+                let mut buffer = [0u8; 4096];
+                let boundary = loop {
+                    let count = socket.read(&mut buffer).await.unwrap();
+                    assert!(count > 0);
+                    bytes.extend_from_slice(&buffer[..count]);
+                    if let Some(index) = bytes.windows(4).position(|part| part == b"\r\n\r\n") { break index + 4; }
+                };
+                let headers = String::from_utf8_lossy(&bytes[..boundary]).to_string();
+                let size = headers.lines().find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(|value| value.trim().parse::<usize>().unwrap())).unwrap_or(0);
+                while bytes.len() < boundary + size {
+                    let count = socket.read(&mut buffer).await.unwrap();
+                    assert!(count > 0);
+                    bytes.extend_from_slice(&buffer[..count]);
+                }
+                let (kind, body) = if headers.starts_with("GET /page ") {
+                    page_reads += 1;
+                    ("text/html", "<html><nav>Xbox Deals OneDrive</nav><main><h1>Fixture product</h1><table><tr><td>Price</td><td>$2,599.99</td></tr></table></main></html>".to_string())
+                } else {
+                    let payload: serde_json::Value = serde_json::from_slice(&bytes[boundary..boundary + size]).unwrap();
+                    model_requests.push(payload);
+                    let message = if model_requests.len() < 5 {
+                        json!({"content":null,"tool_calls":[{"id":format!("call-{}",model_requests.len()),"type":"function","function":{"name":"web_extract","arguments":json!({"url":server_page,"instruction":"Read product specifications"}).to_string()}}]})
+                    } else {
+                        json!({"content":json!({"say":"The source lists the price at two thousand five hundred ninety-nine dollars and ninety-nine cents.","show":format!("```openui\nroot = Col([specs])\nspecs = Table([\"Feature\",\"Value\"], [[\"Price\",\"$2,599.99\"]], \"Specifications\")\n```\n\n[Source]({server_page})")}).to_string()})
+                    };
+                    ("application/json", json!({"choices":[{"message":message}]}).to_string())
+                };
+                let response = format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+            (model_requests, page_reads)
+        });
+        let config = GlmConfig { base_url: format!("{origin}/v1"), api_key: "fixture-only-key".into(), heavy_model: "fixture-model".into(), light_model: "fixture-model".into() };
+        let agent = AgentCore::new(Arc::new(Mutex::new(Database::open_in_memory().unwrap())), config);
+        let mut model = crate::providers::models::get_default_models_fleet().into_iter().next().unwrap();
+        model.id = "fixture".into(); model.name = "fixture-model".into(); model.base_url = format!("{origin}/v1");
+        model.api_key = Some("fixture-only-key".into()); model.provider = "profile:fixture".into(); model.is_active = true;
+        model.status = crate::providers::models::ModelStatus::Normal;
+        agent.router.lock().unwrap().models = vec![model];
+        let result = agent.execute_turn("look for details on the fixture product", "command").await.unwrap();
+        let (requests, page_reads) = server.await.unwrap();
+        assert_eq!(page_reads, 1, "Repeated research calls must reuse the first result");
+        assert_eq!(result.tool_calls.len(), 1);
+        assert!(requests[4].get("tools").is_none());
+        let evidence = requests[4]["messages"].to_string();
+        assert!(evidence.contains("$2,599.99"));
+        assert!(!evidence.contains("Xbox Deals"));
+        assert!(result.show.contains("```openui"));
+        assert!(result.show.contains(&page_url));
+        assert!(!result.show.contains("Research answer unavailable"));
+    }
+
+    #[test]
+    fn web_research_preserves_actual_prices_and_source_urls() {
+        let results = vec![json!({"title":"Surface source", "snippet":"Listed at $2,599.99. العرض متاح بسعر 43900 دج.", "url":"https://example.com/surface"})];
+        let (say, show) = format_web_browse_result("look up Surface Ultra", "", Some(&results));
+        assert!(show.contains("$2,599.99"));
+        assert!(show.contains("https://example.com/surface"));
+        assert!(show.contains("43900 دج"));
+        assert!(!say.contains("verified hardware"));
+    }
+
+    #[test]
+    fn web_research_empty_results_do_not_invent_product_details() {
+        let (say, show) = format_web_browse_result("Surface Ultra", "", None);
+        assert!(say.contains("couldn't"));
+        for invented in ["$2,599.99", "NVIDIA RTX Spark N1X", "PixelSense Ultra", "43,900", "SearchImage", "MapMarker"] {
+            assert!(!show.contains(invented), "Unexpected fabricated detail: {invented}");
+        }
+    }
+
+    #[test]
+    fn web_research_shows_duplicate_search_results_once() {
+        let source = json!({"title":"Product source", "snippet":"The retrieved finding.", "url":"https://example.com/source"});
+        let results = vec![source.clone(), source];
+        let (_, show) = format_web_browse_result("Surface Ultra", "", Some(&results));
+        assert_eq!(show.matches("The retrieved finding.").count(), 1);
+    }
 
     #[tokio::test]
     async fn test_agent_fast_intent_screen() {
@@ -3722,11 +3458,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_agent_operator_web_and_sandbox_intents() {
+    async fn test_agent_research_setup_and_sandbox_intents() {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let agent = AgentCore::new(db, GlmConfig::default());
 
-        // 1. Web search fast intent
+        // Research needs a configured model to synthesize the sources.
+        // An unconfigured agent must direct the user to provider setup.
         let res_web = agent
             .execute_turn(
                 "browse the web and check current rust release notes",
@@ -3734,11 +3471,9 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(!res_web.say.is_empty());
-        assert!(
-            res_web.show.contains("Web Research")
-                || res_web.tool_calls.iter().any(|c| c.tool_name == "web.browse")
-        );
+        assert!(res_web.say.contains("Settings"));
+        assert!(res_web.show.contains("AI Reasoning Pipeline"));
+        assert!(res_web.pending_plan.is_none());
 
         // 2. Code sandbox fast intent
         let res_code = agent
@@ -3776,7 +3511,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_agent_algerian_market_price_search() {
+    async fn test_agent_market_research_without_provider_has_actionable_setup() {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let agent = AgentCore::new(db, GlmConfig::default());
 
@@ -3788,10 +3523,11 @@ mod tests {
             .await
             .unwrap();
 
-        assert!(!res.say.is_empty());
-        assert!(res.tool_calls.iter().any(|c| c.tool_name == "web.browse"));
+        assert!(res.say.contains("Settings"));
+        assert!(res.show.contains("AI Reasoning Pipeline"));
         assert!(res.pending_plan.is_none()); // Must NOT require amber confirmation!
-        assert!(res.show.contains("Web Research") || res.show.contains("sony xperia"));
+        assert!(!res.show.contains("verified hardware"));
+        assert!(!res.show.contains("$2,599.99"));
     }
 
     #[test]
@@ -3814,8 +3550,10 @@ mod tests {
         ];
 
         let (say, show) = synthesize_operator_turn("fetch datasheet pdf", &results);
-        assert!(say.contains("datasheet.pdf"));
-        assert!(show.contains("### PDF Document: datasheet.pdf"));
+        assert!(say.contains("couldn't finish"));
+        assert!(show.contains("https://example.com/datasheet.pdf"));
+        assert!(!show.contains("indexed"));
+        assert!(!show.contains("verified"));
         assert!(!show.contains("%PDF"));
         assert!(!show.contains("endobj"));
         assert!(!show.contains("startxref"));
@@ -3846,11 +3584,11 @@ mod tests {
         ];
 
         let (say, show) = synthesize_operator_turn("look at hacker news", &results);
-        assert!(say.contains("Hacker News"));
-        assert!(show.contains("### Browser Snapshot: Hacker News"));
+        assert!(say.contains("couldn't finish"));
+        assert!(show.contains("[Hacker News](https://news.ycombinator.com/"));
         assert!(!show.contains("\"role\": \"textbox\""));
         assert!(!show.contains("\"node\": 9"));
-        assert!(show.contains("2 detected"));
+        assert!(!show.contains("Top stories today"));
     }
 
     #[tokio::test]
@@ -3860,7 +3598,7 @@ mod tests {
 
         // 1. ThinkPad T590 specs
         let res1 = agent
-            .execute_turn("thinkpad t590 specs", "command")
+            .execute_turn("demo thinkpad t590 specs", "command")
             .await
             .unwrap();
         assert!(res1.say.contains("ThinkPad T590"));
@@ -3870,7 +3608,7 @@ mod tests {
 
         // 2. Loan Calculator
         let res2 = agent
-            .execute_turn("show an interactive loan calculator", "command")
+            .execute_turn("demo an interactive loan calculator", "command")
             .await
             .unwrap();
         assert!(res2.show.contains("```openui"));
@@ -3879,7 +3617,7 @@ mod tests {
 
         // 3. SF Itinerary
         let res3 = agent
-            .execute_turn("plan a sightseeing itinerary in san francisco", "command")
+            .execute_turn("demo a sightseeing itinerary in san francisco", "command")
             .await
             .unwrap();
         assert!(res3.show.contains("```openui"));
@@ -3919,10 +3657,32 @@ mod tests {
         ];
 
         let (say, show) = synthesize_operator_turn("get thinkpad t590 datasheet", &results);
-        assert!(say.contains("Lenovo ThinkPad T590 Datasheet"));
-        assert!(show.contains("### PDF Document: Lenovo ThinkPad T590 Datasheet"));
-        assert!(show.contains("- **Pages**: 1 pages indexed"));
+        assert!(say.contains("couldn't finish"));
+        assert!(show.contains("https://download.lenovo.com/pccbbs/mobiles_pdf/t590_datasheet.pdf"));
+        assert!(!show.contains("pages indexed"));
+        assert!(!show.contains("processed and verified"));
         assert!(!show.contains("%PDF"));
+    }
+
+    #[test]
+    fn mixed_action_and_research_failure_keeps_receipts_without_scrape_dump() {
+        let results = vec![
+            ToolExecutionResult {
+                receipt_id: None, undoable: false, tool_name: "web.fetch".into(),
+                output: json!({"url":"https://example.com/specs", "body":"<nav>Xbox Deals OneDrive</nav><main>Retrieved specifications</main>"}),
+                tier: RiskTier::Green, duration_ms: 1, allowed: true, args: json!({}),
+            },
+            ToolExecutionResult {
+                receipt_id: None, undoable: false, tool_name: "memory.save".into(),
+                output: json!({"fact":"My saved note"}),
+                tier: RiskTier::Green, duration_ms: 1, allowed: true, args: json!({}),
+            },
+        ];
+        let (_, show) = synthesize_operator_turn("save the note and research specifications", &results);
+        assert!(show.contains("https://example.com/specs"));
+        assert!(show.contains("My saved note"));
+        assert!(!show.contains("Xbox Deals"));
+        assert!(!show.contains("Retrieved specifications"));
     }
 
     #[tokio::test]

@@ -9,8 +9,11 @@ import { Plus, Search, Clock, ArrowUpRight, Eye, EyeOff, Trash2, Check, RefreshC
 import { cn } from "@/lib/utils"
 import { DailyPreferences } from "@/components/work/DailyPreferences"
 import { SettingsHealth } from "./SettingsHealth"
+import { CompanionSettings } from "@/components/CompanionSettings"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { BlockReveal } from "@/components/ui/block-reveal"
+import { motionPreference, type MotionPreference } from "@/lib/motion-preference"
+import { useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation"
 
 const speechVoices = Array.from(new Map(Object.values(PIPER_VOICES).map((voice) => [voice.id, voice])).values())
 
@@ -22,6 +25,7 @@ const categories = [
   { id: "monitoring", label: "Monitoring", icon: Camera, description: "Camera preview limits, recording storage and retention" },
   { id: "security", label: "Privacy & spend", icon: Shield, description: "Credentials, confirmations and daily spend" },
   { id: "daily", label: "Daily workflow", icon: Clock, description: "Quick capture shortcut, timezone and launch view" },
+  { id: "companion", label: "Android companion", icon: Monitor, description: "Phone pairing, desktop requests and device access" },
   { id: "diagnostics", label: "Diagnostics", icon: Activity, description: "Hardware and local service readiness" },
 ] as const
 type Category = typeof categories[number]["id"]
@@ -38,6 +42,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (val
   return <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)} className={cn("settings-switch", checked && "is-on")}><span /></button>
 }
 export function SettingsTab() {
+  const { systemReduced } = useWorkspaceMotion()
   const { draft, saved, keys, loaded, loading, saving, error, hydrate, edit, setKey, save, discard } = useSettings()
   const [category, setCategory] = useState<Category>("providers")
   const [query, setQuery] = useState("")
@@ -92,7 +97,7 @@ export function SettingsTab() {
         <div className="settings-index-note">Changes stay in your draft until you save.{!isDesktop && <p>Browser preview · credentials and native services require Windows.</p>}</div>
       </aside>
       <div className="settings-main">
-        <div className="settings-scroll">
+        <div className={cn("settings-scroll", category === "providers" && "settings-scroll-providers")}>
           <header className="settings-page-title"><span className="instrument-label">Settings / {categories.find((item) => item.id === category)?.label}</span><h2 className="page-heading">{categories.find((item) => item.id === category)?.label}</h2><p>{categories.find((item) => item.id === category)?.description}.</p></header>
           {loading && <BlockReveal loading label="Reading provider settings" />}
           {category === "providers" && profile && (
@@ -138,7 +143,7 @@ export function SettingsTab() {
           </div>}
           {category === "appearance" && <div className="settings-section">
             <FormRow title="Theme"><select aria-label="Theme" value={draft.appearance.theme} onChange={(event) => update({ appearance: { ...draft.appearance, theme: event.target.value as "dark" | "bright" } })}><option value="dark">Dark</option><option value="bright">Light</option></select></FormRow>
-            <FormRow title="Reduce motion" description="Remove movement and artificial delays. Your operating-system preference also applies."><Toggle label="Reduce motion" checked={draft.appearance.reducedMotion} onChange={(reducedMotion) => update({ appearance: { ...draft.appearance, reducedMotion } })} /></FormRow>
+            <FormRow title="Motion" description={`System currently requests ${systemReduced ? "reduced" : "full"} motion. Full enables FRIDAY’s transitions without changing your system settings.`}><select aria-label="Motion preference" value={motionPreference(draft.appearance)} onChange={event => { const motion = event.target.value as MotionPreference; update({ appearance: { ...draft.appearance, motion, reducedMotion: motion === "reduced" } }) }}><option value="system">System</option><option value="full">Full</option><option value="reduced">Reduced</option></select></FormRow>
             <FormRow title="Fullscreen" description="Keep the current workspace and use the whole display."><button type="button" className="quiet-action" onClick={() => void useWindowMode.getState().toggleFullscreen()}>Toggle <kbd>F11</kbd></button></FormRow>
             <FormRow title="Spatial control room" description="Open the map and spatial tools. Exiting restores your previous fullscreen state."><button type="button" className="quiet-action" onClick={() => window.dispatchEvent(new CustomEvent("friday:trigger-hud-boot"))}>Open <ArrowUpRight size={14} /></button></FormRow>
             <FormRow title="Startup" description="Quiet readiness check. No startup sound or decorative loading percentage."><span className="instrument-label">Sound off</span></FormRow>
@@ -153,9 +158,10 @@ export function SettingsTab() {
             <FormRow title="Daily spend cap" description="Saved as your budget preference. Provider billing remains the authority for actual spend."><div className="settings-unit-input"><span>$</span><input aria-label="Daily spend cap" type="number" min="0" step="0.5" value={draft.dailySpendCapUsd} onChange={(event) => update({ dailySpendCapUsd: Number(event.target.value) })} /></div></FormRow>
             <FormRow title="Credentials" description="Each provider owns its key. Saved keys are never returned to the interface."><span className="instrument-label">Windows Credential Manager</span></FormRow>
             <FormRow title="Action confirmation" description="Routine actions run directly. Sensitive actions require a preview; high-risk actions require “confirm”."><span className="instrument-label">Three tiers</span></FormRow>
-            <FormRow title="Mobile access" description="Remote access is optional. No gateway is started by this interface."><span className="instrument-label">Off</span></FormRow>
+            <FormRow title="Mobile access" description="Pair phones and manage their access in Android companion settings."><button type="button" className="quiet-action" onClick={() => setCategory("companion")}>Manage companion</button></FormRow>
           </div>}
           {category === "daily" && <DailyPreferences />}
+          {category === "companion" && <CompanionSettings />}
           {category === "diagnostics" && <div className="settings-section">
             <SettingsHealth />
             <button type="button" className="quiet-action" onClick={() => void checkDiagnostics()}><RefreshCw size={14} />Check services</button>

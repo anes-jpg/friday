@@ -1,0 +1,4 @@
+interface:
+  display_name: "FRIDAY continuity"
+  short_description: "Continue FRIDAY across coding assistants and harnesses"
+  default_prompt: "Use $friday-continuity to inspect the current FRIDAY checkout and continue my requested work while preserving existing changes and updating the handoff."

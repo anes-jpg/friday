@@ -35,7 +35,7 @@ export async function invokeCommand<T>(cmd: string, args?: Record<string, unknow
   }
 
   if (typeof window !== "undefined" && !import.meta.env.MODE.includes("test") && [
-    "get_facts", "add_fact", "delete_fact", "get_automations", "create_automation", "delete_automation", "toggle_automation", "trigger_automation", "undo_last",
+    "get_facts", "add_fact", "update_fact", "delete_fact", "get_automations", "create_automation", "delete_automation", "toggle_automation", "trigger_automation", "undo_last",
     "search_code", "rrf_search", "find_symbols", "code_chunk", "review_diff", "review_scan",
     "get_hardware_vitals", "get_network_telemetry", "get_orbital_telemetry", "get_maritime_telemetry",
     "capture_screen", "screen_ocr", "list_windows", "focus_window",
@@ -364,12 +364,15 @@ export interface BackendFact {
   confidence: number
   source_message_id?: string
   created_at: number
+  pinned?: boolean
 }
 
 export const getBackendFacts = () => invokeCommand<BackendFact[]>("get_facts")
 export const addBackendFact = (content: string, confidence?: number) =>
   invokeCommand<BackendFact>("add_fact", { content, confidence })
 export const deleteBackendFact = (id: string) => invokeCommand<boolean>("delete_fact", { id })
+export const updateBackendFact = (id: string, content: string, pinned: boolean, expectedContent: string, expectedPinned: boolean) =>
+  invokeCommand<BackendFact>("update_fact", { id, content, pinned, expectedContent, expectedPinned })
 
 // --- Beast & Delphi Code / File Intelligence ---
 export interface CodeHit {

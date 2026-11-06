@@ -46,6 +46,14 @@ export async function closeBusinessSearch(label: string): Promise<void> {
 export async function pullSelectedBusiness(label: string): Promise<BusinessSearchCapture> {
   return captureSchema.parse(await invokeCommand<unknown>("pull_selected_business", { label }))
 }
+/** Native menu actions are scoped to the research request, never to Google's DOM. */
+export async function listenForBusinessExtraction(label: string, handler: (action: "extract" | "close") => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen<unknown>("friday://business-research-action", event => {
+    const action = z.object({ label: z.literal(label), action: z.enum(["extract", "close"]) }).safeParse(event.payload)
+    if (action.success) handler(action.data.action)
+  })
+}
 /** The search area's center is context only; never represent it as a business pin. */
 export function businessSearchLead(name: string, source: string, center: [number, number], query: string, text: string): MapPlace {
   const url = safePlaceWebsite(source)

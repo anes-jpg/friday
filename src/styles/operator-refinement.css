@@ -1,3 +1,6 @@
+@import "./workspace-polish.css";
+@import "./interaction-polish.css";
+
 /* Bounded desktop instruments: headers stay put; the working pane scrolls. */
 .block-reveal { min-width: 0; --ascii-accent: hsl(var(--ink)); --ascii-glyph: hsl(var(--muted)); }
 .workspace-content:is([data-workspace-tab=memory],[data-workspace-tab=settings],[data-workspace-tab=models]) { overflow: hidden; }
@@ -46,7 +49,10 @@
 .memory-workspace .memory-network-map { flex: 1; min-height: 0; height: 100%; }
 .memory-workspace .memory-network > header, .memory-workspace .memory-network > footer { flex-shrink: 0; padding: 16px; font-size: 10px; }
 .memory-workspace .records-empty { margin-top: 0; padding: 32px; }
-.settings-workspace .settings-scroll { display: flex; flex-direction: column; overflow: hidden; padding: 24px; }
+.settings-workspace .settings-index { min-height: 0; overflow-y: auto; }
+.settings-workspace .settings-scroll { display: block; overflow: auto; padding: 24px; }
+/* Providers own two bounded scroll panes; other categories scroll as a page. */
+.settings-workspace .settings-scroll-providers { display: flex; flex-direction: column; overflow: hidden; }
 .settings-workspace .settings-page-title { flex-shrink: 0; margin-bottom: 16px; }
 .settings-workspace .settings-page-title h2 { margin: 8px 0 4px; }
 .settings-workspace .settings-page-title p { font-size: 12px; line-height: 20px; }
@@ -65,7 +71,7 @@
 @media (max-width: 1200px) { .memory-workspace .memory-composition.has-globe { grid-template-columns: 176px minmax(0,1fr) 240px; } .memory-workspace .memory-detail { padding: 16px; } }
 @media (max-width: 950px) { .memory-workspace .memory-composition.has-globe { grid-template-columns: minmax(0,1fr) 240px; } .memory-workspace .has-globe > .memory-list { display: none; } .memory-workspace .memory-stage { grid-column: 1; } .memory-workspace .has-globe > .memory-detail { grid-column: 2; } .settings-workspace .provider-layout { grid-template-columns: 1fr; } .settings-workspace .provider-index { display: flex; gap: 8px; overflow: auto; flex-shrink: 0; } .settings-workspace .provider-index-header, .settings-workspace .provider-index > .quiet-action { display: none; } .settings-workspace .provider-item { min-width: 144px; margin: 0; } }
 @media (max-width: 600px) { .records-workspace.memory-workspace { padding: 16px; } .memory-workspace .memory-composition, .memory-workspace .memory-composition.has-globe { grid-template-columns: 1fr; grid-template-rows: minmax(180px,1fr) minmax(120px,.7fr); } .memory-workspace .memory-detail, .memory-workspace .has-globe > .memory-detail, .memory-workspace .memory-composition:not(.has-globe) > .memory-detail { grid-column: 1; grid-row: 2; } .settings-workspace .settings-scroll { padding: 16px; overflow: auto; } .settings-workspace .provider-detail { padding: 16px; } }
-@media (prefers-reduced-motion: reduce) { .block-reveal * { animation-duration: 0s !important; transition-duration: 0s !important; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) { .block-reveal * { animation-duration: 0s !important; transition-duration: 0s !important; }  } }
 .reduce-motion .block-reveal * { animation-duration: 0s !important; transition-duration: 0s !important; }
 .business-dossier-backdrop { position: absolute; inset: 0; z-index: 22; background: hsl(var(--canvas) / .64); animation: dossier-fade 180ms var(--ease-friday) both; }
 .places-panel.places-panel-expanded { z-index: 23; width: min(1000px,calc(100% - 32px)); height: calc(100% - 104px); max-height: calc(100% - 104px); padding: 24px; overflow: hidden; transform-origin: left center; animation: dossier-expand 200ms var(--ease-friday) both; }
@@ -119,7 +125,7 @@
 @keyframes dossier-content-arrive { 0%,25% { opacity: 0; transform: translateY(4px); } 100% { opacity: 1; transform: none; } }
 .dossier-instant .dossier-arrival-glyphs, .reduce-motion .dossier-arrival-glyphs { display: none; }
 .dossier-instant .dossier-block-content, .reduce-motion :is(.business-dossier-backdrop,.places-panel-expanded,.dossier-block-content) { animation: none; }
-@media (prefers-reduced-motion: reduce) { .dossier-arrival-glyphs { display: none; } .business-dossier-backdrop, .places-panel.places-panel-expanded, .dossier-block-content { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) { .dossier-arrival-glyphs { display: none; } .business-dossier-backdrop, .places-panel.places-panel-expanded, .dossier-block-content { animation: none; }  } }
 @media (max-width: 700px) { .places-panel.places-panel-expanded { top: 104px; height: calc(100% - 128px); max-height: calc(100% - 128px); padding: 16px; }.dossier-project { grid-template-columns: 1fr; }.dossier-block { padding: 16px; }.dossier-grid { gap: 8px; } }
 @media (max-width: 480px) { .dossier-grid { grid-template-columns: 1fr; } }
 .place-media-disclosure { border-bottom: 1px solid hsl(var(--line)); padding-bottom: 8px; }

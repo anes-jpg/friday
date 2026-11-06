@@ -1,15 +1,16 @@
 import React, { useState, useRef, useEffect } from "react"
-import { useFriday, useActiveThread, sendChatMessage, stopNativeVoice } from "@/lib/store"
+import { useFriday, useActiveThread, sendChatMessage, cancelActiveExecution } from "@/lib/store"
 import { ToolCallCard } from "./ToolCallCard"
 import { ContourCore } from "@/components/orb/ContourCore"
 import { AsciiLoader } from "@/components/ui/ascii-loader"
 import { VoiceContract } from "@/components/voice/VoiceContract"
 import { FridayOrb } from "@/components/orb"
 import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
+import { FridayComposer } from "@/components/chat/FridayComposer"
+export { FridayComposer } from "@/components/chat/FridayComposer"
 import {
-  ArrowUpRight, FolderKanban, Mic, MicOff, Paperclip, Send, Square, Bot, Sparkles, Terminal, Code2,
-  Check, ShieldAlert, Layers, FileText, X, Maximize2,
+  ArrowUpRight, FolderKanban, Bot, Sparkles, Terminal, Code2,
+  Check, ShieldAlert, Layers, FileText, X,
   PanelLeft, Plus, Pencil, Trash2, ChevronDown, Wrench,
   Compass, Calculator, BarChart3, Cpu, Sliders, BookOpen, ShieldCheck, Eye,
 } from "lucide-react"
@@ -17,6 +18,7 @@ import { cn, ms } from "@/lib/utils"
 import ReactMarkdown from "react-markdown"
 import { openSavedSource } from "@/lib/work-navigation"
 import remarkGfm from "remark-gfm"
+import { parseMessageDisplay } from "@/lib/message-display"
 import type { Message, PendingPlanBackend, ToolCall } from "@/lib/types"
 import { IntelligentUIRenderer, isOpenUICode, extractOpenUIFromMarkdown } from "@/components/intelligent-ui"
 import { SmoothScroll, type SmoothScrollHandle } from "@/components/providers/SmoothScroll"
@@ -26,6 +28,18 @@ import { isDesktop } from "@/lib/ipc"
 import { SourceChips } from "@/components/work/SourceChips"
 import { AnswerActions } from "@/components/work/AnswerActions"
 import { useDailyWork } from "@/lib/daily-work"
+import { attachDroppedFile } from "@/lib/workbench-files"
+import { useExtensions } from "@/lib/extensions"
+import { useWorkbench } from "@/lib/workbench"
+import { WorkspaceCard, WorkspaceCardHeader, WorkspaceCardContent } from "@/components/workbench/WorkspaceCard"
+import { WorkspaceActionCard } from "@/components/workbench/WorkspaceActionCard"
+
+function SkillContextTray() {
+  const selected = useWorkbench(s => s.selectedSkills)
+  const packages = useExtensions(s => s.packages)
+  if (!selected.length) return null
+  return <div className="wb-skill-tray" aria-label="Selected skill context">{selected.map(id => <Button type="button" key={id} size="sm" variant="outline" onClick={() => useWorkbench.getState().selectSkill(id, false)}>{packages.find(p => p.id === id)?.name || "Missing skill"}<X />Remove</Button>)}</div>
+}
 
 function formatMessageTime(msg: { timestamp?: unknown; created_at?: unknown; time?: unknown }): string {
   const raw = msg.timestamp ?? msg.created_at ?? msg.time
@@ -41,94 +55,6 @@ function formatMessageTime(msg: { timestamp?: unknown; created_at?: unknown; tim
     : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
 }
 
-function parseMessageDisplay(msg: Message): { sayText: string; showContent: string } {
-  let sayText = (msg.say || "").trim()
-  let showContent = (msg.show || (msg.content && msg.content !== msg.say ? msg.content : "")).trim()
-
-  // 1. Remove <think>...</think> and [Instruction: ...] tags if present
-  sayText = sayText.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/\[Instruction:[\s\S]*?\]/gi, "").trim()
-  showContent = showContent.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/\[Instruction:[\s\S]*?\]/gi, "").trim()
-
-  // 2. Detect unparsed JSON in showContent or sayText: e.g. {"say": ..., "show": ...}
-  const rawCandidate = showContent || sayText
-  if ((rawCandidate.startsWith("{") || rawCandidate.includes('"show":')) && rawCandidate.includes('"say"')) {
-    try {
-      const firstBrace = rawCandidate.indexOf("{")
-      const lastBrace = rawCandidate.lastIndexOf("}")
-      if (firstBrace !== -1 && lastBrace > firstBrace) {
-        const jsonSlice = rawCandidate.slice(firstBrace, lastBrace + 1)
-        const parsed = JSON.parse(jsonSlice)
-        if (parsed.say && !sayText) sayText = String(parsed.say).trim()
-        if (parsed.show) showContent = String(parsed.show).trim()
-      }
-    } catch {
-      const sayMatch = rawCandidate.match(/"say"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/)
-      const showMatch = rawCandidate.match(/"show"\s*:\s*"([\s\S]*?)"\s*}/) || rawCandidate.match(/"show"\s*:\s*"([\s\S]*)"/)
-      if (sayMatch && !sayText) sayText = sayMatch[1].replace(/\\n/g, " ").replace(/\\"/g, '"')
-      if (showMatch) showContent = showMatch[1].replace(/\\n/g, "\n").replace(/\\"/g, '"')
-    }
-  }
-
-  // 3. Unescape literal \n, \t, \" if show was stringified
-  showContent = showContent.replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"')
-
-  // 4. Strip stray residual JSON prefixes if showContent still starts with {"say"
-  if (showContent.startsWith('{"say":') || showContent.startsWith('{"show":')) {
-    const sMatch = showContent.match(/"show"\s*:\s*"([\s\S]*)"/)
-    if (sMatch) {
-      showContent = sMatch[1].replace(/\\n/g, "\n").replace(/\\"/g, '"')
-    }
-  }
-
-  // 5. Normalize collapsed markdown tables where rows were joined with | |
-  if (showContent.includes("| |") || showContent.includes("||")) {
-    showContent = showContent.replace(/\|\s*\|\s*/g, "|\n|")
-  }
-  // Ensure markdown tables have empty lines before them for remarkGfm parsing
-  showContent = showContent.replace(/([^\n])\n(\|[^\n]+\|\n\|[-:\s|]+\|)/g, "$1\n\n$2")
-
-  // 6. If showContent starts with or equals sayText, avoid repeating it
-  const cleanSay = sayText.trim()
-  if (cleanSay) {
-    if (showContent === cleanSay || showContent === `### Result\n${cleanSay}`) {
-      showContent = ""
-    } else if (showContent.startsWith(cleanSay)) {
-      showContent = showContent.slice(cleanSay.length).trim()
-    } else if (showContent.toLowerCase().startsWith(cleanSay.toLowerCase())) {
-      showContent = showContent.slice(cleanSay.length).trim()
-    }
-  }
-
-  // 7. Sanitize raw binary PDF dumps and PDF object streams
-  if (showContent.includes("%PDF") || (showContent.includes("endobj") && showContent.includes("obj")) || showContent.includes("stream\n")) {
-    showContent = "### PDF Document\n*(Binary document indexed — hardware specifications and datasheet details compiled)*"
-  } else if (showContent.includes('"node":') && (showContent.includes('"role":') || showContent.includes('"backend_node_id"') || showContent.includes('"actions":'))) {
-    showContent = "### Page Accessibility Tree\n*(Structured web elements and interactive controls indexed)*"
-  }
-
-  // 8. Strip stray residual PDF delimiters and empty blockquote triggers (>> and > >)
-  showContent = showContent
-    .replace(/\b\d+\s+\d+\s+obj\b/gi, "")
-    .replace(/\bendobj\b/gi, "")
-    .replace(/\bstream[\r\n][\s\S]*?\bendstream\b/gi, "")
-    .replace(/\bxref[\r\n][\s\S]*?\btrailer\b/gi, "")
-    .replace(/\bstartxref[\r\n]\d+/gi, "")
-    .replace(/<<\s*\/[a-zA-Z0-9_\s/]+>>/g, "")
-    .replace(/^\s*(?:<<|>>)\s*$/gm, "")
-
-  // Remove lines that are only stray quotation or PDF bracket tokens (avoid empty purple blockquotes)
-  showContent = showContent
-    .split("\n")
-    .filter((line) => {
-      const trimmed = line.trim()
-      if (!trimmed) return true
-      return !/^([><\s]|&gt;|&lt;)+$/.test(trimmed)
-    })
-    .join("\n")
-    .trim()
-
-  return { sayText, showContent }
-}
 
 function CollapsibleToolCalls({ calls }: { calls: ToolCall[] }) {
   const [expanded, setExpanded] = useState(false)
@@ -182,7 +108,7 @@ interface InteractivePlanCardProps {
   onCancel: (planId: string) => void
 }
 
-function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePlanCardProps) {
+export function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePlanCardProps) {
   const isRed = String(plan.tier).toLowerCase() === "red"
   const [confirmation, setConfirmation] = useState("")
 
@@ -324,285 +250,7 @@ function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePlanCardP
   )
 }
 
-export function FridayComposer({
-  value,
-  onValueChange,
-  onSubmit,
-  onVoice,
-  onStop,
-  busy,
-  isListening = false,
-  expanded = false,
-  onToggleExpanded,
-  textareaRef,
-}: {
-  value: string
-  onValueChange: (value: string) => void
-  onSubmit: () => void
-  onVoice: () => void
-  onStop: () => void
-  busy: boolean
-  isListening?: boolean
-  expanded?: boolean
-  onToggleExpanded?: () => void
-  textareaRef?: React.RefObject<HTMLTextAreaElement | null>
-}) {
-  const localRef = useRef<HTMLTextAreaElement>(null)
-  const ref = textareaRef || localRef
-
-  return (
-    <form className="talk-composer" onSubmit={(event) => { event.preventDefault(); if (value.trim() && !busy) onSubmit() }}>
-      <Textarea ref={ref} value={value} onChange={(event) => onValueChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (value.trim() && !busy) onSubmit() }
-          if (event.key === "Escape" && busy) onStop()
-        }}
-        rows={2} aria-label="Message FRIDAY" placeholder="Say the word…" className="resize-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 text-[hsl(var(--ink))]" />
-      <div className="talk-composer-footer">
-        <div>
-          <Button type="button" variant="ghost" size="icon-sm" onClick={onVoice} disabled={!isDesktop} aria-label={isListening ? "Stop listening" : "Start voice input"} title={isDesktop ? "Voice input (Alt+Shift)" : "Voice input requires the Windows app"}>{isListening ? <MicOff size={17} /> : <Mic size={17} />}</Button>
-          {onToggleExpanded && <button type="button" className="quiet-action py-1 text-xs" aria-pressed={expanded} onClick={onToggleExpanded}>{expanded ? "Detailed response" : "Concise response"}</button>}
-          <span className="talk-composer-hint">{isListening ? "Listening" : isDesktop ? "↵ send · Shift+↵ newline" : "Voice and desktop tools require Windows"}</span>
-        </div>
-        <Button type={busy ? "button" : "submit"} size="icon" onClick={busy ? onStop : undefined} aria-label={busy ? "Stop response" : "Send message"} disabled={!busy && !value.trim()} className="rounded-lg bg-[hsl(var(--ink))] text-[hsl(var(--canvas))] hover:opacity-80">
-          {busy ? <Square size={15} fill="currentColor" /> : <ArrowUpRight size={20} />}
-        </Button>
-      </div>
-    </form>
-  )
-}
-
-export const ChatTab: React.FC = () => {
-  const activeThread = useActiveThread()
-  const partialText = useFriday((s) => s.utterance?.partial || "")
-  const orbState = useFriday((s) => s.orb)
-  const micMuted = useFriday((s) => s.micMuted)
-  const chatHistoryOpen = useFriday((s) => s.chatHistoryOpen)
-  const toggleChatHistory = useFriday((s) => s.toggleChatHistory)
-  const createThread = useFriday((s) => s.createThread)
-  const renameThread = useFriday((s) => s.renameThread)
-  const deleteThread = useFriday((s) => s.deleteThread)
-  const hydrateThreadsFromBackend = useFriday((s) => s.hydrateThreadsFromBackend)
-  const threads = useFriday((s) => s.threads)
-  const aiModels = useFriday((s) => s.aiModels)
-  const activeModelId = useFriday((s) => s.activeModelId)
-  const setActiveModel = useFriday((s) => s.setActiveModel)
-
-  const [clock, setClock] = useState(() => new Date())
-  useEffect(() => { const timer = setInterval(() => setClock(new Date()), 30000); return () => clearInterval(timer) }, [])
-  const [inputText, setInputText] = useState("")
-  const [expandedMode, setExpandedMode] = useState(false)
-  const [isEditingTitle, setIsEditingTitle] = useState(false)
-  const [titleValue, setTitleValue] = useState("")
-  const [isDeletingActive, setIsDeletingActive] = useState(false)
-  const titleInputRef = useRef<HTMLInputElement>(null)
-  const composerTextareaRef = useRef<HTMLTextAreaElement>(null)
-
-  const threadMessages = activeThread?.messages || []
-  const busy = orbState === "thinking" || orbState === "speaking"
-  const messagesEndRef = useRef<HTMLDivElement>(null)
-  const smoothScrollRef = useRef<SmoothScrollHandle>(null)
-
-  useEffect(() => {
-    hydrateThreadsFromBackend()
-  }, [hydrateThreadsFromBackend])
-
-  useEffect(() => {
-    if (isEditingTitle && titleInputRef.current) {
-      titleInputRef.current.focus()
-      titleInputRef.current.select()
-    }
-  }, [isEditingTitle])
-
-  useEffect(() => {
-    if (!threadMessages.length && !partialText) return
-    smoothScrollRef.current?.scrollToBottom()
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [threadMessages.length, busy, partialText])
-
-  const handleNewChat = () => {
-    useDailyWork.setState({ selectedSourceIds: [], selectedTaskId: undefined, contextProjectId: undefined })
-    createThread()
-    setInputText("")
-    setTimeout(() => {
-      composerTextareaRef.current?.focus()
-    }, 50)
-  }
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "n" || e.key === "N")) {
-        e.preventDefault()
-        handleNewChat()
-      }
-      if ((e.ctrlKey || e.metaKey) && (e.key === "h" || e.key === "H")) {
-        e.preventDefault()
-        toggleChatHistory()
-      }
-      if (e.key === "Escape" && chatHistoryOpen) {
-        toggleChatHistory(false)
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown)
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [chatHistoryOpen, toggleChatHistory])
-
-  useEffect(() => {
-    const id = sessionStorage.getItem("friday-open-message")
-    const node = id ? document.getElementById(`message-${id}`) : null
-    if (node) { node.scrollIntoView({ behavior: "instant", block: "center" }); sessionStorage.removeItem("friday-open-message") }
-  }, [threadMessages, activeThread?.id])
-
-  const handleStartEditTitle = () => {
-    if (!activeThread) return
-    setTitleValue(activeThread.title)
-    setIsEditingTitle(true)
-  }
-
-  const handleCommitTitle = () => {
-    if (activeThread && titleValue.trim() && titleValue.trim() !== activeThread.title) {
-      renameThread(activeThread.id, titleValue.trim())
-    }
-    setIsEditingTitle(false)
-  }
-
-  const handleSend = () => {
-    if (!inputText.trim()) return
-    void sendChatMessage(inputText, expandedMode, { projectId: useDailyWork.getState().contextProjectId }).catch(error => setInputText(String(error)))
-    setInputText("")
-  }
-
-  const handleVoiceToggle = () => {
-    const s = useFriday.getState()
-    if (s.orb === "listening") {
-      void s.stopVoiceCapture()
-    } else {
-      void s.startVoiceCapture()
-    }
-  }
-
-  const quickPrompts = [
-    { label: "Inspect my desktop", desc: "Read the active window and explain what is on screen", icon: Eye, cmd: "What is on my screen right now?" },
-    { label: "Work on a project", desc: "Open your projects, files, terminal, and review tools", icon: FolderKanban, route: "projects" as const },
-    { label: "Set up my provider", desc: "Choose an endpoint, model, and connection settings", icon: Wrench, route: "settings" as const },
-  ]
-
-  return (
-    <div className={cn("talk-surface flex h-full w-full overflow-hidden relative", threadMessages.length === 0 && "is-empty")}>
-      {/* Collapsible Chat History Sidebar */}
-      <ChatHistorySidebar
-        open={chatHistoryOpen}
-        onClose={() => toggleChatHistory(false)}
-        onNewChat={handleNewChat}
-      />
-
-      {/* Main Chat Column */}
-      <div className="flex flex-col flex-1 h-full min-w-0 overflow-hidden relative">
-        <div className="talk-toolbar">
-          <div className="talk-toolbar-start">
-            <Button type="button" variant="ghost" size="icon-sm" onClick={() => toggleChatHistory()} title="Conversation history (Ctrl+H)" aria-label="Toggle history panel"><PanelLeft size={17} /></Button>
-            <Button type="button" variant="ghost" size="sm" onClick={handleNewChat} title="New conversation (Ctrl+N)" aria-label="Start new chat"><Plus size={16} /><span className="hidden sm:inline">New conversation</span></Button>
-            {isEditingTitle ? (
-              <input ref={titleInputRef} value={titleValue} aria-label="Conversation title" onChange={(e) => setTitleValue(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleCommitTitle(); if (e.key === "Escape") setIsEditingTitle(false) }} onBlur={handleCommitTitle} className="talk-thread-title bg-transparent border-b border-white/20 p-1" />
-            ) : activeThread && threadMessages.length > 0 && <button type="button" className="talk-thread-title" onClick={handleStartEditTitle} title="Rename conversation">{activeThread.title}</button>}
-          </div>
-          <div className="talk-toolbar-end">
-            <select value={activeModelId} onChange={(event) => { void setActiveModel(event.target.value).catch((error: unknown) => { setInputText(error instanceof Error ? error.message : String(error)) }) }} className="talk-model" aria-label="Active reasoning model">
-              {aiModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
-            </select>
-            {activeThread && threadMessages.length > 0 && (isDeletingActive ? (
-              <div className="flex gap-2 text-xs"><button type="button" className="text-rose-400" onClick={() => { deleteThread(activeThread.id); setIsDeletingActive(false) }}>Delete</button><button type="button" onClick={() => setIsDeletingActive(false)}>Cancel</button></div>
-            ) : <Button type="button" variant="ghost" size="icon-sm" aria-label="Delete conversation" onClick={() => setIsDeletingActive(true)}><Trash2 size={15} /></Button>)}
-          </div>
-        </div>
-      {/* Messages area with editorial column layout & virtual momentum smooth scroll */}
-      <SmoothScroll ref={smoothScrollRef} className="flex-1 px-6 md:px-10 py-2" showScrollbar>
-        <div className="talk-transcript mx-auto max-w-[880px] w-full space-y-8">
-          {threadMessages.length === 0 ? (
-            <div>
-              <div className="talk-empty">
-                <div className="talk-poster">
-                  <div className="talk-poster-meta"><span>DESKTOP COMPANION</span><span>{clock.toLocaleDateString([], { day: "2-digit", month: "short" }).toUpperCase()}</span></div>
-                  <h1 aria-label="FRIDAY"><span>FRI</span><span>DAY<span className="talk-poster-stop">.</span></span></h1>
-                  <p>I'm here. What's the move?</p>
-                </div>
-                <div className="talk-core-instrument">
-                  <div className="talk-core-caption"><span>VOICE CORE</span><span>{orbState.toUpperCase()}</span></div>
-                  <ContourCore large />
-                  <div className="talk-core-baseline"><time>{clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}</time><span>{isDesktop ? micMuted ? "MIC MUTED" : "ALT + SHIFT / TALK" : "DESKTOP PREVIEW"}</span></div>
-                </div>
-              </div>
-              <div className="talk-action-list">
-                {quickPrompts.map((prompt) => <button key={prompt.label} type="button" className="talk-action-row" onClick={() => { if (prompt.route) useFriday.getState().setTab(prompt.route); else { setInputText(prompt.cmd ?? ""); composerTextareaRef.current?.focus() } }}>
-                  <prompt.icon size={19} /><span><strong>{prompt.label}</strong><small>{prompt.desc}</small></span><ArrowUpRight size={17} />
-                </button>)}
-              </div>
-            </div>
-          ) : (
-            threadMessages.map((msg: Message) => {
-              if (msg.role === "assistant") {
-                const { sayText, showContent } = parseMessageDisplay(msg)
-                const calls = msg.toolCalls || msg.tool_calls
-                const plan = msg.pendingPlan || msg.pending_plan
-                // NEVER render an empty assistant card while thinking or if blank
-                if (!sayText && !showContent && (!calls || calls.length === 0) && !plan) {
-                  return null
-                }
-              }
-
-              return (
-                <article
-                  id={`message-${msg.id}`}
-                  key={msg.id}
-                  className={`flex flex-col space-y-1.5 ${
-                    msg.role === "user" ? "items-end" : "items-start"
-                  }`}
-                >
-                  {/* 10px mono role/time header */}
-                  <div className="flex items-center justify-between w-full font-instrument text-[10px] uppercase tracking-[.11em] text-[hsl(var(--muted))] select-none">
-                    <div className="flex items-center gap-2">
-
-                      <span className="text-[hsl(var(--ink))]">
-                        {msg.role === "user" ? "Operator" : "FRIDAY"}
-                      </span>
-                      <span>·</span>
-                      <span>{formatMessageTime(msg)}</span>
-                      {msg.latency_ms && (
-                        <>
-                          <span>·</span>
-                          <span className="text-[hsl(var(--muted))]">{msg.latency_ms}ms</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Message Body */}
-                  {msg.role === "user" ? (
-                    <div className="user-entry whitespace-pre-wrap">
-                      {msg.content || msg.say}
-                    </div>
-                  ) : (
-                    <div className="assistant-entry w-full space-y-4">
-                      {(() => {
-                        const { sayText, showContent } = parseMessageDisplay(msg)
-                        const calls = msg.toolCalls || msg.tool_calls
-                        const hasCalls = Boolean(calls && calls.length > 0)
-
-                        return (
-                          <>
-                            {sayText && (
-                              <div className={`flex items-start gap-3 ${showContent ? "pb-3.5 border-b border-white/[0.08]" : ""}`}>
-                                <div className="flex-1 text-[14.5px] leading-relaxed text-[hsl(var(--ink))] font-normal tracking-[-0.005em]">
-                                  {sayText}
-                                </div>
-                              </div>
-                            )}
-
-                            {showContent && (
-                              <div className="space-y-3 text-[13.5px] leading-relaxed text-[hsl(var(--ink))]/90 font-sans">
-                                {(() => {
-                                  const markdownComponents = {
+const markdownComponents = {
                                     a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
                                       if (href?.startsWith("#source-")) {
                                         const id = href.slice(8)
@@ -752,7 +400,8 @@ export const ChatTab: React.FC = () => {
                                     hr: () => <hr className="my-3.5 border-t border-white/[0.08]" />,
                                   }
 
-                                  const extracted = extractOpenUIFromMarkdown(showContent)
+const MessageShow = React.memo(function MessageShow({ showContent }: { showContent: string }) {
+const extracted = extractOpenUIFromMarkdown(showContent)
                                   if (extracted.isMatch && !showContent.includes("```")) {
                                     return (
                                       <div className="space-y-3">
@@ -781,7 +430,227 @@ export const ChatTab: React.FC = () => {
                                       {showContent}
                                     </ReactMarkdown>
                                   )
-                                })()}
+})
+
+export const ChatTab: React.FC = () => {
+  const activeThread = useActiveThread()
+  const partialText = useFriday((s) => s.utterance?.partial || "")
+  const orbState = useFriday((s) => s.orb)
+  const micMuted = useFriday((s) => s.micMuted)
+  const chatHistoryOpen = useFriday((s) => s.chatHistoryOpen)
+  const toggleChatHistory = useFriday((s) => s.toggleChatHistory)
+  const createThread = useFriday((s) => s.createThread)
+  const renameThread = useFriday((s) => s.renameThread)
+  const deleteThread = useFriday((s) => s.deleteThread)
+  const hydrateThreadsFromBackend = useFriday((s) => s.hydrateThreadsFromBackend)
+  const threads = useFriday((s) => s.threads)
+  const aiModels = useFriday((s) => s.aiModels)
+  const activeModelId = useFriday((s) => s.activeModelId)
+  const setActiveModel = useFriday((s) => s.setActiveModel)
+
+  const [inputText, setInputText] = useState("")
+  const [expandedMode, setExpandedMode] = useState(false)
+  const [isEditingTitle, setIsEditingTitle] = useState(false)
+  const [titleValue, setTitleValue] = useState("")
+  const [isDeletingActive, setIsDeletingActive] = useState(false)
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const composerTextareaRef = useRef<HTMLTextAreaElement>(null)
+
+  const threadMessages = activeThread?.messages || []
+  const busy = orbState === "thinking" || orbState === "speaking"
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const smoothScrollRef = useRef<SmoothScrollHandle>(null)
+
+  useEffect(() => {
+    hydrateThreadsFromBackend()
+  }, [hydrateThreadsFromBackend])
+
+  useEffect(() => {
+    if (isEditingTitle && titleInputRef.current) {
+      titleInputRef.current.focus()
+      titleInputRef.current.select()
+    }
+  }, [isEditingTitle])
+
+  useEffect(() => {
+    if (!threadMessages.length && !partialText) return
+    smoothScrollRef.current?.scrollToBottom()
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
+  }, [threadMessages.length, busy, partialText])
+
+  const handleNewChat = () => {
+    useDailyWork.setState({ selectedSourceIds: [], selectedTaskId: undefined, contextProjectId: undefined })
+    createThread()
+    setInputText("")
+    setTimeout(() => {
+      composerTextareaRef.current?.focus()
+    }, 50)
+  }
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === "n" || e.key === "N")) {
+        e.preventDefault()
+        handleNewChat()
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "h" || e.key === "H")) {
+        e.preventDefault()
+        toggleChatHistory()
+      }
+      if (e.key === "Escape" && chatHistoryOpen) {
+        toggleChatHistory(false)
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown)
+    return () => window.removeEventListener("keydown", handleKeyDown)
+  }, [chatHistoryOpen, toggleChatHistory])
+
+  useEffect(() => {
+    const id = sessionStorage.getItem("friday-open-message")
+    const node = id ? document.getElementById(`message-${id}`) : null
+    if (node) { node.scrollIntoView({ behavior: "instant", block: "center" }); sessionStorage.removeItem("friday-open-message") }
+  }, [threadMessages, activeThread?.id])
+
+  const handleStartEditTitle = () => {
+    if (!activeThread) return
+    setTitleValue(activeThread.title)
+    setIsEditingTitle(true)
+  }
+
+  const handleCommitTitle = () => {
+    if (activeThread && titleValue.trim() && titleValue.trim() !== activeThread.title) {
+      renameThread(activeThread.id, titleValue.trim())
+    }
+    setIsEditingTitle(false)
+  }
+
+  const handleSend = () => {
+    if (!inputText.trim()) return
+    void sendChatMessage(inputText, expandedMode, { projectId: useDailyWork.getState().contextProjectId }).catch(error => setInputText(String(error)))
+    setInputText("")
+  }
+
+  const handleVoiceToggle = () => {
+    const s = useFriday.getState()
+    if (s.orb === "listening") {
+      void s.stopVoiceCapture()
+    } else {
+      void s.startVoiceCapture()
+    }
+  }
+
+  const quickPrompts = [
+    { label: "Inspect my desktop", desc: "Read the active window and explain what is on screen", icon: Eye, cmd: "What is on my screen right now?" },
+    { label: "Work on a project", desc: "Pick up your files, ideas, and next steps", icon: FolderKanban, route: "projects" as const },
+    { label: "Find a business", desc: "Explore the map and start a website brief", icon: Compass, route: "map" as const },
+  ]
+
+  return (
+    <div className={cn("talk-surface flex h-full w-full overflow-hidden relative", threadMessages.length === 0 && "is-empty")}>
+      {/* Collapsible Chat History Sidebar */}
+      <ChatHistorySidebar
+        open={chatHistoryOpen}
+        onClose={() => toggleChatHistory(false)}
+        onNewChat={handleNewChat}
+      />
+
+      {/* Main Chat Column */}
+      <div className="talk-column flex flex-col flex-1 h-full min-w-0 min-h-0 overflow-hidden relative">
+        <div className="talk-toolbar">
+          <div className="talk-toolbar-start">
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => toggleChatHistory()} title="Conversation history (Ctrl+H)" aria-label="Toggle history panel"><PanelLeft size={17} /></Button>
+            <Button type="button" variant="ghost" size="sm" onClick={handleNewChat} title="New conversation (Ctrl+N)" aria-label="Start new chat"><Plus size={16} /><span className="hidden sm:inline">New conversation</span></Button>
+            {isEditingTitle ? (
+              <input ref={titleInputRef} value={titleValue} aria-label="Conversation title" onChange={(e) => setTitleValue(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleCommitTitle(); if (e.key === "Escape") setIsEditingTitle(false) }} onBlur={handleCommitTitle} className="talk-thread-title bg-transparent border-b border-white/20 p-1" />
+            ) : activeThread && threadMessages.length > 0 && <button type="button" className="talk-thread-title" onClick={handleStartEditTitle} title="Rename conversation">{activeThread.title}</button>}
+          </div>
+          <div className="talk-toolbar-end">
+            <select value={activeModelId} onChange={(event) => { void setActiveModel(event.target.value).catch((error: unknown) => { setInputText(error instanceof Error ? error.message : String(error)) }) }} className="talk-model" aria-label="Active reasoning model">
+              {aiModels.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+            </select>
+            {activeThread && threadMessages.length > 0 && (isDeletingActive ? (
+              <div className="flex gap-2 text-xs"><button type="button" className="text-rose-400" onClick={() => { deleteThread(activeThread.id); setIsDeletingActive(false) }}>Delete</button><button type="button" onClick={() => setIsDeletingActive(false)}>Cancel</button></div>
+            ) : <Button type="button" variant="ghost" size="icon-sm" aria-label="Delete conversation" onClick={() => setIsDeletingActive(true)}><Trash2 size={15} /></Button>)}
+          </div>
+        </div>
+      {/* Messages area with editorial column layout & virtual momentum smooth scroll */}
+      <SmoothScroll ref={smoothScrollRef} className="talk-scroll flex-1 min-h-0 px-6 py-2" showScrollbar>
+        <div className="talk-transcript mx-auto max-w-[880px] w-full space-y-8">
+          {threadMessages.length === 0 ? (
+            <WorkspaceCard className="talk-welcome">
+              <WorkspaceCardHeader className="talk-welcome-heading">
+                <div><span className="instrument-label">Your space to think & create</span><h1>Ready when<br />you are.</h1><p>Say the word. Turn an idea into your next piece of work.</p></div>
+                <div className="talk-welcome-core" data-active={orbState !== "idle"} aria-label={`Voice ${orbState}`}><div className="talk-voice-instrument"><ContourCore /></div><span>{orbState === "idle" ? "Standing by" : orbState}</span></div>
+              </WorkspaceCardHeader>
+              <WorkspaceCardContent className="talk-welcome-actions">
+                {quickPrompts.map((prompt) => <WorkspaceActionCard key={prompt.label} title={prompt.label} description={prompt.desc} icon={prompt.icon}
+                  onClick={() => { if (prompt.route) useFriday.getState().setTab(prompt.route); else { setInputText(prompt.cmd ?? ""); composerTextareaRef.current?.focus() } }} />)}
+              </WorkspaceCardContent>
+            </WorkspaceCard>
+          ) : (
+            threadMessages.map((msg: Message) => {
+              if (msg.role === "assistant") {
+                const { sayText, showContent } = parseMessageDisplay(msg)
+                const calls = msg.toolCalls || msg.tool_calls
+                const plan = msg.pendingPlan || msg.pending_plan
+                // NEVER render an empty assistant card while thinking or if blank
+                if (!sayText && !showContent && (!calls || calls.length === 0) && !plan) {
+                  return null
+                }
+              }
+
+              return (
+                <article
+                  id={`message-${msg.id}`}
+                  key={msg.id}
+                  className={`flex flex-col space-y-1.5 ${
+                    msg.role === "user" ? "items-end" : "items-start"
+                  }`}
+                >
+                  {/* 10px mono role/time header */}
+                  <div className="flex items-center justify-between w-full font-instrument text-[10px] uppercase tracking-[.11em] text-[hsl(var(--muted))] select-none">
+                    <div className="flex items-center gap-2">
+
+                      <span className="text-[hsl(var(--ink))]">
+                        {msg.role === "user" ? "Operator" : "FRIDAY"}
+                      </span>
+                      <span>·</span>
+                      <span>{formatMessageTime(msg)}</span>
+                      {msg.latency_ms && (
+                        <>
+                          <span>·</span>
+                          <span className="text-[hsl(var(--muted))]">{msg.latency_ms}ms</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Message Body */}
+                  {msg.role === "user" ? (
+                    <div className="user-entry whitespace-pre-wrap">
+                      {msg.content || msg.say}
+                    </div>
+                  ) : (
+                    <div className="assistant-entry w-full space-y-4">
+                      {(() => {
+                        const { sayText, showContent } = parseMessageDisplay(msg)
+                        const calls = msg.toolCalls || msg.tool_calls
+                        const hasCalls = Boolean(calls && calls.length > 0)
+
+                        return (
+                          <>
+                            {sayText && (
+                              <div className={`flex items-start gap-3 ${showContent ? "pb-3.5 border-b border-white/[0.08]" : ""}`}>
+                                <div className="flex-1 text-[14.5px] leading-relaxed text-[hsl(var(--ink))] font-normal tracking-[-0.005em]">
+                                  {sayText}
+                                </div>
+                              </div>
+                            )}
+
+                            {showContent && (
+                              <div className="space-y-3 text-[13.5px] leading-relaxed text-[hsl(var(--ink))]/90 font-sans">
+                                <MessageShow showContent={showContent} />
                               </div>
                             )}
 
@@ -863,18 +732,21 @@ export const ChatTab: React.FC = () => {
       </SmoothScroll>
 
       {/* Composer fixed at bottom with breathing room */}
-      <SourceChips />
-      <div className="talk-composer-wrap">
+      <div className="talk-composer-wrap" data-workbench-attachment-drop onDragOver={event => event.preventDefault()} onDrop={event => {
+        event.preventDefault(); event.stopPropagation()
+        const files = Array.from(event.dataTransfer.files)
+        void (async () => { try { for (const file of files) await attachDroppedFile(file) } catch (failure) { useDailyWork.setState({ error: String(failure) }) } })()
+      }}>
         <div className="mx-auto max-w-[880px] w-full">
           <FridayComposer
+            context={<><SourceChips /><SkillContextTray /></>}
+            onAttach={() => useDailyWork.getState().openCapture()}
             textareaRef={composerTextareaRef}
             value={inputText}
             onValueChange={setInputText}
             onSubmit={handleSend}
             onVoice={handleVoiceToggle}
-            onStop={() => {
-              stopNativeVoice()
-            }}
+            onStop={() => void cancelActiveExecution()}
             busy={busy}
             isListening={orbState === "listening" && !micMuted}
             expanded={expandedMode}

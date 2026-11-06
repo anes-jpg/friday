@@ -1,15 +1,18 @@
-import React, { lazy, useDeferredValue, useEffect, useState } from "react"
+import React, { lazy, useDeferredValue, useEffect, useRef, useState } from "react"
 import { useFridayStore } from "@/lib/store"
 import { invokeCommand, isDesktop } from "@/lib/ipc"
 import { AtmosphericField } from "@/components/layout/AtmosphericField"
 import { Rail } from "./Rail"
 import { ChatTab } from "./ChatTab"
+import { LiveActivities } from "@/components/activities/LiveActivities"
 import { groupForRoute, workspaceRoutes } from "./navigation"
 import { Minus, Square, X, Copy, Maximize2, Scan, Search } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useWindowMode } from "@/lib/window-mode"
 import { useDailyWork } from "@/lib/daily-work"
 import { AsciiLoader } from "@/components/ui/ascii-loader"
+import { WorkbenchShell } from "@/components/workbench/WorkbenchShell"
+import { WorkspaceNavigation, useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation"
 
 const BeastTab = lazy(() => import("./BeastTab").then((m) => ({ default: m.BeastTab })))
 const BrowserTab = lazy(() => import("./BrowserTab").then((m) => ({ default: m.BrowserTab })))
@@ -39,6 +42,14 @@ export const Console: React.FC<ConsoleProps> = ({ embedded = false }) => {
   const [isMaximized, setIsMaximized] = useState(false)
   const fullscreen = useWindowMode((s) => s.fullscreen)
   const groupLabel = group[0].toUpperCase() + group.slice(1)
+  const routeHost = useRef<HTMLDivElement>(null)
+  const { reduced } = useWorkspaceMotion()
+  useEffect(() => {
+    if (reduced || !routeHost.current?.animate) return
+    // Animate the retained host: a key here would reset mounted drafts and controls.
+    const entrance = routeHost.current.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "translateY(0)" }], { duration: 200, easing: "cubic-bezier(0.22, 1, 0.36, 1)" })
+    return () => entrance.cancel()
+  }, [displayedTab, reduced])
   useEffect(() => { sessionStorage.setItem(`friday-route-${group}`, tab) }, [group, tab])
   useEffect(() => {
     const daily = useDailyWork.getState()
@@ -63,9 +74,10 @@ export const Console: React.FC<ConsoleProps> = ({ embedded = false }) => {
         {!embedded && (
           <header className="workspace-header" data-tauri-drag-region onMouseDown={drag} onDoubleClick={maximize}>
             <div className="workspace-identity"><span className="wordmark">FRIDAY<span className="wordmark-dot">.</span></span><span className="workspace-divider" /><span className="workspace-name">{groupLabel}</span></div>
+            <button type="button" className="workspace-command-trigger" aria-label="Open command palette" onClick={() => useFridayStore.getState().setPalette(true)}><Search size={15} /><span>Find anything</span><kbd>Ctrl K</kbd></button>
+            <LiveActivities />
             <div className="workspace-status"><span className={cn("status-point", orb !== "idle" && "is-active")} /><span>{status}</span></div>
             <div className="window-actions">
-              <button type="button" aria-label="Open command palette" title="Commands (Ctrl+K)" onClick={() => useFridayStore.getState().setPalette(true)}><Search size={16} /></button>
               <button type="button" aria-label="Enter spatial control room" title="Control room (Ctrl+Shift+F11)" onClick={() => window.dispatchEvent(new CustomEvent("friday:trigger-hud-boot"))}><Scan size={16} /></button>
               <button type="button" aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"} title="Fullscreen (F11)" onClick={() => void useWindowMode.getState().toggleFullscreen()}><Maximize2 size={15} /></button>
               {isDesktop && <>
@@ -78,12 +90,13 @@ export const Console: React.FC<ConsoleProps> = ({ embedded = false }) => {
         )}
         {workspaceRoutes[group].length > 1 && (
           <nav className="workspace-local-nav" aria-label={`${groupLabel} views`}>
-            {workspaceRoutes[group].map((route) => <button type="button" key={route.id} aria-current={tab === route.id ? "page" : undefined} className={cn(tab === route.id && "is-selected")} onClick={() => setTab(route.id)}>{route.label}</button>)}
+            <WorkspaceNavigation items={workspaceRoutes[group]} value={tab} onChange={setTab} label={`${groupLabel} destinations`} />
           </nav>
         )}
         {opening && <AsciiLoader label={`Opening ${routeLabel}`} className="workspace-opening-notice" />}
-        <section className="workspace-content" data-workspace-tab={displayedTab} aria-label={groupForRoute(displayedTab)} aria-busy={opening}>
-          <div className="workspace-route"><React.Suspense fallback={<AsciiLoader label={`Opening ${routeLabel}`} detail="The workspace controls remain available." className="workspace-opening-notice" />}>
+        {embedded && <div className="embedded-activity-bar"><LiveActivities /></div>}
+        <section className="workspace-content" data-workspace-tab={displayedTab} aria-label={groupForRoute(displayedTab)} aria-busy={opening}><WorkbenchShell>
+          <div ref={routeHost} className="workspace-route"><React.Suspense fallback={<AsciiLoader label={`Opening ${routeLabel}`} detail="The workspace controls remain available." className="workspace-opening-notice" />}>
             {displayedTab === "chat" && <ChatTab />}
             {displayedTab === "browser" && <BrowserTab />}
             {displayedTab === "automations" && <AutomationsTab />}
@@ -98,7 +111,7 @@ export const Console: React.FC<ConsoleProps> = ({ embedded = false }) => {
             {(displayedTab === "analytics" || displayedTab === "history" || displayedTab === "telemetry") && <OperationsTab view={displayedTab} />}
             {groupForRoute(displayedTab) === "monitor" && displayedTab !== "telemetry" && <MonitorTab view={displayedTab} />}
           </React.Suspense></div>
-        </section>
+        </WorkbenchShell></section>
       </div>
     </main>
   )

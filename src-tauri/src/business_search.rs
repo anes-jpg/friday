@@ -1,10 +1,19 @@
 //! Explicit, read-only capture of a visible Google research window. No paid API.
 use serde::{Deserialize, Serialize};
-use std::{sync::{Arc, Mutex}, time::Duration};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse};
+use std::{collections::HashMap, sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}}, time::Duration};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, webview::NewWindowResponse, menu::{Menu, MenuItem}};
 
 const LABEL: &str = "business-search-";
 const CAPTURE: &str = include_str!("business_search_capture.js");
+
+#[derive(Default)]
+pub struct ResearchControls(Mutex<HashMap<String, Arc<AtomicBool>>>);
+impl ResearchControls {
+    fn manual(&self, label: &str) -> Result<Arc<AtomicBool>, String> {
+        self.0.lock().map_err(|_| "Research control state is unavailable".to_string())?
+            .get(label).cloned().ok_or("The research window was closed".into())
+    }
+}
 
 fn allowed_url(url: &reqwest::Url) -> bool {
     if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some()
@@ -136,7 +145,7 @@ fn selection_query(selection: &BusinessSelection) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn open_selected_business(app: AppHandle, label: String, selection: BusinessSelection) -> Result<(), String> {
+pub async fn open_selected_business(app: AppHandle, window: tauri::WebviewWindow, label: String, selection: BusinessSelection) -> Result<(), String> {
     if !valid_label(&label) || app.get_webview_window(&label).is_some() { return Err("Invalid or already active research request".into()); }
     let query = selection_query(&selection)?;
     let mut url = reqwest::Url::parse("https://www.google.com/maps/search/").map_err(|e| e.to_string())?;
@@ -145,11 +154,41 @@ pub async fn open_selected_business(app: AppHandle, label: String, selection: Bu
         let source = capture_url(source)?;
         if source.path().starts_with("/maps/place/") { url = source; }
     }
-    WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
-        .title("FRIDAY · Google Maps research · choose a branch, then capture in FRIDAY")
+    // Native controls remain above Google's page, even when automatic matching stops.
+    // Only the originating trusted FRIDAY window receives the action; Google has no IPC.
+    let extract_id = format!("extract-{label}");
+    let close_id = format!("close-{label}");
+    let extract = MenuItem::with_id(&app, &extract_id, "&Extract selected business", true, Some("Ctrl+Shift+E")).map_err(|e| e.to_string())?;
+    let close = MenuItem::with_id(&app, &close_id, "Close Google window", true, None::<&str>).map_err(|e| e.to_string())?;
+    let menu = Menu::with_items(&app, &[&extract, &close]).map_err(|e| e.to_string())?;
+    let owner = window.label().to_owned();
+    let research_label = label.clone();
+    let manual = Arc::new(AtomicBool::new(false));
+    let menu_manual = manual.clone();
+    let research = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(url))
+        .title("FRIDAY · Choose a listing, then Extract selected business · Ctrl+Shift+E")
+        .menu(menu)
+        .on_menu_event(move |research, event| {
+            let action = if event.id.as_ref() == extract_id {
+                menu_manual.store(true, Ordering::SeqCst);
+                "extract"
+            }
+                else if event.id.as_ref() == close_id { "close" }
+                else { return };
+            if let Err(error) = research.emit_to(&owner, "friday://business-research-action", serde_json::json!({ "label": research_label, "action": action })) {
+                tracing::warn!(%error, "Research window action could not reach FRIDAY");
+            }
+        })
         .inner_size(1100.0, 800.0).on_navigation(allowed_url)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build().map_err(|e| format!("Google Maps could not open: {e}"))?;
+    app.state::<ResearchControls>().0.lock().map_err(|_| "Research control state is unavailable")?.insert(label.clone(), manual);
+    let cleanup_app = app.clone();
+    research.on_window_event(move |event| {
+        if matches!(event, tauri::WindowEvent::Destroyed) {
+            if let Ok(mut controls) = cleanup_app.state::<ResearchControls>().0.lock() { controls.remove(&label); }
+        }
+    });
     Ok(())
 }
 
@@ -159,11 +198,13 @@ pub async fn capture_selected_business(app: AppHandle, window: tauri::WebviewWin
     if !valid_label(&label) { return Err("Invalid research request".into()); }
     let request = serde_json::to_string(&selection).map_err(|e| e.to_string())?;
     let script = CAPTURE.replacen("const request = null;", &format!("const request = {request};"), 1);
+    let manual = app.state::<ResearchControls>().manual(&label)?;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(50);
     let mut previous = None;
     let mut stable_count = 0;
     let mut mismatch_count = 0;
     while tokio::time::Instant::now() < deadline {
+        if manual.load(Ordering::SeqCst) { return Err("Manual extraction selected".into()); }
         if app.get_webview_window(&label).is_none() { return Err("Google research was cancelled or its window was closed".into()); }
         let capture = match read_capture(&app, &label, &script).await {
             Ok(capture) => capture,
@@ -173,6 +214,8 @@ pub async fn capture_selected_business(app: AppHandle, window: tauri::WebviewWin
             }
             Err(error) => return Err(error),
         };
+        // A user click while the DOM callback was in flight takes priority over that snapshot.
+        if manual.load(Ordering::SeqCst) { return Err("Manual extraction selected".into()); }
         match capture.selection_state.as_deref() {
             Some("ambiguous") => return Err("Several branches match. Select the correct listing in the Google window, then retry capture in FRIDAY".into()),
             Some("matched") => {
@@ -218,6 +261,7 @@ fn selected_listing(capture: SearchCapture) -> Result<SearchCapture, String> {
 /// User-directed branch selection bypasses automatic name/location matching only.
 #[tauri::command]
 pub async fn pull_selected_business(app: AppHandle, window: tauri::WebviewWindow, label: String) -> Result<SearchCapture, String> {
+    app.state::<ResearchControls>().manual(&label)?.store(true, Ordering::SeqCst);
     let capture = selected_listing(read_capture(&app, &label, CAPTURE).await?)?;
     if let Some(research) = app.get_webview_window(&label) { research.close().map_err(|e| e.to_string())?; }
     let _ = window.set_focus();

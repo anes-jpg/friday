@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { invokeCommand, isDesktop } from "@/lib/ipc"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -18,6 +18,7 @@ export function QuickCapture() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [reminder, setReminder] = useState(false)
+  const previewRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
     if (!isDesktop || !captureOpen) return
     let disposed = false; let stop: (() => void) | undefined
@@ -67,9 +68,9 @@ export function QuickCapture() {
     update(await captureFile(files[0], draft.projectId))
   })
   return <>
-    <Dialog open={captureOpen && !reminder} onOpenChange={open => { if (!open && !busy) close() }}><DialogContent className="work-dialog" onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void importFiles(event.dataTransfer.files) }}><DialogHeader><DialogTitle>Quick capture</DialogTitle><DialogDescription>Review material before asking FRIDAY or saving it. A project is optional.</DialogDescription></DialogHeader>
+    <Dialog open={captureOpen && !reminder} onOpenChange={open => { if (!open && !busy) close() }}><DialogContent className="work-dialog" onOpenAutoFocus={event => { event.preventDefault(); previewRef.current?.focus() }} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); void importFiles(event.dataTransfer.files) }}><DialogHeader><DialogTitle>Quick capture</DialogTitle><DialogDescription>Review material before asking FRIDAY or saving it. A project is optional.</DialogDescription></DialogHeader>
       <div className="work-actions"><Button variant="outline" disabled={busy} onClick={() => void run(async () => { update({ text: await readSharedClipboard(), sourceKind: "clipboard", extractionError: undefined }) })}>Use clipboard</Button><Button variant="outline" disabled={busy} onClick={() => void run(async () => update(await captureScreenText()))}>Capture screen once</Button><Button variant="outline" disabled={busy} onClick={() => void run(async () => { if (!isDesktop) throw new Error("Local dictation requires the Windows app."); await useFriday.getState().startVoiceCapture() })}>Dictate</Button><label className="work-file-input">Attach text/code file<input type="file" aria-label="Attach text or code file" disabled={busy} onChange={event => { void importFiles(event.target.files); event.target.value = "" }} /></label></div>
-      <FieldGroup><Field><FieldLabel htmlFor="capture-title">Title</FieldLabel><Input id="capture-title" value={draft.title || ""} placeholder="Optional title" onChange={event => update({ title: event.target.value || undefined })} /></Field><Field><FieldLabel htmlFor="capture-text">Editable preview</FieldLabel><Textarea id="capture-text" rows={7} value={draft.text || ""} onChange={event => update({ text: event.target.value, extractionError: undefined })} placeholder="An idea, error message, URL, or instruction…" autoFocus /></Field>
+      <FieldGroup><Field><FieldLabel htmlFor="capture-title">Title</FieldLabel><Input id="capture-title" value={draft.title || ""} placeholder="Optional title" onChange={event => update({ title: event.target.value || undefined })} /></Field><Field><FieldLabel htmlFor="capture-text">Editable preview</FieldLabel><Textarea ref={previewRef} id="capture-text" rows={7} value={draft.text || ""} onChange={event => update({ text: event.target.value, extractionError: undefined })} placeholder="An idea, error message, URL, or instruction…" /></Field>
       <Field><FieldLabel htmlFor="capture-url">Source URL (optional)</FieldLabel><Input id="capture-url" value={draft.url || ""} onChange={event => update({ url: event.target.value || undefined })} placeholder="https://…" /><Button variant="outline" disabled={busy || !(draft.url || draft.text?.startsWith("http"))} onClick={() => void run(async () => update(await captureWebpage(draft.url || draft.text || "")))}>Read webpage</Button></Field>
       <Field><FieldLabel>Project</FieldLabel><Select value={draft.projectId || "inbox"} onValueChange={value => update({ projectId: value === "inbox" ? undefined : value })}><SelectTrigger aria-label="Capture project"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="inbox">No project</SelectItem>{projects.map(project => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}</SelectGroup></SelectContent></Select></Field></FieldGroup>
       {draft.path && <p className="work-meta">{draft.path}</p>}{draft.extractionError && <p role="alert">{draft.extractionError}</p>}{(error || loadError) && <p role="alert" className="project-error">{error || loadError}</p>}

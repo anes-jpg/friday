@@ -16,6 +16,7 @@ import {
 import { useFriday } from "@/lib/store"
 import type { Thread } from "@/lib/types"
 import { Button } from "@/components/ui/button"
+import { useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation"
 
 export interface ChatHistorySidebarProps {
   open: boolean
@@ -107,6 +108,7 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
   const renameThread = useFriday((s) => s.renameThread)
   const deleteThread = useFriday((s) => s.deleteThread)
   const toggleThreadPin = useFriday((s) => s.toggleThreadPin)
+  const { reduced: prefersReducedMotion, transition } = useWorkspaceMotion()
 
   const [searchQuery, setSearchQuery] = useState("")
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -265,20 +267,20 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                         </button>
                       </div>
                     ) : (
-                      <span
+                      <button type="button" aria-current={isActive ? "page" : undefined}
                         className={`truncate text-xs font-sans ${
                           isActive ? "font-semibold text-[hsl(var(--ink))]" : "font-normal text-[hsl(var(--ink))]/90"
                         }`}
                         title={thread.title}
                       >
                         {thread.title}
-                      </span>
+                      </button>
                     )}
                   </div>
 
                   {/* Actions on hover or focus (when not renaming/deleting) */}
                   {!isRenaming && !isDeleting && (
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0">
                       <button
                         type="button"
                         onClick={(e) => handleTogglePin(thread.id, e)}
@@ -364,10 +366,6 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
     )
   }
 
-  const prefersReducedMotion =
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
   return (
     <AnimatePresence>
       {open && (
@@ -382,8 +380,9 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
             initial={prefersReducedMotion ? { opacity: 0 } : { x: -16, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { x: -16, opacity: 0 }}
-            transition={{ duration: prefersReducedMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className={`w-[280px] h-full flex flex-col border-r border-black/10 dark:border-white/10 bg-[hsl(var(--surface))] overflow-hidden shrink-0 select-none z-30 md:relative fixed inset-y-0 left-0 shadow-2xl md:shadow-none ${className}`}
+            transition={transition}
+            aria-label="Conversation history"
+            className={`chat-history w-[280px] h-full flex flex-col border-r border-black/10 dark:border-white/10 bg-[hsl(var(--surface))] overflow-hidden shrink-0 select-none z-30 md:relative fixed inset-y-0 left-0 shadow-2xl md:shadow-none ${className}`}
           >
             <div className="w-[280px] h-full flex flex-col">
               {/* Header */}
@@ -418,7 +417,7 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                 >
                   <span className="flex items-center gap-2">
                     <Plus className="size-3.5 text-[hsl(var(--muted))] group-hover:text-[hsl(var(--ink))] transition-colors" />
-                    <span>New Chat</span>
+                    <span>New conversation</span>
                   </span>
                   <kbd className="px-1.5 py-0.5 rounded bg-black/10 dark:bg-black/30 border border-black/10 dark:border-white/10 text-[10px] font-mono text-[hsl(var(--muted))] group-hover:text-[hsl(var(--ink))]">
                     Ctrl+N
@@ -435,6 +434,7 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search conversations..."
+                  aria-label="Search conversations"
                   className="w-full bg-black/5 dark:bg-black/20 border border-black/10 dark:border-white/10 focus:border-black/30 dark:focus:border-white/30 rounded-lg pl-8 pr-7 py-1.5 text-xs text-[hsl(var(--ink))] placeholder:text-[hsl(var(--muted))] outline-none font-sans transition-colors"
                 />
                 {searchQuery && (

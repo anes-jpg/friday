@@ -1,6 +1,8 @@
 import { automationFromSaved, type SavedAutomation } from "./automations"
 import { useDailyWork } from "./daily-work"
 import { useProjects } from "./projects"
+import { useWorkbench } from "./workbench"
+import { memoryFromBackend } from "./memory-record"
 /** FRIDAY store — Zustand state with real AI dispatch & voice synthesis.
  *
  * Shared across Console and all surfaces, powered by Claude's clean domain model
@@ -42,6 +44,7 @@ import {
   getBackendFacts,
   addBackendFact,
   deleteBackendFact,
+  updateBackendFact,
   isDesktop,
   captureScreen,
   listWindows,
@@ -422,7 +425,8 @@ interface State {
   pushMessage: (threadId: string, msg: Thread["messages"][number], persist?: boolean) => void
   patchLastMessage: (threadId: string, patch: Partial<Thread["messages"][number]>) => void
 
-  toggleFactPin: (id: string) => void
+  toggleFactPin: (id: string) => Promise<void>
+  updateFact: (original: Fact, subject: string, value: string, pinned: boolean) => Promise<void>
   deleteFact: (id: string) => Promise<void>
   addFact: (f: Fact) => void
   setFacts: (facts: Fact[]) => void
@@ -433,7 +437,7 @@ interface State {
   runAutomationNow: (id: string) => Promise<string>
   loadAutomationsFromBackend: () => Promise<void>
   deleteAutomation: (id: string) => Promise<void>
-  toggleSkill: (id: string) => void
+  toggleSkill: (id: string) => Promise<void>
 
   setLatency: (l: LatencyStage[]) => void
   setResources: (r: ResourceSample) => void
@@ -973,10 +977,19 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
       }),
     })),
 
-  toggleFactPin: (id) =>
-    set((s) => ({
-      facts: s.facts.map((f) => (f.id === id ? { ...f, pinned: !f.pinned } : f)),
-    })),
+  toggleFactPin: async (id) => {
+    const original = useFriday.getState().facts.find(fact => fact.id === id)
+    if (!original) throw new Error("This memory no longer exists.")
+    const content = original.content ?? `${original.subject} — ${original.value}`
+    const saved = memoryFromBackend(await updateBackendFact(id, content, !original.pinned, content, original.pinned))
+    set(state => ({ facts: state.facts.map(fact => fact.id === id ? saved : fact) }))
+  },
+
+  updateFact: async (original, subject, value, pinned) => {
+    if (!subject.trim() || !value.trim()) throw new Error("Enter a subject and a memory.")
+    const saved = memoryFromBackend(await updateBackendFact(original.id, `${subject.trim()} — ${value.trim()}`, pinned, original.content ?? `${original.subject} — ${original.value}`, original.pinned))
+    set(state => ({ facts: state.facts.map(fact => fact.id === original.id ? saved : fact) }))
+  },
 
   deleteFact: async (id) => {
     const deleted = await deleteBackendFact(id)
@@ -989,17 +1002,7 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
 
   loadFactsFromBackend: async () => {
     const dbFacts = await getBackendFacts()
-    const parsed: Fact[] = (dbFacts ?? []).map((db) => {
-      const separator = db.content.includes("—") ? "—" : ":"
-      const parts = db.content.split(separator)
-      return {
-        id: db.id, subject: parts.length > 1 ? parts[0].trim() : "Saved fact",
-        value: parts.length > 1 ? parts.slice(1).join(separator).trim() : db.content,
-        tier: "semantic", confidence: db.confidence,
-        source_message_id: db.source_message_id ?? "Saved context",
-        created_at: new Date(db.created_at * 1000).toISOString(), pinned: false,
-      }
-    })
+    const parsed = (dbFacts ?? []).map(memoryFromBackend)
     set({ facts: parsed })
   },
 
@@ -1008,7 +1011,7 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
     const saved = await addBackendFact(subject.trim() + " — " + value.trim(), 1)
     if (!saved?.id) throw new Error("The memory was not saved.")
     const fact: Fact = {
-      id: saved.id, subject: subject.trim(), value: value.trim(), tier,
+      id: saved.id, subject: subject.trim(), value: value.trim(), content: saved.content, tier,
       confidence: saved.confidence, source_message_id: saved.source_message_id ?? "user-direct",
       created_at: new Date(saved.created_at * 1000).toISOString(), pinned: false,
     }
@@ -1043,10 +1046,23 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
     return result
   },
 
-  toggleSkill: (id) =>
-    set((s) => ({
-      skills: s.skills.map((k) => (k.id === id ? { ...k, enabled: !k.enabled } : k)),
-    })),
+  toggleSkill: async (id) => {
+    const { useExtensions } = await import("./extensions")
+    try {
+      const registry = useExtensions.getState()
+      if (!registry.ready) await registry.hydrate()
+      const packages = useExtensions.getState().packages
+      const selected = packages.find(packageItem => packageItem.id === id)
+      if (!selected) throw new Error("This extension is no longer installed.")
+      await useExtensions.getState().save(packages.map(packageItem => packageItem.id === id ? { ...packageItem, enabled: !packageItem.enabled } : packageItem))
+      if (selected.enabled) useWorkbench.getState().selectSkill(id, false)
+      set(s => ({ skills: s.skills.map(skill => skill.id === id ? { ...skill, enabled: !selected.enabled } : skill) }))
+    } catch (failure) {
+      useExtensions.setState({ error: String(failure) })
+      useFriday.getState().setTab("skills")
+      throw failure
+    }
+  },
 
   setLatency: (latency) => set({ latency }),
   setResources: (resources) => set({ resources }),
@@ -1533,7 +1549,7 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
     }))
 
     await flushWorkspaceWrites()
-    const aiRes = await executeAiTurn(clean, recentMessages, expandedMode ? "expanded" : "command", { ...context, sharedSources, providerConfig, providerProfileId, threadId, requestId: request.id })
+    const aiRes = await executeAiTurn(clean, recentMessages, expandedMode ? "expanded" : "command", { ...context, skillIds: context.toolCall ? [] : [...useWorkbench.getState().selectedSkills], sharedSources, providerConfig, providerProfileId, threadId, requestId: request.id })
     request.runId = aiRes.runId
     if (isDesktop) { await useProjects.getState().hydrate(true); await useDailyWork.getState().hydrate(true) }
     recordLatency("ttft",aiRes.ttftMs)

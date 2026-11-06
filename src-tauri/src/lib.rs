@@ -2,7 +2,12 @@ pub mod agent;
 pub mod memory;
 pub mod providers;
 pub mod scheduler;
+pub mod live_activities;
+mod activity_commands;
 pub mod skills;
+mod workbench_commands;
+mod companion_setup;
+mod extensions;
 pub mod tools;
 pub mod voice;
 pub mod settings;
@@ -12,6 +17,10 @@ pub mod places;
 pub mod business_research;
 pub mod business_search;
 pub mod health;
+pub mod companion;
+mod window_mode;
+mod routine_learning;
+mod browser_session;
 
 use agent::{AgentCore, PendingPlan, TurnResult};
 use memory::db::{Database, DbAuditEntry, DbAutomation, DbFact, DbMessage, DbSkill, DbThread};
@@ -71,10 +80,11 @@ async fn submit_utterance(
     task_id: Option<String>,
     routine_id: Option<String>,
     tool_call: Option<serde_json::Value>,
+    skill_ids: Option<Vec<String>>,
     state: State<'_, AppState>,
 ) -> Result<TurnResult, String> {
     let mode_str = mode.unwrap_or_else(|| "command".to_string());
-    state.agent.execute_request(&utterance, &mode_str, agent::runs::RequestContext {request_id,thread_id,project_id,provider_profile_id,source_ids:source_ids.unwrap_or_default(),task_id,routine_id,tool_call}).await
+    state.agent.execute_request(&utterance, &mode_str, agent::runs::RequestContext {request_id,thread_id,project_id,provider_profile_id,source_ids:source_ids.unwrap_or_default(),skill_ids:skill_ids.unwrap_or_default(),task_id,routine_id,tool_call}).await
 }
 
 #[tauri::command]
@@ -181,14 +191,13 @@ fn set_wake_word_sensitivity(sensitivity: f32, state: State<'_, AppState>) -> Re
 
 // --- M6 Facts & Memory IPC Commands ---
 #[tauri::command]
-fn get_facts(state: State<'_, AppState>) -> Result<Vec<DbFact>, String> {
-    state
-        .agent
-        .db
-        .lock()
-        .map_err(|e| e.to_string())?
-        .get_all_facts()
-        .map_err(|e| e.to_string())
+fn get_facts(state: State<'_, AppState>) -> Result<Vec<memory::context::MemoryRecord>, String> {
+    memory::context::records(&*state.agent.db.lock().map_err(|e| e.to_string())?)
+}
+
+#[tauri::command]
+fn update_fact(id: String, content: String, pinned: bool, expected_content: String, expected_pinned: bool, state: State<'_, AppState>) -> Result<memory::context::MemoryRecord, String> {
+    memory::context::edit(&*state.agent.db.lock().map_err(|e| e.to_string())?, &id, &content, pinned, &expected_content, expected_pinned)
 }
 
 #[tauri::command]
@@ -892,35 +901,15 @@ fn log_frontend_error(app: tauri::AppHandle, source: String, message: String) ->
 }
 
 #[tauri::command]
-fn toggle_os_fullscreen(window: tauri::Window, exclusive: Option<bool>) -> Result<bool, String> {
+fn toggle_os_fullscreen(window: tauri::WebviewWindow, exclusive: Option<bool>, state: State<'_, window_mode::WindowModeState>) -> Result<bool, String> {
     let is_fullscreen = window.is_fullscreen().map_err(|e| e.to_string())?;
     let target = !is_fullscreen;
-    if target {
-        #[cfg(target_os = "windows")]
-        if exclusive.unwrap_or(false) {
-            let _ = window_vibrancy::clear_mica(&window);
-        }
-        window.set_fullscreen(true).map_err(|e| e.to_string())?;
-    } else {
-        window.set_fullscreen(false).map_err(|e| e.to_string())?;
-        #[cfg(target_os = "windows")]
-        let _ = window_vibrancy::apply_mica(&window, None);
-    }
-    Ok(target)
+    state.set_fullscreen(&window, target, target && exclusive.unwrap_or(false))
 }
 
 #[tauri::command]
-fn set_app_fullscreen(window: tauri::Window, target: bool, spatial: Option<bool>) -> Result<bool, String> {
-    #[cfg(target_os = "windows")]
-    if spatial.unwrap_or(false) {
-        window_vibrancy::clear_mica(&window).map_err(|e| e.to_string())?;
-    }
-    window.set_fullscreen(target).map_err(|e| e.to_string())?;
-    #[cfg(target_os = "windows")]
-    if !spatial.unwrap_or(false) {
-        let _ = window_vibrancy::apply_mica(&window, None);
-    }
-    window.is_fullscreen().map_err(|e| e.to_string())
+fn set_app_fullscreen(window: tauri::WebviewWindow, target: bool, spatial: Option<bool>, state: State<'_, window_mode::WindowModeState>) -> Result<bool, String> {
+    state.set_fullscreen(&window, target, spatial.unwrap_or(false))
 }
 
 #[tauri::command]
@@ -1377,7 +1366,7 @@ async fn process_voice_utterance(
     mode: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<TurnResult, String> {
-    submit_utterance(utterance, mode, None, None, None, None, None, None, None, None, state).await
+    submit_utterance(utterance, mode, None, None, None, None, None, None, None, None, None, state).await
 }
 
 #[tauri::command]
@@ -2261,6 +2250,10 @@ pub fn run() {
     let episodic = Arc::new(crate::memory::episodic::EpisodicContextEngine::new(db));
     spawn_kokoro_service_if_needed();
     tauri::Builder::default()
+        .manage(window_mode::WindowModeState::default())
+        .manage(browser_session::BrowserSessions::default())
+        .manage(business_search::ResearchControls::default())
+        .manage(companion::CompanionManager::default())
         .manage(AppState {
             places,
             agent,
@@ -2331,12 +2324,22 @@ pub fn run() {
         )
         .invoke_handler(|invoke| {
             // External research pages must never call desktop operator commands.
-            if invoke.message.webview_ref().label().starts_with("business-search-") {
-                invoke.resolver.reject("Google research pages cannot invoke FRIDAY commands");
+            if invoke.message.webview_ref().label().starts_with("business-search-") || invoke.message.webview_ref().label().starts_with("browser-session-") {
+                invoke.resolver.reject("External browser pages cannot invoke FRIDAY commands");
                 return true;
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
             submit_utterance,
+            activity_commands::get_live_timers,
+            activity_commands::get_now_playing,
+            activity_commands::start_live_timer,
+            activity_commands::control_live_timer,
+            activity_commands::control_now_playing,
+            companion::start_companion,
+            companion::get_companion_status,
+            companion_setup::prepare_companion,
+            companion::stop_companion,
+            companion::update_companion,
             places::get_place_data,
             business_research::read_business_site,
             business_research::search_business_sources,
@@ -2389,6 +2392,11 @@ workspace_commands::get_reconcile_actions,
             speak_text,
             get_facts,
             add_fact,
+            update_fact,
+            routine_learning::draft_routine_from_run,
+            browser_session::open_browser_session,
+            browser_session::list_browser_sessions,
+            browser_session::read_browser_session,
             delete_fact,
             get_audit_log,
             get_threads,
@@ -2494,6 +2502,11 @@ log_frontend_error,
             scaffold_project_archetype,
             inspect_project_tree,
             read_project_file,
+            workbench_commands::workbench_read_bytes,
+            workbench_commands::workbench_choose_files,
+            extensions::extension_list,
+            extensions::extension_save,
+            extensions::extension_read_source,
             write_project_file,
             create_project_file_or_dir,
             delete_project_path,
@@ -2510,6 +2523,7 @@ log_frontend_error,
             if let Ok(mut handle) = state.agent.app.lock() { *handle = Some(app.handle().clone()); }
             state.audio_capture.set_app_handle(app.handle().clone());
             state.scheduler.set_app_handle(app.handle().clone())?;
+            live_activities::start_clock(state.agent.db.clone(), app.handle().clone());
 
             #[cfg(target_os = "windows")]
             {

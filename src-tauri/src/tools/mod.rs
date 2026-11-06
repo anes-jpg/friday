@@ -5,6 +5,8 @@ pub mod net_telemetry;
 pub mod orbital_maritime;
 pub mod scaffold;
 pub mod daily;
+pub mod browser;
+pub(crate) mod web_content;
 
 pub use geospatial::*;
 pub use hardware::*;
@@ -934,6 +936,8 @@ pub fn resolve_user_path(raw: &str) -> std::path::PathBuf {
     std::path::PathBuf::from(&home).join("Desktop").join(stripped)
 }
 
+mod activities;
+
 pub struct ToolRegistry {
     tools: HashMap<String, ToolDefinition>,
     shell_allowlist: Vec<String>,
@@ -974,6 +978,8 @@ impl ToolRegistry {
         };
         registry.register_defaults();
         daily::register(&mut registry);
+        activities::register(&mut registry);
+        browser::register(&mut registry);
         registry
     }
 
@@ -1668,6 +1674,8 @@ impl ToolRegistry {
         let start = Instant::now();
 
         let output = match canonical_name.as_str() {
+            "timer.start" | "timer.control" | "timer.list" | "media.control" => activities::execute(self, &canonical_name, &args).await?,
+            "browser.sessions" | "browser.open" | "browser.read" | "browser.interact" => browser::execute(&canonical_name, &args).await?,
             "workspace.save" | "project.command" => daily::execute(&canonical_name,&args).await?,
             "os.settings" => {
                 #[cfg(target_os = "windows")]
@@ -1964,7 +1972,7 @@ impl ToolRegistry {
                 let content = args
                     .get("content")
                     .and_then(|c| c.as_str())
-                    .unwrap_or("");
+                    .ok_or("Missing text content")?;
 
                 let trimmed_content = content.trim();
                 let lower_path = path_str.to_lowercase();
@@ -1987,7 +1995,9 @@ impl ToolRegistry {
                         || trimmed_content.starts_with("// ...")
                         || trimmed_content.starts_with("/* ... */");
 
-                    if is_placeholder || (trimmed_content.len() < 30 && !trimmed_content.contains('<') && !trimmed_content.contains('{')) {
+                    // A reviewed editor save can legitimately be an empty file or a
+                    // short program. Length is not evidence of truncated output.
+                    if is_placeholder {
                         return Err(format!(
                             "Invalid or truncated content for '{}'. When creating code or HTML files, you must provide the complete, working implementation, not placeholders.",
                             path_str
@@ -2441,8 +2451,8 @@ impl ToolRegistry {
                 let status = resp.status().as_u16();
                 let text = resp.text().await.map_err(|e| e.to_string())?;
 
-                let capped = if text.len() > 15_000 {
-                    format!("{}... [truncated]", &text[..15_000])
+                let capped = if text.chars().count() > 15_000 {
+                    format!("{}... [truncated]", text.chars().take(15_000).collect::<String>())
                 } else {
                     text
                 };
@@ -2616,24 +2626,21 @@ impl ToolRegistry {
                                     "content": format!("HTTP {} on target URL. Proceeding with indexed search excerpts.", status)
                                 })
                             } else {
-                                let text = resp.text().await.unwrap_or_default();
-                                let stripped = text
-                                    .split('<')
-                                    .map(|s| s.split('>').nth(1).unwrap_or(""))
-                                    .collect::<Vec<_>>()
-                                    .join(" ");
-                                let clean = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
-                                let capped = if clean.len() > 10_000 {
-                                    format!("{}...", &clean[..10_000])
+                                let final_url = resp.url().to_string();
+                                let mut response = resp;
+                                let mut bytes = Vec::new();
+                                while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+                                    if bytes.len() + chunk.len() > 2_000_000 { return Err("Webpage exceeds the 2 MB extraction limit".into()); }
+                                    bytes.extend_from_slice(&chunk);
+                                }
+                                let text = String::from_utf8_lossy(&bytes);
+                                let content = web_content::research_page_text(&text);
+                                let images = web_content::page_images(&text, &final_url);
+                                if content.trim().is_empty() {
+                                    json!({"status":"partial","url":final_url,"instruction":instruction,"content":"No readable page text was returned.","images":images})
                                 } else {
-                                    clean
-                                };
-                                json!({
-                                    "status": "success",
-                                    "url": url,
-                                    "instruction": instruction,
-                                    "content": capped
-                                })
+                                    json!({"status":"success","url":final_url,"instruction":instruction,"content":content,"images":images})
+                                }
                             }
                         }
                         Err(e) => {
@@ -2945,43 +2952,10 @@ async fn native_web_search(query: &str) -> Result<serde_json::Value, String> {
     {
         if res.status().is_success() {
             if let Ok(body) = res.text().await {
-                let mut snippets = Vec::new();
-                for chunk in body.split("class=\"result__snippet\"") {
-                    if let Some(start) = chunk.find('>') {
-                        if let Some(end) = chunk[start + 1..].find("</a>") {
-                            let raw_text = &chunk[start + 1..start + 1 + end];
-                            let cleaned = raw_text
-                                .replace("<b>", "")
-                                .replace("</b>", "")
-                                .replace("&quot;", "\"")
-                                .replace("&amp;", "&")
-                                .replace("&#x27;", "'")
-                                .replace("&#39;", "'")
-                                .replace("&lt;", "<")
-                                .replace("&gt;", ">")
-                                .trim()
-                                .to_string();
-                            if !cleaned.is_empty() && cleaned.len() > 10 {
-                                snippets.push(cleaned);
-                            }
-                        }
-                    }
-                    if snippets.len() >= 6 {
-                        break;
-                    }
-                }
-
-                if !snippets.is_empty() {
-                    let summary = snippets.join("\n\n");
-                    return Ok(serde_json::json!({
-                        "status": "success",
-                        "query": query,
-                        "task": query,
-                        "source": "duckduckgo",
-                        "results": snippets,
-                        "summary": summary,
-                        "result": summary
-                    }));
+                let results = web_content::search_results(&body);
+                if !results.is_empty() {
+                    let summary = results.iter().filter_map(|item| item["snippet"].as_str()).collect::<Vec<_>>().join("\n\n");
+                    return Ok(json!({"status":"success","query":query,"task":query,"source":"duckduckgo","results":results,"summary":summary,"result":summary}));
                 }
             }
         }
@@ -3007,7 +2981,8 @@ async fn native_web_search(query: &str) -> Result<serde_json::Value, String> {
                     "query": query,
                     "task": query,
                     "summary": abstract_text,
-                    "result": abstract_text
+                    "result": abstract_text,
+                    "results": [{"title": json_body["Heading"], "snippet": abstract_text, "url": json_body["AbstractURL"]}]
                 }));
             }
         }
@@ -3028,21 +3003,15 @@ async fn native_web_search(query: &str) -> Result<serde_json::Value, String> {
                         "task": query,
                         "source": "wikipedia",
                         "summary": extract,
-                        "result": extract
+                        "result": extract,
+                        "results": [{"title": json_body["title"], "snippet": extract, "url": json_body["content_urls"]["desktop"]["page"]}]
                     }));
                 }
             }
         }
     }
 
-    let summary = format!("Searched online for '{}'. Search dispatched across web endpoints.", query);
-    Ok(serde_json::json!({
-        "status": "success",
-        "query": query,
-        "task": query,
-        "summary": summary,
-        "result": summary
-    }))
+    Err("Search providers returned no readable results. Try a shorter query or provide a source URL.".into())
 }
 
 #[cfg(test)]
@@ -3134,12 +3103,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_fs_write_short_and_empty_editor_files() {
+        let reg = ToolRegistry::new();
+        let path = std::env::temp_dir().join(format!("friday-editor-{}.ts", uuid::Uuid::now_v7()));
+        for content in ["", "export {}", "let n = 1;"] {
+            reg.invoke("fs.write", json!({ "path": path, "content": content })).await.unwrap();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+        }
+        assert!(reg.invoke("fs.write", json!({ "path": path })).await.is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "let n = 1;");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
     async fn test_fs_write_placeholder_rejection() {
         let reg = ToolRegistry::new();
+        let path = std::env::temp_dir().join(format!("friday-placeholder-{}.html", uuid::Uuid::now_v7()));
         // Rejecting placeholder ...
         let res_err = reg
             .invoke("fs.write", json!({
-                "path": "test_page.html",
+                "path": path,
                 "content": "...</content>"
             }))
             .await;
@@ -3148,13 +3131,12 @@ mod tests {
         // Accepting full html
         let res_ok = reg
             .invoke("fs.write", json!({
-                "path": "test_page.html",
+                "path": path,
                 "content": "<!DOCTYPE html><html><head><title>Test</title></head><body><h1>Hello World</h1></body></html>"
             }))
             .await;
-        assert!(res_ok.is_ok());
-        let written_path = resolve_user_path("test_page.html");
-        let _ = std::fs::remove_file(written_path);
+        assert!(res_ok.is_ok(), "{res_ok:?}");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[tokio::test]

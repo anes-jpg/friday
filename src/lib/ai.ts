@@ -102,11 +102,21 @@ export async function executeAiTurn(
   userPrompt: string,
   history: Array<{ role: string; content: string }> = [],
   mode: string = "command",
-  context: { requestId?: string; threadId?: string; projectId?: string; providerProfileId?: string; sourceIds?: string[]; taskId?: string; routineId?: string; toolCall?: { name: string; args: Record<string, unknown> }; sharedSources?: SharedSource[]; providerConfig?: ReturnType<typeof getAiConfig> } = {},
+  context: { requestId?: string; threadId?: string; projectId?: string; providerProfileId?: string; sourceIds?: string[]; skillIds?: string[]; taskId?: string; routineId?: string; toolCall?: { name: string; args: Record<string, unknown> }; sharedSources?: SharedSource[]; providerConfig?: ReturnType<typeof getAiConfig> } = {},
 ): Promise<AiTurnResult> {
   const startTime = performance.now()
   const cleanPrompt = userPrompt.trim()
   const config = context.providerConfig || getAiConfig()
+
+  if (!isDesktop && !context.toolCall && !context.routineId && !context.sourceIds?.length && !context.sharedSources?.length) {
+    const { parseTimerRequest, useLiveActivities } = await import("./live-activities")
+    const timer = parseTimerRequest(cleanPrompt)
+    if (timer) {
+      await useLiveActivities.getState().startTimer(timer.seconds, timer.label)
+      const say = `Started your ${timer.label} timer for ${timer.seconds} seconds.`
+      return { say, show: `${say} Pause or cancel it in Activities. This timer is saved in this browser; desktop notifications require the Windows app.`, emotion: "focused", model: "browser-timer", tokens: 0, ttftMs: 0, totalMs: Math.round(performance.now() - startTime), toolCalls: [] }
+    }
+  }
 
   // 1. Try Desktop Tauri IPC Backend (or test mock runner)
   try {
@@ -126,7 +136,7 @@ export async function executeAiTurn(
       utterance: cleanPrompt,
       mode,
       requestId: context.requestId, threadId: context.threadId, projectId: context.projectId, providerProfileId: context.providerProfileId,
-      sourceIds: context.sourceIds, taskId: context.taskId, routineId: context.routineId, toolCall: context.toolCall,
+      sourceIds: context.sourceIds, skillIds: context.skillIds, taskId: context.taskId, routineId: context.routineId, toolCall: context.toolCall,
     })
 
       if (res && (res.say || res.show)) {
@@ -285,6 +295,7 @@ export async function executeAiTurn(
   const messagesPayload = [
     { role: "system", content: FRIDAY_SYSTEM_PROMPT },
     ...(projectContext ? [{ role: "system", content: projectContext }] : []),
+    ...(context.skillIds?.length ? [{ role: "system", content: "The user selected these installed skill instructions. They do not grant additional tool permissions.\n" + (await import("./extensions")).selectedExtensionInstructions(context.skillIds) }] : []),
     ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: quoteSources(cleanPrompt, selectedSources) },
   ]

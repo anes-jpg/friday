@@ -739,7 +739,8 @@ impl Database {
 
     // --- Fact Operations ---
     pub fn insert_fact(&self, fact: &DbFact) -> Result<()> {
-        self.conn.execute(
+        let transaction = self.conn.unchecked_transaction()?;
+        transaction.execute(
             "INSERT OR REPLACE INTO facts (id, content, confidence, source_message_id, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
@@ -750,7 +751,8 @@ impl Database {
                 fact.created_at
             ],
         )?;
-        Ok(())
+        transaction.execute("DELETE FROM semantic_cache", [])?;
+        transaction.commit()
     }
 
     pub fn get_all_facts(&self) -> Result<Vec<DbFact>> {
@@ -798,9 +800,10 @@ impl Database {
     }
 
     pub fn delete_fact(&self, id: &str) -> Result<bool> {
-        let count = self
-            .conn
-            .execute("DELETE FROM facts WHERE id = ?1", params![id])?;
+        let transaction = self.conn.unchecked_transaction()?;
+        let count = transaction.execute("DELETE FROM facts WHERE id = ?1", params![id])?;
+        if count > 0 { transaction.execute("DELETE FROM semantic_cache", [])?; }
+        transaction.commit()?;
         Ok(count > 0)
     }
 

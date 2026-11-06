@@ -18,6 +18,7 @@ pub struct RequestContext {
     pub project_id: Option<String>,
     pub provider_profile_id: Option<String>,
     #[serde(default)] pub source_ids: Vec<String>,
+    #[serde(default)] pub skill_ids: Vec<String>,
     pub task_id: Option<String>,
     pub routine_id: Option<String>,
     pub tool_call: Option<Value>,
@@ -34,6 +35,7 @@ pub struct RunContext {
     pub router: AiRouter,
     pub project_root: Option<std::path::PathBuf>,
     pub sources: Vec<Value>,
+    pub skill_instructions: String,
     pub project: Option<Value>,
     pub task: Option<Value>,
     pub routine: Option<crate::daily_work::Routine>,
@@ -188,6 +190,7 @@ impl AgentCore {
             crate::tools::validate_tool_args(&definition.schema,&call["args"]).map_err(|e|e.to_string())?;
             Some(crate::daily_work::Routine {id:uuid::Uuid::now_v7().to_string(),name:definition.description.clone(),project_id:request.project_id.clone(),steps:vec![crate::daily_work::RoutineStep::Tool {tool:name.into(),args:call["args"].clone()}],source_ids:request.source_ids.clone(),pinned:false,updated_at:chrono::Utc::now().to_rfc3339()})
         } else {None};
+        let skill_instructions = crate::extensions::selected_instructions(&*self.db.lock().map_err(|e|e.to_string())?, &request.skill_ids)?;
         let provider=self.glm.lock().map_err(|e|e.to_string())?.clone();
         let mut router=self.router.lock().map_err(|e|e.to_string())?.clone();
         if let Some(id)=request.provider_profile_id.as_deref() {
@@ -214,7 +217,7 @@ impl AgentCore {
             db.insert_message(&crate::memory::db::DbMessage {id:format!("msg-{}-user",run.id),thread_id:run.thread_id.clone(),role:"user".into(),say:Some(utterance.into()),show:None,latency_ms:None,created_at:now_ms()/1000}).map_err(|e|e.to_string())?;
             (run,root,sources,project,task)
         };
-        let context=Arc::new(RunContext {run,db:self.db.clone(),provider,router,project_root:root,sources,project,task,routine,routine_progress:Mutex::new(RoutineProgress::default()),write_preimages:Mutex::new(std::collections::HashMap::new()),cancelled:AtomicBool::new(false),cancel_signal:Notify::new(),approval_signal:Notify::new(),staged:Mutex::new(vec![]),authorized:Mutex::new(vec![]),app:self.app.lock().map_err(|e|e.to_string())?.clone()});
+        let context=Arc::new(RunContext {run,db:self.db.clone(),provider,router,project_root:root,sources,skill_instructions,project,task,routine,routine_progress:Mutex::new(RoutineProgress::default()),write_preimages:Mutex::new(std::collections::HashMap::new()),cancelled:AtomicBool::new(false),cancel_signal:Notify::new(),approval_signal:Notify::new(),staged:Mutex::new(vec![]),authorized:Mutex::new(vec![]),app:self.app.lock().map_err(|e|e.to_string())?.clone()});
         self.runs.lock().map_err(|e|e.to_string())?.insert(context.run.id.clone(),context.clone());
         context.event(None,RunStatus::Queued,json!({"heard":utterance,"request_id":context.run.request_id,"thread_id":context.run.thread_id,"project_id":context.run.project_id,"provider_profile_id":context.run.provider_profile_id,"sources":context.sources,"task":context.task,"project":context.project,"routine_id":request.routine_id}))?;
         context.event(None,RunStatus::Running,json!({"message":"Understanding request"}))?;
@@ -370,6 +373,43 @@ mod daily_tests {
     fn agent()->AgentCore {AgentCore::new(Arc::new(Mutex::new(Database::open_in_memory().unwrap())),GlmConfig::default())}
     fn routine(agent:&AgentCore,id:&str,steps:Value) {
         agent.db.lock().unwrap().workspace_save("routine",&json!({"id":id,"name":"Daily test routine","steps":steps,"updatedAt":"2026-10-28T12:00:00Z"})).unwrap();
+    }
+    #[tokio::test]
+    async fn browser_action_preview_requires_explicit_confirmation_and_keeps_target() {
+        let agent = agent();
+        let args = json!({"label":"browser-session-test","snapshotId":"snapshot-test","url":"https://example.test","control":"Save task","node":2,"action":"click"});
+        let response = agent.execute_request("Review this browser click", "command", RequestContext {
+            tool_call: Some(json!({"name":"browser.interact","args":args})), ..Default::default()
+        }).await.unwrap();
+        let plan = response.pending_plan.unwrap();
+        assert_eq!(plan.tier, RiskTier::Red);
+        let preview = plan.diff.as_ref().unwrap();
+        assert!(preview.contains("snapshot-test") && preview.contains("Save task") && preview.contains("https://example.test"));
+        assert!(agent.confirm_plan_explicit(&plan.id, false).await.is_err());
+        agent.cancel_run(plan.run_id.as_ref().unwrap()).unwrap();
+        assert!(agent.confirm_plan_explicit(&plan.id, true).await.is_err());
+    }
+    #[tokio::test]
+    async fn learned_routine_requests_a_new_confirmation_on_each_run() {
+        let agent = agent();
+        let initial = agent.execute_request("Check Git", "command", RequestContext {
+            tool_call: Some(json!({"name":"shell.run","args":{"binary":"git","args":["--version"]}})), ..Default::default()
+        }).await.unwrap().pending_plan.unwrap();
+        agent.confirm_plan_explicit(&initial.id, true).await.unwrap();
+        let draft = {
+            let db = agent.db.lock().unwrap();
+            let draft = crate::routine_learning::draft(&db, initial.run_id.as_ref().unwrap()).unwrap();
+            db.workspace_save("routine", &json!(draft.routine)).unwrap();
+            draft.routine
+        };
+        for _ in 0..2 {
+            let result = agent.execute_request("Run learned routine", "command", RequestContext {routine_id:Some(draft.id.clone()), ..Default::default()}).await.unwrap();
+            let plan = result.pending_plan.unwrap();
+            assert_eq!(plan.tier, RiskTier::Red);
+            assert_ne!(plan.run_id, initial.run_id);
+            assert!(agent.confirm_plan_explicit(&plan.id, false).await.is_err());
+            agent.cancel_run(plan.run_id.as_ref().unwrap()).unwrap();
+        }
     }
     #[tokio::test]
     async fn daily_routine_pauses_at_each_confirmation_and_cancellation_stops_remaining_steps() {

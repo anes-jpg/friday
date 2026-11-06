@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
-import { useSettings } from "@/lib/settings"
+import { useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation"
 
 const bands = ["[ # : . . . : # ]", "[ : # : . : # : ]", "[ . : # : # : . ]", "[ . . : # : . . ]"]
 const blockFrames = Array.from({ length: 4 }, (_, frame) => Array.from({ length: 7 }, (_, row) => {
@@ -21,21 +21,12 @@ export function AsciiLoader({ label, detail, variant = "compact", active = true,
   label: string; detail?: string; variant?: "compact" | "core" | "block"; active?: boolean; className?: string
 }) {
   const [frame, setFrame] = useState(0)
-  const userReduced = useSettings(state => state.saved.appearance.reducedMotion)
-  const [reduced, setReduced] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+  const { reduced } = useWorkspaceMotion()
   useEffect(() => {
-    if (typeof window.matchMedia !== "function") return
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const update = () => setReduced(media.matches)
-    update()
-    media.addEventListener("change", update)
-    return () => media.removeEventListener("change", update)
-  }, [])
-  useEffect(() => {
-    if (!active || reduced || userReduced) return
+    if (!active || reduced) return
     const timer = setInterval(() => setFrame(current => (current + 1) % 4), 180)
     return () => clearInterval(timer)
-  }, [active, reduced, userReduced])
+  }, [active, reduced])
   return <div className={cn("ascii-loader", `ascii-loader-${variant}`, active && "is-working", className)} role="status">
     <div className="ascii-glyphs" aria-hidden="true">{(variant === "core" ? asciiCoreFrames : variant === "block" ? blockFrames : bands).map((glyphs, index) => <pre key={index} className={index === (active ? frame : 0) ? "is-visible" : undefined}>{glyphs}</pre>)}</div>
     <div className="ascii-caption"><span>{label}</span>{detail && <small>{detail}</small>}</div>

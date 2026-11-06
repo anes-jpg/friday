@@ -120,7 +120,7 @@ function derivedCommands(): Command[] {
       label: `${k.name} — ${k.enabled ? "disable" : "enable"}`,
       group: "Skills",
       keywords: k.triggers.join(" "),
-      run: () => s.toggleSkill(k.id),
+      run: () => { void s.toggleSkill(k.id).catch(error => toast.error(String(error))) },
     })
     for (const trig of k.triggers) {
       out.push({

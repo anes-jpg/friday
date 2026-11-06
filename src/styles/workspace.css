@@ -239,9 +239,9 @@
   .workspace-name { font-size: 12px; }
   .workspace-divider { display: none; }
 }
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) {
   .contour-core-active, .boot-screen { animation: none; }
-}
+ } }
 @media (max-width: 800px) { .talk-composer-hint { display: none; } .talk-composer-footer .quiet-action { white-space: nowrap; } }
 .friday-workspace input, .friday-workspace select, .friday-workspace textarea, .friday-workspace button { font-family: var(--font-sans); }
 .records-workspace { height: 100%; min-height: 0; overflow: auto; padding: 40px; }

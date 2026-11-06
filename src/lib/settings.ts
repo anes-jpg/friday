@@ -4,13 +4,14 @@ import { useFriday } from "./store"
 import { DEFAULT_AI_URL, DEFAULT_HEAVY_MODEL, DEFAULT_LIGHT_MODEL, validateProviderConfig } from "./ai-config"
 import type { VoiceProfile } from "./voice"
 import type { AiModel } from "./types"
+import { applyMotionPreference, type MotionPreference } from "./motion-preference"
 
 export interface ProviderProfile { id: string; name: string; baseUrl: string; model: string; lightModel: string; apiMode: "chat" | "responses"; hasKey: boolean; fallback: boolean }
 export interface DesktopSettings {
   version: 2; revision: number; activeProfileId: string; profiles: ProviderProfile[]
   voice: { profile: string; endpoint: string; style: "calm" | "tactical" | "whisper" | "witty" }
   listening: { enabled: boolean; sensitivity: number }
-  appearance: { theme: "dark" | "bright"; reducedMotion: boolean }
+  appearance: { theme: "dark" | "bright"; reducedMotion: boolean; motion?: MotionPreference }
   monitoring: { previewLimit: number; storageLimitGb: number }
   dailySpendCapUsd: number
 }
@@ -24,6 +25,7 @@ export const defaultSettings = (): DesktopSettings => ({
 })
 
 export function validateSettings(settings: DesktopSettings): string | null {
+  if (settings.appearance.motion !== undefined && !["system", "full", "reduced"].includes(settings.appearance.motion)) return "Choose System, Full or Reduced motion."
   if (!settings.profiles.length) return "Add at least one provider."
   if (!settings.profiles.some((profile) => profile.id === settings.activeProfileId)) return "Select an active provider."
   const ids = new Set<string>()
@@ -57,7 +59,7 @@ function applySettings(settings: DesktopSettings) {
   store.setWakeWord({ ...settings.listening, enabled:false })
   store.setTheme(settings.appearance.theme)
   useFriday.setState({ aiModels: profilesToModels(settings), activeModelId: settings.activeProfileId })
-  document.documentElement.classList.toggle("reduce-motion", settings.appearance.reducedMotion)
+  applyMotionPreference(settings.appearance)
 }
 interface SettingsStore {
   saved: DesktopSettings; draft: DesktopSettings; loaded: boolean; loading: boolean; saving: boolean; error: string | null; keys: Record<string, string>

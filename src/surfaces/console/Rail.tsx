@@ -3,6 +3,7 @@ import { useFriday, type ConsoleTab } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { ContourCore } from "@/components/orb/ContourCore"
 import { groupForRoute, workspaceRoutes, type WorkspaceGroup } from "./navigation"
+import { WorkspaceNavigation } from "@/components/workbench/WorkspaceNavigation"
 
 export type ConsoleRoute = ConsoleTab
 const destinations = [
@@ -22,13 +23,8 @@ export function Rail({ active, onSelect }: { active: ConsoleRoute; onSelect: (ro
   return (
     <nav aria-label="FRIDAY workspaces" className="instrument-rail">
       <button type="button" className="rail-core" aria-label="Open Talk" onClick={() => chooseGroup("talk")}><ContourCore /></button>
-      <div className="rail-destinations">
-        {destinations.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-label={label} aria-current={group === id ? "page" : undefined} className={cn("rail-destination", group === id && "is-selected")} onClick={() => chooseGroup(id)}>
-            <Icon size={19} aria-hidden="true" /><span>{label}</span>
-          </button>
-        ))}
-      </div>
+      <WorkspaceNavigation className="rail-destinations" label="Destinations" value={group} onChange={chooseGroup}
+        items={destinations.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={20} aria-hidden="true" /> }))} />
       <div className="rail-utilities">
         <button type="button" aria-label={muted ? "Unmute microphone" : "Mute microphone"} aria-pressed={muted} title={muted ? "Microphone muted" : "Mute microphone"} className="rail-destination" onClick={() => useFriday.getState().toggleMic()}>
           {muted ? <MicOff size={18} /> : <Mic size={18} />}<span>{muted ? "Muted" : "Mic"}</span>

@@ -30,8 +30,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost http://127.0.0.1:* http://localhost:* http://[::1]:* https:; img-src 'self' asset: http://asset.localhost https://asset.localhost data: blob: https: http:; media-src 'self' asset: blob: https: http:; worker-src 'self' blob:; font-src 'self' data:; frame-src https: http: data:; object-src 'none'; base-uri 'self'; form-action 'none'",
-      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost http: https: ws://localhost:* ws://127.0.0.1:*; img-src 'self' asset: data: blob: http: https:; media-src 'self' asset: blob: http: https:; worker-src 'self' blob:; font-src 'self' data:; frame-src http: https: data:; object-src 'none'; base-uri 'self'"
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost http://127.0.0.1:* http://localhost:* http://[::1]:* https:; img-src 'self' asset: http://asset.localhost https://asset.localhost data: blob: https: http:; media-src 'self' asset: blob: https: http:; worker-src 'self' blob:; font-src 'self' data:; frame-src https: http: data:; object-src blob:; base-uri 'self'; form-action 'none'",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost https://ipc.localhost http: https: ws://localhost:* ws://127.0.0.1:*; img-src 'self' asset: data: blob: http: https:; media-src 'self' asset: blob: http: https:; worker-src 'self' blob:; font-src 'self' data:; frame-src http: https: data:; object-src blob:; base-uri 'self'"
     }
   },
   "bundle": {
@@ -48,14 +48,25 @@
       "../models/stt/*",
       "../models/piper/*",
       "../scripts/piper_server.py",
+      "../scripts/remote_gateway.py",
+      "../scripts/companion_gateway.py",
+      "../scripts/companion_protocol.py",
+      "../scripts/companion-requirements.txt",
       "../core/stt_daemon.py"
     ],
     "windows": {
       "wix": {
-        "language": "en-US"
+        "language": "en-US",
+        "upgradeCode": "95c00742-095a-5f21-90c2-4b05e4129b44",
+        "bannerPath": "windows/artwork/wix-banner.bmp",
+        "dialogImagePath": "windows/artwork/wix-dialog.bmp"
       },
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "headerImage": "windows/artwork/nsis-header.bmp",
+        "sidebarImage": "windows/artwork/nsis-sidebar.bmp",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
       }
     }
   },

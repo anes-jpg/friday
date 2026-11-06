@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <Binary Id="FridayBackground" SourceFile="$(var.FridayArtwork)\wix-background.bmp" />
+    <UI Id="FridayUI">
+      <TextStyle Id="FridayBody" FaceName="Segoe UI" Size="10" Red="244" Green="243" Blue="239" />
+      <TextStyle Id="FridayTitle" FaceName="Segoe UI" Size="17" Bold="yes" Red="244" Green="243" Blue="239" />
+      <TextStyle Id="FridayMuted" FaceName="Segoe UI" Size="9" Red="162" Green="167" Blue="164" />
+      <TextStyle Id="FridayControl" FaceName="Segoe UI" Size="9" Red="10" Green="10" Blue="10" />
+      <!-- Shared WiX browse/error/exit dialogs use these styles on light surfaces. -->
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" Bold="yes" Red="10" Green="10" Blue="10" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="10" Bold="yes" Red="10" Green="10" Blue="10" />
+      <Property Id="DefaultUIFont" Value="FridayControl" />
+      <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+      <DialogRef Id="BrowseDlg" />
+      <DialogRef Id="CancelDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="UserExit" />
+      <Dialog Id="FridayWelcomeDlg" Width="370" Height="270" Title="FRIDAY setup">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" Text="FridayBackground" />
+        <Control Id="Title" Type="Text" X="24" Y="72" Width="310" Height="32" Transparent="yes" Text="{\FridayTitle}Install FRIDAY" />
+        <Control Id="Description" Type="Text" X="24" Y="112" Width="298" Height="68" Transparent="yes" Text="{\FridayBody}A voice-first operator for Windows.&#13;&#10;&#13;&#10;Choose an installation folder, then connect your model provider when you open the app. Speech runs locally." />
+        <Control Id="Notice" Type="Text" X="24" Y="202" Width="310" Height="24" Transparent="yes" Text="{\FridayMuted}Development preview · Windows 10 / 11 · x64" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Next">
+          <Publish Event="NewDialog" Value="FridayInstallDirDlg">1</Publish>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel"><Publish Event="SpawnDialog" Value="CancelDlg">1</Publish></Control>
+      </Dialog>
+      <Dialog Id="FridayInstallDirDlg" Width="370" Height="270" Title="FRIDAY setup">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" Text="FridayBackground" />
+        <Control Id="Title" Type="Text" X="24" Y="72" Width="310" Height="32" Transparent="yes" Text="{\FridayTitle}Choose a folder" />
+        <Control Id="Description" Type="Text" X="24" Y="112" Width="298" Height="36" Transparent="yes" Text="{\FridayBody}FRIDAY and its local speech assets will be installed here." />
+        <Control Id="FolderLabel" Type="Text" X="24" Y="157" Width="260" Height="18" Transparent="yes" Text="{\FridayBody}Installation folder" />
+        <Control Id="Folder" Type="PathEdit" X="24" Y="180" Width="252" Height="20" Property="WIXUI_INSTALLDIR" Indirect="yes" />
+        <Control Id="Browse" Type="PushButton" X="284" Y="181" Width="58" Height="18" Text="Browse…"><Publish Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]">1</Publish><Publish Event="SpawnDialog" Value="BrowseDlg">1</Publish></Control>
+        <Control Id="Back" Type="PushButton" X="172" Y="243" Width="56" Height="17" Text="Back"><Publish Event="NewDialog" Value="FridayWelcomeDlg">1</Publish></Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Next"><Publish Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]">1</Publish><Publish Event="NewDialog" Value="FridayVerifyReadyDlg">1</Publish></Control>
+        <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel"><Publish Event="SpawnDialog" Value="CancelDlg">1</Publish></Control>
+      </Dialog>
+      <Dialog Id="FridayVerifyReadyDlg" Width="370" Height="270" Title="FRIDAY setup">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" Text="FridayBackground" />
+        <Control Id="Title" Type="Text" X="24" Y="72" Width="310" Height="32" Transparent="yes" Text="{\FridayTitle}Ready to install" />
+        <Control Id="Description" Type="Text" X="24" Y="112" Width="298" Height="32" Transparent="yes" Text="{\FridayBody}Setup will copy the app and local speech assets, and create FRIDAY shortcuts." />
+        <Control Id="Folder" Type="Text" X="24" Y="160" Width="298" Height="48" Transparent="yes" Text="{\FridayMuted}Installation folder&#13;&#10;[INSTALLDIR]" />
+        <Control Id="Back" Type="PushButton" X="172" Y="243" Width="56" Height="17" Text="Back"><Publish Event="NewDialog" Value="FridayInstallDirDlg">1</Publish></Control>
+        <Control Id="Install" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" ElevationShield="yes" Text="Install"><Publish Event="EndDialog" Value="Return">1</Publish></Control>
+        <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel"><Publish Event="SpawnDialog" Value="CancelDlg">1</Publish></Control>
+      </Dialog>
+      <Dialog Id="FridayMaintenanceDlg" Width="370" Height="270" Title="FRIDAY setup">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" Text="FridayBackground" />
+        <Control Id="Title" Type="Text" X="24" Y="72" Width="310" Height="32" Transparent="yes" Text="{\FridayTitle}FRIDAY is installed" />
+        <Control Id="Description" Type="Text" X="24" Y="112" Width="298" Height="60" Transparent="yes" Text="{\FridayBody}Repair the installed app files, or remove FRIDAY from this PC. Your saved conversations and provider settings are kept." />
+        <Control Id="Repair" Type="PushButton" X="172" Y="243" Width="56" Height="17" Text="Repair"><Publish Property="REINSTALL" Value="ALL">1</Publish><Publish Property="REINSTALLMODE" Value="vomus">1</Publish><Publish Event="EndDialog" Value="Return">1</Publish></Control>
+        <Control Id="Remove" Type="PushButton" X="236" Y="243" Width="56" Height="17" Text="Remove"><Publish Property="REMOVE" Value="ALL">1</Publish><Publish Event="EndDialog" Value="Return">1</Publish></Control>
+        <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit">1</Publish></Control>
+      </Dialog>
+      <Dialog Id="FridayProgressDlg" Width="370" Height="270" Title="FRIDAY setup" Modeless="yes">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" Text="FridayBackground" />
+        <Control Id="Title" Type="Text" X="24" Y="72" Width="310" Height="32" Transparent="yes" Text="{\FridayTitle}Updating app files" />
+        <Control Id="Action" Type="Text" X="24" Y="124" Width="298" Height="48" Transparent="yes" Text="{\FridayBody}Preparing app files…"><Subscribe Event="ActionText" Attribute="Text" /></Control>
+        <Control Id="Progress" Type="ProgressBar" X="24" Y="184" Width="298" Height="12" ProgressBlocks="yes"><Subscribe Event="SetProgress" Attribute="Progress" /></Control>
+        <Control Id="Cancel" Type="PushButton" X="300" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel"><Publish Event="SpawnDialog" Value="CancelDlg">1</Publish></Control>
+      </Dialog>
+      <Dialog Id="FridayExitDialog" Width="370" Height="270" Title="FRIDAY setup">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" Text="FridayBackground" />
+        <Control Id="Title" Type="Text" X="24" Y="72" Width="310" Height="32" Transparent="yes" Text="{\FridayTitle}Setup complete" />
+        <Control Id="Description" Type="Text" X="24" Y="112" Width="298" Height="60" Transparent="yes" Text="{\FridayBody}The requested installation changes are complete. Use Settings in FRIDAY to choose a provider, configure your microphone and pair an Android phone." />
+        <Control Id="Launch" Type="PushButton" X="208" Y="243" Width="84" Height="17" Text="Open FRIDAY"><Condition Action="hide">Installed OR REMOVE</Condition><Publish Event="DoAction" Value="LaunchApplication" Order="1">NOT Installed AND NOT REMOVE</Publish><Publish Event="EndDialog" Value="Return" Order="2">1</Publish></Control>
+        <Control Id="Finish" Type="PushButton" X="300" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="Finish"><Publish Event="EndDialog" Value="Return">1</Publish></Control>
+      </Dialog>
+      <Dialog Id="FridayAdminExitDlg" Width="370" Height="270" Title="FRIDAY setup">
+        <Control Id="Background" Type="Bitmap" X="0" Y="0" Width="370" Height="270" Text="FridayBackground" />
+        <Control Id="Title" Type="Text" X="24" Y="72" Width="310" Height="32" Transparent="yes" Text="{\FridayTitle}Setup complete" />
+        <Control Id="Description" Type="Text" X="24" Y="112" Width="298" Height="60" Transparent="yes" Text="{\FridayBody}The administrative installation image is ready." />
+        <Control Id="Finish" Type="PushButton" X="300" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="Finish"><Publish Event="EndDialog" Value="Return">1</Publish></Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="FridayWelcomeDlg" Before="FridayProgressDlg">NOT Installed</Show>
+        <Show Dialog="FridayMaintenanceDlg" Before="FridayProgressDlg">Installed AND NOT REMOVE</Show>
+        <Show Dialog="FridayProgressDlg" Before="ExecuteAction">1</Show>
+        <Show Dialog="FridayExitDialog" OnExit="success" />
+        <Show Dialog="FatalError" OnExit="error" />
+        <Show Dialog="UserExit" OnExit="cancel" />
+      </InstallUISequence>
+      <AdminUISequence>
+        <Show Dialog="FridayAdminExitDlg" OnExit="success" />
+        <Show Dialog="FatalError" OnExit="error" />
+        <Show Dialog="UserExit" OnExit="cancel" />
+      </AdminUISequence>
+    </UI>
+    <UIRef Id="WixUI_Common" />
+    <UIRef Id="WixUI_ErrorProgressText" />
+  </Fragment>
+</Wix>

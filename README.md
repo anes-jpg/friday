@@ -174,6 +174,8 @@ Voice latency budgets are engineering targets. The UI review does not establish 
 
 Start with [AGENTS.md](AGENTS.md), [DESIGN.md](DESIGN.md), and the [architecture decisions](docs/adr). Preserve the design laws, keep provider choices flexible, and verify behavior before claiming success. New dependencies require an ADR.
 
+Continuing with another AI or coding harness? Read [FRIDAY_HANDOFF.md](FRIDAY_HANDOFF.md) and the portable [FRIDAY continuity skill](skills/friday-continuity/SKILL.md). They preserve architecture, commands, current changes, verification evidence and unfinished work without requiring the original chat.
+
 The repository does not currently include a root project license. Bundled assets and the Floorplan export retain their own license notices.
 
 ## 2026 rollout roadmap

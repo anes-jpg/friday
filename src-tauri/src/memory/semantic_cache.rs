@@ -14,6 +14,18 @@ impl SemanticCache {
         Self { db }
     }
 
+    fn usable_answer(say: &str, show: &str) -> bool {
+        let say = say.to_lowercase();
+        let show = show.to_lowercase();
+        !say.contains("couldn't") && !say.contains("failed") && !say.contains("error")
+            && !say.contains("are you sure") && !say.contains("confirm")
+            && !show.contains("processed: **") && !show.contains("completed processing:")
+            && !show.contains("these excerpts come from the linked pages")
+            && !show.contains("search excerpts are source material")
+            && !show.contains("http://") && !show.contains("https://")
+            && say.trim().len() >= 5
+    }
+
     /// Normalizes prompt text and extracts distinct tokens for deterministic matching
     pub fn normalize(prompt: &str) -> (String, Vec<String>) {
         let mut clean = prompt.trim().to_lowercase();
@@ -69,8 +81,10 @@ impl SemanticCache {
 
         // 1. O(1) Exact normalized query hash hit (<1ms)
         if let Ok(Some(entry)) = db.get_semantic_cache_by_hash(&hash) {
-            let _ = db.record_semantic_cache_hit(&entry.id);
-            return Some(entry);
+            if entry.tool_name.is_none() && Self::usable_answer(&entry.say, &entry.show) {
+                let _ = db.record_semantic_cache_hit(&entry.id);
+                return Some(entry);
+            }
         }
 
         // 2. Fuzzy Token Similarity Match (Jaccard >= 0.85 for multi-token queries)
@@ -79,6 +93,7 @@ impl SemanticCache {
                 let query_set: HashSet<&str> = tokens.iter().map(|s| s.as_str()).collect();
 
                 for item in recent {
+                    if item.tool_name.is_some() || !Self::usable_answer(&item.say, &item.show) { continue; }
                     let (_, item_tokens) = Self::normalize(&item.prompt);
                     if item_tokens.len() < 3 {
                         continue;
@@ -110,13 +125,7 @@ impl SemanticCache {
         }
 
         // Do not cache error responses or confirmation waits
-        let say_lower = say.to_lowercase();
-        if say_lower.contains("failed")
-            || say_lower.contains("error")
-            || say_lower.contains("are you sure")
-            || say_lower.contains("confirm")
-            || say.len() < 5
-        {
+        if tool_name.is_some() || !Self::usable_answer(say, show) {
             return;
         }
 
@@ -149,6 +158,25 @@ impl SemanticCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ignores_old_placeholder_answers_on_exact_and_fuzzy_lookup() {
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let prompt = "look for details on the surface ultra";
+        let entry = DbSemanticCacheEntry {
+            id: "legacy-placeholder".into(),
+            query_hash: SemanticCache::compute_hash(&SemanticCache::normalize(prompt).0),
+            prompt: prompt.into(), say: "I've checked that for you.".into(),
+            show: format!("### Operator Observation\nProcessed: **{prompt}**"),
+            tool_name: None, hit_count: 1, created_at: 1, last_accessed_at: 1,
+        };
+        db.lock().unwrap().store_semantic_cache(&entry).unwrap();
+        let cache = SemanticCache::new(db);
+        assert!(cache.lookup(prompt).is_none());
+        assert!(cache.lookup("look for the details on the surface ultra").is_none());
+        cache.store("empty provider result", "I couldn't get an answer from your AI provider.", "No answer was returned.", None);
+        assert!(cache.lookup("empty provider result").is_none());
+    }
 
     #[test]
     fn test_normalization_and_hash() {
@@ -196,7 +224,7 @@ mod tests {
             "show me monthly payment schedule for thirty year mortgage",
             "Here is the monthly payment schedule.",
             "### Mortgage Table",
-            Some("openui.mortgage"),
+            None,
         );
 
         // Query with minor stop word difference ("the", "a")

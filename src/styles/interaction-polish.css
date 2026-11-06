@@ -1,0 +1,95 @@
+/* 21st composer/assistant tabs and Animate UI interaction recipes.
+   Preserve FRIDAY's existing tokens, short tween and native Radix behavior. */
+.state-swap { display:inline-grid; width:20px; height:20px; place-items:center; position:relative; }
+.state-swap-item { display:grid; grid-area:1/1; place-items:center; width:100%; height:100%; }
+.friday-workspace .assistant-composer { padding:16px; overflow:hidden; }
+.friday-workspace .assistant-composer textarea { display:block; min-height:48px; max-height:144px; field-sizing:content; overflow-y:auto; font-size:14px; line-height:24px; transition:none; }
+.friday-workspace .assistant-composer .talk-composer-footer { gap:8px; margin-top:16px; padding:0; border:0; }
+.friday-workspace .assistant-composer .composer-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
+.friday-workspace .assistant-composer .composer-send { width:40px; height:40px; background:hsl(var(--ink)); color:hsl(var(--canvas)); border-radius:8px; flex-shrink:0; }
+.friday-workspace .assistant-composer[data-state=working] .composer-send { background:var(--color-acid); color:hsl(var(--canvas)); }
+.composer-modes { display:flex; gap:0; padding:4px; border:1px solid hsl(var(--line)); border-radius:8px; min-width:0; }
+.composer-mode { position:relative; display:flex; gap:8px; align-items:center; padding:4px 8px; min-height:24px; cursor:pointer; border-radius:8px; color:hsl(var(--muted)); font:11px/16px var(--font-sans); isolation:isolate; }
+.composer-mode svg,.composer-mode>span:last-child { position:relative; }
+.composer-mode:has(input:checked) { color:hsl(var(--ink)); }
+.composer-mode:has(input:focus-visible) { outline:2px solid var(--color-acid); outline-offset:2px; }
+.composer-mode-highlight { position:absolute; inset:0; border-radius:8px; background:hsl(var(--surface-raised)); z-index:-1; }
+.composer-caption { display:flex; justify-content:space-between; gap:16px; margin-top:16px; padding-top:8px; border-top:1px solid hsl(var(--line)); font:10px/16px var(--font-sans); color:hsl(var(--muted)); }
+.composer-state { display:flex; align-items:center; gap:8px; white-space:nowrap; }
+.composer-state::before { content:""; width:4px; height:4px; border-radius:50%; background:hsl(var(--muted)); }
+.assistant-composer:not([data-state=ready]) .composer-state::before { background:var(--color-acid); }
+.talk-composer-context { display:flex; flex-direction:column; gap:8px; max-height:112px; overflow:auto; padding-bottom:16px; margin-bottom:8px; border-bottom:1px solid hsl(var(--line)); }
+.talk-composer-context:empty { display:none; }
+.talk-composer-context .work-source-bar,.talk-composer-context .wb-skill-tray { padding:0; margin:0; border:0; background:transparent; }
+.talk-composer-context .work-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.talk-composer-context button { max-width:100%; justify-content:flex-start; }
+.talk-composer-context button>span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.talk-composer-context button>span:last-child { flex-shrink:0; }
+.friday-workspace .wb-dock>header { padding:24px 16px 16px; align-items:center; }
+.wb-dock>header>div { display:flex; flex-direction:column; gap:8px; flex:1; min-width:0; }
+.wb-dock>header>div>.instrument-label { font-size:9px; white-space:nowrap; }
+.wb-dock>header>div>strong { font:550 24px/28px var(--font-sans); letter-spacing:-.04em; }
+.friday-workspace .wb-assistant-tabs { display:flex; flex-direction:column; flex:1; min-height:0; gap:0; overflow:hidden; }
+.friday-workspace .wb-dock .assistant-tab-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); width:auto; height:auto; margin:0 16px 16px; gap:4px; padding:4px; background:hsl(var(--surface)); border:1px solid hsl(var(--line)); }
+.friday-workspace .assistant-tab-list .assistant-tab { display:flex; flex-direction:column; gap:8px; position:relative; isolation:isolate; border:0; padding:8px 4px; min-height:56px; color:hsl(var(--muted)); font-size:10px; background:transparent; box-shadow:none; }
+.friday-workspace .assistant-tab-list .assistant-tab[data-state=active] { background:transparent; box-shadow:none; color:hsl(var(--ink)); }
+.assistant-tab>svg,.assistant-tab>span:last-child { position:relative; }
+.assistant-tab-highlight { position:absolute; inset:0; z-index:-1; background:hsl(var(--surface-raised)); border:1px solid hsl(var(--line-strong)); border-radius:8px; }
+.assistant-panel { min-width:0; }
+.assistant-panel[hidden] { display:none !important; }
+.friday-workspace .assistant-panel[data-state=active] { animation:assistant-panel-enter 180ms cubic-bezier(0.22,1,0.36,1) both; }
+.friday-workspace .assistant-idle { padding-block:24px; gap:24px; background:hsl(var(--surface)); box-shadow:none; }
+.assistant-idle .wm-card-header,.assistant-idle .wm-card-content { padding-inline:16px; }
+.assistant-idle .wm-card-header>svg { margin-bottom:8px; color:hsl(var(--muted)); }
+.friday-workspace .assistant-idle h3 { font:550 20px/28px var(--font-sans); letter-spacing:-.025em; }
+.friday-workspace .assistant-idle p { font-size:12px; line-height:20px; }
+.assistant-contract { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; padding:0; margin:0 0 24px; list-style:none; }
+.assistant-contract li { text-align:center; border-top:1px solid hsl(var(--line-strong)); padding-top:8px; font:9px var(--font-mono); color:hsl(var(--muted)); }
+.assistant-idle button { width:100%; justify-content:space-between; }
+.friday-workspace .chat-history { background:hsl(var(--canvas)); }
+.chat-history button[aria-current=page] { color:hsl(var(--ink)); }
+.chat-history button:focus-visible { outline:2px solid var(--color-acid); outline-offset:2px; border-radius:8px; }
+.chat-history button[title] { text-align:left; }
+.friday-workspace .chat-history :is(button,input,div) { transition-property:transform,opacity; transition-duration:180ms; transition-timing-function:cubic-bezier(0.22,1,0.36,1); }
+/* Radix presence retains closing surfaces until these finite keyframes finish. */
+.friday-dialog[data-state=open] { animation:friday-modal-enter 180ms cubic-bezier(0.22,1,0.36,1) both; }
+.friday-dialog[data-state=closed] { animation:friday-modal-exit 160ms cubic-bezier(0.22,1,0.36,1) both; pointer-events:none; }
+.friday-dialog-overlay[data-state=open] { animation:friday-overlay-enter 180ms cubic-bezier(0.22,1,0.36,1) both; }
+.friday-dialog-overlay[data-state=closed] { animation:friday-overlay-exit 160ms cubic-bezier(0.22,1,0.36,1) both; pointer-events:none; }
+.friday-menu[data-state=open] { animation:friday-menu-enter 180ms cubic-bezier(0.22,1,0.36,1) both; }
+.friday-menu[data-state=closed] { animation:friday-menu-exit 160ms cubic-bezier(0.22,1,0.36,1) both; pointer-events:none; }
+.friday-menu [data-slot=dropdown-menu-item] { border-radius:8px; min-height:32px; font-size:12px; }
+.friday-menu [data-slot=dropdown-menu-item]:not([data-variant=destructive])[data-highlighted] { background:hsl(var(--surface-raised)); color:hsl(var(--ink)); }
+@keyframes friday-modal-enter { from { opacity:0; transform:translateY(8px) scale(.98); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes friday-modal-exit { from { opacity:1; transform:translateY(0) scale(1); } to { opacity:0; transform:translateY(8px) scale(.98); } }
+@keyframes friday-menu-enter { from { opacity:0; transform:scale(.94); } to { opacity:1; transform:scale(1); } }
+@keyframes friday-menu-exit { from { opacity:1; transform:scale(1); } to { opacity:0; transform:scale(.94); } }
+@keyframes friday-overlay-enter { from { opacity:0; } to { opacity:1; } }
+@keyframes friday-overlay-exit { from { opacity:1; } to { opacity:0; } }
+@keyframes assistant-panel-enter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+@container chat-pane (max-width:640px) {
+  .composer-key-hint { display:none; }
+  .composer-caption { margin-top:8px; }
+  .composer-mode { padding-inline:8px; gap:4px; }
+  .composer-mode svg { display:none; }
+}
+@container chat-pane (max-width:360px) {
+  .friday-workspace .assistant-composer { padding:8px; }
+  .friday-workspace .assistant-composer .composer-tools { gap:4px; }
+  .composer-mode { font-size:10px; padding-inline:4px; }
+  .friday-workspace .assistant-composer .composer-send { width:32px; height:32px; }
+}
+@container chat-pane (max-height:640px) {
+  .composer-caption { display:none; }
+  .friday-workspace .assistant-composer .talk-composer-footer { margin-top:8px; }
+}
+@container chat-pane (max-height:460px) {
+  .friday-workspace .assistant-composer textarea { min-height:24px; max-height:72px; }
+  .friday-workspace .assistant-composer .talk-composer-footer { margin-top:8px; }
+  .composer-caption { display:none; }
+  .talk-composer-context { max-height:64px; padding-bottom:8px; }
+}
+.reduce-motion :is(.friday-dialog,.friday-dialog-overlay,.friday-menu) { animation:none !important; transition:none !important; }
+@media (prefers-reduced-motion:reduce) { :root:not(.full-motion) {
+  :is(.friday-dialog,.friday-dialog-overlay,.friday-menu) { animation:none !important; transition:none !important; }
+ } }

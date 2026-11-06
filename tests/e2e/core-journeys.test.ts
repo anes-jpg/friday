@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as ipc from '../../src/lib/ipc';
 import { useFriday } from '../../src/lib/store';
+import { useExtensions } from '../../src/lib/extensions';
 import type { PlanStep, TurnOutput, Confirmation } from '../../src/lib/types';
 
 describe('FRIDAY 12 Core E2E Journeys (§11, §12)', () => {
@@ -265,12 +266,17 @@ describe('FRIDAY 12 Core E2E Journeys (§11, §12)', () => {
     expect(useFriday.getState().automations[0].enabled).toBe(!initialStatus);
   });
 
-  it('Journey 12: Skill sandboxed permission gating and status', () => {
+  it('Journey 12: Skill status changes after durable registry save', async () => {
     const store = useFriday.getState();
     const skill = store.skills[0];
     const initialStatus = skill.enabled;
 
-    store.toggleSkill(skill.id);
+    useExtensions.setState({ ready: true, packages: [{ id: skill.id, name: skill.name, description: skill.description, version: skill.version, kind: 'skill', source: 'test', instructions: 'Review UI.', enabled: initialStatus, commands: [] }] });
+    const saved = vi.spyOn(useExtensions.getState(), 'save').mockImplementation(async packages => { useExtensions.setState({ packages }); });
+    const operation = store.toggleSkill(skill.id);
+    expect(useFriday.getState().skills[0].enabled).toBe(initialStatus);
+    await operation;
+    expect(saved).toHaveBeenCalledOnce();
     expect(useFriday.getState().skills[0].enabled).toBe(!initialStatus);
   });
 
