@@ -390,6 +390,21 @@ mod daily_tests {
         assert!(agent.confirm_plan_explicit(&plan.id, true).await.is_err());
     }
     #[tokio::test]
+    async fn mcp_call_requires_explicit_confirmation_and_keeps_session() {
+        let agent = agent();
+        let args = json!({"serverId":"test-server","sessionId":"exact-session","tool":"create_item","arguments":{"title":"Reviewed item"}});
+        let response = agent.execute_request("Review MCP call", "command", RequestContext {
+            tool_call: Some(json!({"name":"mcp.call","args":args})), ..Default::default()
+        }).await.unwrap();
+        let plan = response.pending_plan.unwrap();
+        assert_eq!(plan.tier, RiskTier::Red);
+        let preview = plan.diff.as_ref().unwrap();
+        assert!(preview.contains("exact-session") && preview.contains("create_item") && preview.contains("Reviewed item"));
+        assert!(agent.confirm_plan_explicit(&plan.id, false).await.is_err());
+        agent.cancel_run(plan.run_id.as_ref().unwrap()).unwrap();
+        assert!(agent.confirm_plan_explicit(&plan.id, true).await.is_err());
+    }
+    #[tokio::test]
     async fn learned_routine_requests_a_new_confirmation_on_each_run() {
         let agent = agent();
         let initial = agent.execute_request("Check Git", "command", RequestContext {

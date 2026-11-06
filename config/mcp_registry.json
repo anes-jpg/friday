@@ -1,0 +1,388 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "version": "1.0.0",
+  "registry_name": "FRIDAY Master MCP & Skills Registry",
+  "description": "42-repository MCP servers and skills catalog with automatic Blackout Mode cloud isolation filtering.",
+  "blackout_policy": {
+    "config_file": "memory_store/blackout.json",
+    "enforcement": "When enabled, servers where blackout_safe=false are systematically blocked or unmounted."
+  },
+  "mcpServers": {
+    "fastmcp-host": {
+      "repo": "SAGAR-TAMANG/friday-tony-stark-demo",
+      "category": "FastMCP Host",
+      "transport": "sse",
+      "url": "http://127.0.0.1:8000/sse",
+      "command": "py -3.12",
+      "args": ["-m", "plugins_and_skills.fastmcp_host", "--serve", "--port", "8000"],
+      "blackout_safe": true,
+      "description": "FastMCP SSE server hosting custom @mcp.tool() Python functions for desktop/api_server.py."
+    },
+    "filesystem": {
+      "repo": "modelcontextprotocol/server-filesystem",
+      "category": "Official MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "."],
+      "blackout_safe": true,
+      "description": "Sandboxed local file read/write/search with strict directory allowlists."
+    },
+    "memory": {
+      "repo": "modelcontextprotocol/server-memory",
+      "category": "Official MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-memory"],
+      "blackout_safe": true,
+      "description": "Persistent entity-relation-observation JSONL knowledge graph store."
+    },
+    "sequential-thinking": {
+      "repo": "modelcontextprotocol/server-sequential-thinking",
+      "category": "Official MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"],
+      "blackout_safe": true,
+      "description": "Reflective multi-step thought branching and revision for complex tasks."
+    },
+    "git": {
+      "repo": "modelcontextprotocol/servers",
+      "category": "Official MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-git"],
+      "blackout_safe": true,
+      "description": "Local Git repository status, diff, branch, and commit tools."
+    },
+    "fetch": {
+      "repo": "modelcontextprotocol/servers",
+      "category": "Official MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-fetch"],
+      "blackout_safe": false,
+      "description": "Context-window-safe web page fetching and Markdown conversion."
+    },
+    "time": {
+      "repo": "modelcontextprotocol/servers",
+      "category": "Official MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-time"],
+      "blackout_safe": true,
+      "description": "IANA timezone conversion feeding Friday's SSE world-clock ambient widget."
+    },
+    "everything": {
+      "repo": "modelcontextprotocol/server-everything",
+      "category": "Official MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-everything"],
+      "blackout_safe": true,
+      "description": "Diagnostic test harness exercising MCP prompts, resources, roots, and tools."
+    },
+    "github": {
+      "repo": "github/github-mcp-server",
+      "category": "Domain MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "blackout_safe": false,
+      "description": "Official GitHub repo, issue, PR, and commit search feeding Friday's GitHub SSE widget."
+    },
+    "brave-search": {
+      "repo": "@brave/brave-search-mcp-server",
+      "category": "Domain MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@brave/brave-search-mcp-server"],
+      "blackout_safe": false,
+      "description": "Privacy-first web and local search MCP."
+    },
+    "crawl4ai": {
+      "repo": "unclecode/crawl4ai",
+      "category": "Domain MCP + Skill",
+      "transport": "streamable_http",
+      "url": "https://api.crawl4ai.com/mcp",
+      "blackout_safe": false,
+      "description": "Adaptive information-foraging web crawler (AsyncWebCrawler) + 23K-word extraction skill package."
+    },
+    "pipecat-context-hub": {
+      "repo": "pipecat-ai/pipecat-context-hub",
+      "category": "Local Docs MCP",
+      "transport": "stdio",
+      "command": "pipecat",
+      "args": ["context-hub", "run"],
+      "blackout_safe": true,
+      "description": "Local cross-encoder reranking MCP indexing voice API docs and checking deprecated imports."
+    },
+    "speech-mcp": {
+      "repo": "sandraschi/speech-mcp",
+      "category": "Acoustic MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["speech-mcp"],
+      "blackout_safe": true,
+      "description": "Exposes openWakeWord thresholds, Silero VAD gating, and mic switching over MCP."
+    },
+    "postgres": {
+      "repo": "crystaldba/postgres-mcp",
+      "category": "Database MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-postgres"],
+      "blackout_safe": true,
+      "description": "PostgreSQL schema inspection, query tuning, and read-only SQL execution."
+    },
+    "sqlite": {
+      "repo": "mcp-server-sqlite",
+      "category": "Database MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-sqlite"],
+      "blackout_safe": true,
+      "description": "Local SQLite analytics and database querying."
+    },
+    "redis": {
+      "repo": "mcp-server-redis",
+      "category": "Database MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-redis"],
+      "blackout_safe": true,
+      "description": "Local Redis key-value cache and pub/sub inspection."
+    },
+    "gdrive": {
+      "repo": "mcp-server-gdrive",
+      "category": "Cloud Sync MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-gdrive"],
+      "blackout_safe": false,
+      "description": "Google Drive document indexing and semantic search alongside memory_store/."
+    },
+    "google-maps": {
+      "repo": "mcp-server-google-maps",
+      "category": "Location MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-google-maps"],
+      "blackout_safe": false,
+      "description": "Location lookup, routing, and place details."
+    },
+    "slack": {
+      "repo": "@zencoderai/slack-mcp-server",
+      "category": "Comms MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@zencoderai/slack-mcp-server"],
+      "blackout_safe": false,
+      "description": "Slack channel management, thread summarization, and messaging."
+    },
+    "gitlab": {
+      "repo": "mcp-server-gitlab",
+      "category": "DevOps MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-gitlab"],
+      "blackout_safe": false,
+      "description": "GitLab CI/CD pipeline monitoring, issues, and merge requests."
+    },
+    "sentry": {
+      "repo": "mcp-server-sentry",
+      "category": "Debugging MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-sentry"],
+      "blackout_safe": false,
+      "description": "Retrieves and analyzes production stack traces from Sentry.io."
+    },
+    "e2b": {
+      "repo": "e2b-dev/mcp-server",
+      "category": "Sandbox MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@e2b/mcp-server"],
+      "blackout_safe": false,
+      "description": "Executes untrusted AI-generated code inside isolated E2B microVMs."
+    },
+    "forevervm": {
+      "repo": "forevervm/mcp-server",
+      "category": "Sandbox MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@forevervm/mcp-server"],
+      "blackout_safe": true,
+      "description": "Persistent stateful Python REPL sandbox over MCP."
+    },
+    "exa": {
+      "repo": "exa-labs/exa-mcp-server",
+      "category": "Search MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "exa-mcp-server"],
+      "blackout_safe": false,
+      "description": "Neural web search retrieving clean research papers and code repositories."
+    },
+    "notion": {
+      "repo": "makenotion/notion-mcp-server",
+      "category": "Workspace MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "@notionhq/notion-mcp-server"],
+      "blackout_safe": false,
+      "description": "Queries and updates Notion pages and databases."
+    },
+    "semgrep": {
+      "repo": "semgrep/mcp",
+      "category": "Security MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["semgrep-mcp"],
+      "blackout_safe": true,
+      "description": "Automated SAST vulnerability scanning on all code written by Friday."
+    },
+    "inbox-zero": {
+      "repo": "elie222/inbox-zero",
+      "category": "Email MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "inbox-zero-mcp"],
+      "blackout_safe": false,
+      "description": "Automated Gmail triage, reply drafting, and inbox cleanup."
+    },
+    "pipedream": {
+      "repo": "PipedreamHQ/pipedream",
+      "category": "Automation MCP",
+      "transport": "streamable_http",
+      "url": "https://api.pipedream.com/mcp",
+      "blackout_safe": false,
+      "description": "Connects Friday's planner to 8,000+ external OAuth SaaS tools."
+    },
+    "ableton": {
+      "repo": "ableton-mcp",
+      "category": "Media MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["ableton-mcp"],
+      "blackout_safe": true,
+      "description": "Controls Ableton Live tracks, MIDI clips, and synth parameters by voice."
+    },
+    "airflow": {
+      "repo": "airflow-mcp",
+      "category": "Pipeline MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["mcp-server-airflow"],
+      "blackout_safe": true,
+      "description": "Triggers and monitors Apache Airflow DAG runs."
+    },
+    "airtable": {
+      "repo": "airtable-mcp-server",
+      "category": "Database MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "airtable-mcp-server"],
+      "blackout_safe": false,
+      "description": "Read/write access and schema inspection for Airtable bases."
+    },
+    "alphavantage": {
+      "repo": "alphavantage-mcp",
+      "category": "Finance MCP",
+      "transport": "stdio",
+      "command": "uvx",
+      "args": ["alphavantage-mcp"],
+      "blackout_safe": false,
+      "description": "Real-time stock, forex, and crypto telemetry for Friday's finance tools."
+    },
+    "azure-devops": {
+      "repo": "azure-devops-mcp",
+      "category": "Enterprise MCP",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["-y", "azure-devops-mcp"],
+      "blackout_safe": false,
+      "description": "Queries Azure DevOps work items, sprints, and build pipelines."
+    },
+    "browser-use": {
+      "repo": "browser-use/browser-use",
+      "category": "Web Agent Skill",
+      "transport": "stdio",
+      "command": "uv",
+      "args": ["run", "python", "-m", "browser_use.mcp"],
+      "blackout_safe": true,
+      "description": "31 DOM/browser actions with Browser.from_system_chrome() and 90.5% anti-bot clearance."
+    },
+    "browser-harness": {
+      "repo": "browser-use/browser-harness",
+      "category": "Self-Healing Skill",
+      "transport": "stdio",
+      "command": "py -3.12",
+      "args": ["agent-workspace/agent_helpers.py"],
+      "blackout_safe": true,
+      "description": "Controls logged-in Chrome over raw CDP and executes DOM helper actions."
+    },
+    "jev-ultrafast": {
+      "repo": "browser-use/jev-ultrafast",
+      "category": "Fast Web Skill",
+      "transport": "stdio",
+      "command": "uv",
+      "args": ["run", "jev-web-agent"],
+      "blackout_safe": false,
+      "description": "Ultra-low-latency, minimal-token Python web agent for instant voice answers."
+    },
+    "browser-use-pydantic": {
+      "repo": "browser-use/browser-use-pydantic",
+      "category": "REPL + CDP Skill",
+      "transport": "stdio",
+      "command": "py -3.12",
+      "args": ["-m", "core.shell_and_sandbox"],
+      "blackout_safe": true,
+      "description": "Single persistent Python REPL tool paired with raw CDP via browser-harness."
+    },
+    "video-use": {
+      "repo": "browser-use/video-use",
+      "category": "Video Agent Skill",
+      "transport": "stdio",
+      "command": "py -3.12",
+      "args": ["-m", "core.shell_and_sandbox"],
+      "blackout_safe": true,
+      "description": "Programmatic video timeline editing driven by coding agents."
+    },
+    "anthropic-skills": {
+      "repo": "anthropics/skills",
+      "category": "SKILL.md Pack",
+      "transport": "skill",
+      "path": "skills/",
+      "blackout_safe": true,
+      "description": "Enforces clean, minimal typographic UI judgment matching ThemeEngine.ts."
+    },
+    "brag": {
+      "repo": "latent-spaces/brag",
+      "category": "Launch Video Skill",
+      "transport": "stdio",
+      "command": "npx",
+      "args": ["skills", "add", "https://github.com/latent-spaces/brag", "--skill", "brag"],
+      "blackout_safe": true,
+      "description": "Inspects a local codebase, writes a storyboard, and renders a 30s launch video."
+    },
+    "friday-governance": {
+      "repo": "thesongzhu/Friday",
+      "category": "Governance Skill",
+      "transport": "stdio",
+      "command": "pnpm",
+      "args": ["run", "governance"],
+      "blackout_safe": true,
+      "description": "Private BYOK control plane with approval-first loop engineering for Claude Code and Codex CLI."
+    },
+    "friday-studio": {
+      "repo": "friday-platform/friday-studio-examples",
+      "category": "Cron Workflows",
+      "transport": "stdio",
+      "command": "py -3.12",
+      "args": ["-m", "core.code_planner"],
+      "blackout_safe": true,
+      "description": "Scheduled and signal-triggered agentic workspaces that stitch together Friday's MCP servers."
+    }
+  }
+}

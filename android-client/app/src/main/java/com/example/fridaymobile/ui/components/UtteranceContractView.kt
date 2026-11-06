@@ -1,6 +1,5 @@
 package com.example.fridaymobile.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -30,6 +29,7 @@ import com.example.fridaymobile.theme.*
 fun UtteranceContractView(
   utterance: UtteranceContract,
   onUndoResult: (String) -> Unit = {},
+  controlsEnabled: Boolean = true,
   modifier: Modifier = Modifier
 ) {
   val hasContent = utterance.heard != null ||
@@ -48,7 +48,7 @@ fun UtteranceContractView(
       contentAlignment = Alignment.Center
     ) {
       Text(
-        text = "Hold PTT or speak to FRIDAY",
+        text = "Dictate locally or type an instruction below",
         color = TextMuted,
         fontFamily = FontFamily.Monospace,
         fontSize = 12.sp,
@@ -80,12 +80,12 @@ fun UtteranceContractView(
             Box(
               modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
-                .background(ColorSignalMuted)
+                .background(ColorPlateRaised)
                 .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
               Text(
                 text = "HEARD",
-                color = ColorSignal,
+                color = TextSecondary,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
@@ -189,13 +189,9 @@ fun UtteranceContractView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            CircularProgressIndicator(
-              modifier = Modifier.size(14.dp),
-              color = ColorSignal,
-              strokeWidth = 2.dp
-            )
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (controlsEnabled) ColorSignal else TextMuted))
             Text(
-              text = doing.activeStep,
+              text = if (controlsEnabled) doing.activeStep else "Last desktop step: ${doing.activeStep}",
               color = TextPrimary,
               fontSize = 13.sp,
               fontWeight = FontWeight.Medium
@@ -211,7 +207,7 @@ fun UtteranceContractView(
           ) {
             Text(
               text = "${doing.elapsedMs}ms",
-              color = ColorSignal,
+              color = if (controlsEnabled) ColorSignal else TextMuted,
               fontFamily = FontFamily.Monospace,
               fontSize = 11.sp,
               fontWeight = FontWeight.SemiBold
@@ -253,7 +249,7 @@ fun UtteranceContractView(
               )
             }
 
-            if (result.isReversible && result.actionId != null) {
+            if (result.isReversible && result.actionId != null && controlsEnabled) {
               Surface(
                 onClick = { onUndoResult(result.actionId) },
                 shape = RoundedCornerShape(8.dp),

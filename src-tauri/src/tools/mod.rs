@@ -937,6 +937,7 @@ pub fn resolve_user_path(raw: &str) -> std::path::PathBuf {
 }
 
 mod activities;
+mod mcp;
 
 pub struct ToolRegistry {
     tools: HashMap<String, ToolDefinition>,
@@ -979,6 +980,7 @@ impl ToolRegistry {
         registry.register_defaults();
         daily::register(&mut registry);
         activities::register(&mut registry);
+        mcp::register(&mut registry);
         browser::register(&mut registry);
         registry
     }
@@ -1674,6 +1676,7 @@ impl ToolRegistry {
         let start = Instant::now();
 
         let output = match canonical_name.as_str() {
+            "mcp.tools" | "mcp.call" => mcp::execute(&canonical_name, &args).await?,
             "timer.start" | "timer.control" | "timer.list" | "media.control" => activities::execute(self, &canonical_name, &args).await?,
             "browser.sessions" | "browser.open" | "browser.read" | "browser.interact" => browser::execute(&canonical_name, &args).await?,
             "workspace.save" | "project.command" => daily::execute(&canonical_name,&args).await?,

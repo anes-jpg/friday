@@ -1,26 +1,26 @@
 package com.example.fridaymobile.ui.main
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import org.junit.Before
+import androidx.compose.ui.test.assertIsNotEnabled
+import com.example.fridaymobile.data.PreferencesManager
+import com.example.fridaymobile.network.RemoteGatewayClient
+import com.example.fridaymobile.theme.FRIDAYMobileTheme
+import com.example.fridaymobile.ui.screens.PairingScreen
 import org.junit.Rule
 import org.junit.Test
 
-/** UI tests for [com.example.fridaymobile.ui.main.MainScreen]. */
 class MainScreenTest {
-
-  @get:Rule val composeTestRule = createAndroidComposeRule<ComponentActivity>()
-
-  @Before
-  fun setup() {
-    composeTestRule.setContent { MainScreen(FAKE_DATA) }
-  }
-
-  @Test
-  fun firstItem_exists() {
-    FAKE_DATA.forEach { composeTestRule.onNodeWithText("Hello $it!").assertExists() }
+  @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+  @Test fun unpaired_phone_requires_desktop_address_and_code() {
+    compose.setContent {
+      val preferences = PreferencesManager(LocalContext.current)
+      FRIDAYMobileTheme { PairingScreen(RemoteGatewayClient(preferences), preferences, {}) }
+    }
+    compose.onNodeWithText("Pair with your desktop").assertExists()
+    compose.onNodeWithText("Pair this phone").assertIsNotEnabled()
+    compose.onNodeWithText("Skip to UI").assertDoesNotExist()
   }
 }
-
-private val FAKE_DATA = listOf("Sample1", "Sample2", "Sample3")

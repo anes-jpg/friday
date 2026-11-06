@@ -30,10 +30,10 @@ fun DesktopTelemetryPill(
   modifier: Modifier = Modifier
 ) {
   val (statusText, statusColor) = when (status) {
-    ConnectionStatus.CONNECTED -> "ONLINE" to ColorSignal
+    ConnectionStatus.CONNECTED -> "CONNECTED" to TextSecondary
     ConnectionStatus.CONNECTING -> "SYNCING" to RiskAmber
     ConnectionStatus.ERROR -> "FAULT" to RiskRed
-    ConnectionStatus.DISCONNECTED -> "STANDALONE" to TextMuted
+    ConnectionStatus.DISCONNECTED -> "DISCONNECTED" to TextMuted
   }
 
   Row(

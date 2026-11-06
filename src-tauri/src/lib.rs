@@ -8,6 +8,7 @@ pub mod skills;
 mod workbench_commands;
 mod companion_setup;
 mod extensions;
+mod mcp_host;
 pub mod tools;
 pub mod voice;
 pub mod settings;
@@ -2505,6 +2506,12 @@ log_frontend_error,
             workbench_commands::workbench_read_bytes,
             workbench_commands::workbench_choose_files,
             extensions::extension_list,
+            mcp_host::mcp_list,
+            mcp_host::mcp_save,
+            mcp_host::mcp_remove,
+            mcp_host::mcp_connect,
+            mcp_host::mcp_disconnect,
+            mcp_host::mcp_registry,
             extensions::extension_save,
             extensions::extension_read_source,
             write_project_file,

@@ -1,0 +1,8 @@
+{
+  "dismiss_cookie_banner": {
+    "code": "(() => { const b = document.querySelector('.cookie-dismiss'); if (b) b.click(); return !!b; })()",
+    "description": "Auto-dismiss GDPR cookie banner",
+    "created_at": 1793889010.6975474,
+    "use_count": 1
+  }
+}

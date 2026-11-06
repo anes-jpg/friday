@@ -1,6 +1,5 @@
 package com.example.fridaymobile.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,16 +23,26 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.request.CachePolicy
 import com.example.fridaymobile.theme.*
 
 @Composable
 fun DesktopScreenPeek(
   screenPeekUrl: String?,
+  authorization: String?,
   onRefresh: () -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  enabled: Boolean = true,
 ) {
   var isExpanded by remember { mutableStateOf(false) }
   var showFullscreenDialog by remember { mutableStateOf(false) }
+  var failed by remember(screenPeekUrl) { mutableStateOf(false) }
+  val context = LocalContext.current
+  val image = remember(screenPeekUrl, authorization) {
+    ImageRequest.Builder(context).data(screenPeekUrl).addHeader("Authorization", authorization.orEmpty())
+      .memoryCachePolicy(CachePolicy.DISABLED).diskCachePolicy(CachePolicy.DISABLED).crossfade(false).build()
+  }
+  LaunchedEffect(screenPeekUrl) { if (screenPeekUrl == null) showFullscreenDialog = false }
 
   Surface(
     modifier = modifier.fillMaxWidth(),
@@ -74,7 +83,8 @@ fun DesktopScreenPeek(
         Row(verticalAlignment = Alignment.CenterVertically) {
           IconButton(
             onClick = onRefresh,
-            modifier = Modifier.size(28.dp)
+            enabled = enabled,
+            modifier = Modifier.size(48.dp)
           ) {
             Icon(
               imageVector = Icons.Default.Refresh,
@@ -85,7 +95,7 @@ fun DesktopScreenPeek(
           }
           Text(
             text = if (isExpanded) "Hide" else "Show",
-            color = ColorSignal,
+            color = TextSecondary,
             fontFamily = FontFamily.Monospace,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
@@ -94,7 +104,7 @@ fun DesktopScreenPeek(
         }
       }
 
-      AnimatedVisibility(visible = isExpanded) {
+      if (isExpanded) {
         Column(modifier = Modifier.padding(top = 10.dp)) {
           if (screenPeekUrl.isNullOrBlank()) {
             Box(
@@ -107,7 +117,7 @@ fun DesktopScreenPeek(
               contentAlignment = Alignment.Center
             ) {
               Text(
-                text = "Tap refresh to snapshot Windows screen",
+                text = if (enabled) "Tap refresh to snapshot the Windows screen" else "Connect to your laptop to capture a snapshot",
                 color = TextMuted,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 11.sp
@@ -115,10 +125,8 @@ fun DesktopScreenPeek(
             }
           } else {
             AsyncImage(
-              model = ImageRequest.Builder(LocalContext.current)
-                .data(screenPeekUrl)
-                .crossfade(true)
-                .build(),
+              model = image,
+              onError = { failed = true },
               contentDescription = "Desktop Screen",
               contentScale = ContentScale.Crop,
               modifier = Modifier
@@ -129,6 +137,7 @@ fun DesktopScreenPeek(
                 .clickable { showFullscreenDialog = true }
             )
           }
+          if (failed) Text("Preview unavailable. Reconnect or refresh the snapshot.", color = TextSecondary)
         }
       }
     }
@@ -155,7 +164,7 @@ fun DesktopScreenPeek(
             verticalAlignment = Alignment.CenterVertically
           ) {
             Text(
-              text = "Live Desktop Preview",
+              text = "Desktop snapshot",
               color = TextPrimary,
               fontFamily = FontFamily.Monospace,
               fontWeight = FontWeight.Bold,
@@ -163,7 +172,7 @@ fun DesktopScreenPeek(
             )
             IconButton(
               onClick = { showFullscreenDialog = false },
-              modifier = Modifier.size(24.dp)
+              modifier = Modifier.size(48.dp)
             ) {
               Icon(
                 imageVector = Icons.Default.Close,
@@ -173,7 +182,7 @@ fun DesktopScreenPeek(
             }
           }
           AsyncImage(
-            model = screenPeekUrl,
+            model = image,
             contentDescription = "Full Screen Desktop",
             contentScale = ContentScale.Fit,
             modifier = Modifier

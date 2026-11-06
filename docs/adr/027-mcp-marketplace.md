@@ -1,0 +1,9 @@
+# 027 — Generic MCP connections and marketplace
+
+Extend the installed pmcp 2.22.5 dependency with `streamable-http` support and reuse its protocol client for both HTTP and a bounded child-process transport adapter. Keep the existing private Python-core bridge intact. Native config is revisioned separately from legacy skills/plugins; bearer/environment secrets live in Credential Manager and never return through list APIs.
+
+The HTTP feature adds axum 0.8.9, axum-core 0.5.6, matchit 0.8.4, serde_path_to_error 0.1.20 and tower-http 0.7.1 transitively. Directly reference the already-locked rustls 0.23.44 (std only) and rustls-native-certs 0.8.4 to preflight valid native certificate roots before pmcp's infallible constructor. Its internal `expect` panics on an inaccessible/empty Windows certificate store, and FRIDAY releases use panic=abort. The preflight returns an actionable connection error without weakening certificate verification. It introduces no additional transitive package.
+
+Explicit user connection starts a configured executable or contacts a configured HTTP endpoint. Catalog metadata and installation alone cannot start a process. Tool discovery is read-only; arbitrary third-party tool calls require the existing Red preview/confirmation path, regardless of remote read-only claims. Caller arguments are validated against discovered schemas, disconnected or changed connections reject stale execution, and timeouts do not replay calls.
+
+Browse the official MCP Registry with provenance and explicit setup review. It supplies metadata, not trust or execution permission. Existing skills and plugins keep their import/edit/enable/request-selection flows and can reference the new reviewed MCP tool bridge. No arbitrary plugin JavaScript is evaluated in a webview. Browser preview supports catalog and local skill/plugin editing, while native process/credential/MCP execution remains Windows-only.

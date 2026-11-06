@@ -47,3 +47,7 @@ android-client/app/build/
 android-client/local.properties
 .companion-venv/
 scripts/companion-local.json
+
+# Private imported conversations and generated personal memory
+.cloud-attachments/
+memory_store/

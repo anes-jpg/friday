@@ -1,0 +1,9 @@
+{
+  "name": "calculate_file_hash",
+  "description": "Calculates SHA-256 hash of a text string",
+  "parameters": {
+    "content": "string"
+  },
+  "code": "\ndef calculate_file_hash(content: str) -> str:\n    import hashlib\n    return hashlib.sha256(content.encode()).hexdigest()\n",
+  "created_at": 1793886871.084224
+}

@@ -34,7 +34,7 @@ Workbench drafts currently persist in webview/browser storage. Backing up `frida
 
 `src-tauri/src/extensions.rs` validates persisted packages, revision updates, selected instruction text and declared existing tool arguments. Imports are bounded and reviewable. Installed/updated packages start disabled until enabled. Disabling/removing a selected skill must remove it from the next request context.
 
-Current extensions are declarative packages, not arbitrary code execution. A future executable plugin/MCP-host feature needs an explicit design, ADR where dependencies change, capability boundaries and its own verification. Do not relabel the existing catalog as that feature.
+Skills/plugins remain declarative packages. The separate native mcp_host/ added on 6 November owns explicit HTTP/stdio connections, revisioned config, Credential Manager secrets, bounded discovery and session-bound calls. tools/mcp.rs exposes mcp.tools and Red-reviewed mcp.call through the existing run path. Preserve the private agent/mcp_client.rs Python bridge. ADR 027 and docs/extensions-marketplace.md describe supported auth/transports and no-retry behavior. Imported metadata never auto-starts a process or grants call permissions.
 
 Research code spans `business_search.rs`, `business_search_capture.js`, `business_research.rs`, `tools/web_content.rs`, `agent/browser.rs`, and frontend research state. Preserve exact selected-business/session identity, source citations, cancellation and failure semantics. A webpage must not invoke unrestricted FRIDAY IPC; inspect the dedicated webview checks in `lib.rs` when changing research navigation.
 

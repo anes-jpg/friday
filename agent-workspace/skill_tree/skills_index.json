@@ -1,0 +1,11 @@
+{
+  "quick_git_status": {
+    "name": "quick_git_status",
+    "safe_name": "quick_git_status",
+    "description": "Summons Friday and queries git status",
+    "script_path": "C:\\Users\\anesx\\Desktop\\friday\\agent-workspace\\skill_tree\\quick_git_status.py",
+    "action_count": 4,
+    "created_at": 1793887229.622706,
+    "token_savings_multiplier": 6.0
+  }
+}

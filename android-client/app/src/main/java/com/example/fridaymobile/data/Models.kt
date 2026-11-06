@@ -45,6 +45,7 @@ data class DoingState(
 @Serializable
 data class ResultState(
   val summary: String = "",
+  val details: String? = null,
   val isReversible: Boolean = false,
   val actionId: String? = null,
   val timestampMs: Long = 0L
@@ -64,11 +65,13 @@ data class ConfirmationRequest(
   val tier: String, // amber, red
   val prompt: String,
   val details: String? = null,
-  val timeoutSeconds: Int = 8
+  val timeoutSeconds: Int = 8,
+  val expiresAtMs: Long? = null
 )
 
 @Serializable
 data class DesktopTelemetry(
+  val desktopReady: Boolean = false,
   val cpuUsage: Float = 0f,
   val memoryUsage: Float = 0f,
   val activeWindow: String = "Desktop",
@@ -80,7 +83,7 @@ data class DesktopTelemetry(
 @Serializable
 data class PairingRequest(
   val pin: String,
-  val deviceName: String = "FRIDAY Mobile"
+  val deviceName: String = "FRIDAY companion"
 )
 
 @Serializable
@@ -92,17 +95,24 @@ data class PairingResponse(
 
 @Serializable
 data class GatewayMessage(
-  val type: String, // "telemetry", "utterance", "confirmation_req", "state", "screen_peek_ready", "pong", "error"
+  val type: String, // snapshot, telemetry, pong, error
   val payload: JsonElement? = null
 )
 
 @Serializable
 data class ClientMessage(
-  val type: String, // "ping", "query", "voice_chunk", "confirm", "peek_request", "action"
-  val token: String? = null,
+  val type: String, // query, confirm, cancel, undo
+  val requestId: String? = null,
+  val confirmation: String? = null,
+  val receiptId: String? = null,
   val query: String? = null,
-  val confirmationId: String? = null,
-  val confirmed: Boolean? = null,
-  val action: String? = null,
-  val pcmBase64: String? = null
+  val confirmationId: String? = null
+)
+
+@Serializable
+data class CompanionSession(
+  val requestId: String? = null,
+  val busy: Boolean = false,
+  val utterance: UtteranceContract = UtteranceContract(),
+  val confirmation: ConfirmationRequest? = null
 )

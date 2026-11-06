@@ -40,7 +40,7 @@ Tauri drag/drop coordinates are physical pixels; DOM hit testing uses CSS pixels
 
 PDF preview accepts bounded PDF input and uses blob objects; CSP allows `object-src blob:`. Do not broaden it to arbitrary embedded content merely to fix a preview. CSV/TSV parsing lives in `file-preview.ts` and is bounded.
 
-Command sessions in the dock use existing reviewed runs. They are **not a persistent interactive PTY**. The extension marketplace supports a bundled catalog plus local/raw-GitHub package import; it is not a full public executable-plugin/MCP marketplace.
+Command sessions in the dock use existing reviewed runs. They are **not a persistent interactive PTY**. The extension marketplace now supports bundled skills/plugins, local/raw-GitHub package imports and live official MCP Registry search/pagination. components/extensions/McpSection.tsx handles native setup, discovered tools and reviewed-call requests; lib/mcp.ts validates state and rejects stale polling replies. Plugins remain declarative command packages. Browser preview cannot execute MCP tools; OAuth and automatic package installation are not implemented.
 
 ## Custom intelligent OpenUI
 

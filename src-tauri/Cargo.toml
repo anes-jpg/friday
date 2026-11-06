@@ -89,7 +89,9 @@ tree-sitter-rust = "0.24.2"
 fastembed = "7.1.0"
 ort = "2.0.0-rc.13"
 async-openai = "0.23.0"
-pmcp = "2.22.5"
+pmcp = { version = "2.22.5", features = ["streamable-http"] }
+rustls = { version = "0.23.44", default-features = false, features = ["std"] }
+rustls-native-certs = "0.8.4"
 sherpa-onnx = { version = "1.13.8", path = "../vendor/sherpa-onnx/sherpa-onnx/rust/sherpa-onnx" }
 
 [build-dependencies]

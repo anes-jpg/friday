@@ -6,7 +6,7 @@ A Windows desktop assistant with local speech, project workspaces, research tool
 
 **Windows 10 / 11** · **Tauri 2 + React 19 + Rust** · **Local speech** · **Development preview**
 
-[Downloads](#downloads) · [Screenshots](#a-look-inside) · [Build from source](#get-started) · [Architecture](#how-it-fits-together) · [2026 roadmap](#2026-rollout-roadmap)
+[Downloads](#downloads) · [Screenshots](#a-look-inside) · [Extensions](#skills-plugins-and-mcp) · [Build from source](#get-started) · [Architecture](#how-it-fits-together) · [2026 roadmap](#2026-rollout-roadmap)
 
 ![FRIDAY project workspace with tasks, saved context, and checkpoints](docs/images/workspace.png)
 
@@ -15,6 +15,8 @@ A Windows desktop assistant with local speech, project workspaces, research tool
 Type or dictate a request, review the plan, and follow its progress. Each project keeps its own tasks, notes, sources, and model provider. Attach a folder for file and terminal tools, or use a workspace without one.
 
 The interface follows [Atmospheric Halftone OS](DESIGN.md): dark surfaces, halftone edges, and violet for active work and focus.
+
+**Source update — 6 November 2026:** the workspace now includes an animated extension marketplace, native MCP connections, and title-bar timer/music overlays. The downloadable October installers below have **not** been rebuilt with these changes. A frontend build updates `dist/`; updating the Windows app requires a new Tauri build.
 
 ## Downloads
 
@@ -30,7 +32,7 @@ These are **development previews**: Windows packages are unsigned, and Android u
 
 [Release and setup guide](https://github.com/anes-jpg/friday/releases/tag/v1.0.0-preview.20261030) · [SHA-256 checksums](https://github.com/anes-jpg/friday/releases/download/v1.0.0-preview.20261030/SHA256SUMS.txt) · [Installation instructions](docs/releases/INSTALL.md)
 
-[Download the matching development source](https://github.com/anes-jpg/friday/releases/download/v1.0.0-preview.20261030/FRIDAY-preview-2026-10-30-source.zip). It includes companion and research changes not yet committed to master, file hashes, and the local Rust speech wrappers. Model weights and Python environments are separate prerequisites.
+[Download the matching October development source](https://github.com/anes-jpg/friday/releases/download/v1.0.0-preview.20261030/FRIDAY-preview-2026-10-30-source.zip). It includes that release's companion/research snapshot, file hashes and local Rust speech wrappers. The current branch contains newer features. Model weights and Python environments are separate prerequisites.
 
 ## A look inside
 
@@ -70,11 +72,27 @@ Start from a software, research, or everyday goal. The guide is optional and sav
 | Projects | Custom goals, optional folders and presets, per-project providers, response languages, references, tasks, notes, and checkpoints. |
 | Daily work | Quick capture, a task queue, saved sources, routines, reminders, and resuming work with its context. |
 | Developer tools | Native project file browsing and editing, terminal commands, Git views, and website previews. |
+| Skills and plugins | Marketplace/Installed views, import and edit instructions, reviewed command packages, enable/disable, and per-request selection. |
+| MCP servers | Live official-registry search and pagination, saved HTTP/stdio connections, tool discovery, and explicitly reviewed calls. Native credentials stay in Windows Credential Manager. |
+| Timers and music | Title-bar popovers without resizing the workspace; persistent countdown timers and Windows media-session metadata/transport controls. Play resumes an existing player; it does not search a music catalog. |
+| Motion | Finite navigation, card and overlay transitions; System, Full and Reduced motion settings in Appearance. |
 | Maps and research | Map browsing, place details, selected-business research, source links, and a business-to-website workflow. External sources can be unavailable. |
 | Control and recovery | Plans, tiered confirmation, execution history, and undo receipts for supported reversible actions. |
 | Android companion | Preview client for reviewed requests, desktop progress, approval previews, results, and receipt-specific undo. Requires pairing and the companion runtime. |
 
 The spatial control room, multi-agent visualizer, some telemetry layers, and parts of browser automation contain demonstration or placeholder behavior. Wake-word activation is unavailable. The companion has automated protocol checks; physical phone use, remote networking, and native voice still need end-to-end testing.
+
+## Skills, plugins and MCP
+
+Open **Library → Extensions** to browse the marketplace or manage installed abilities. Skills guide a request; plugins bundle instructions and existing reviewed commands; MCP servers connect external tools.
+
+![FRIDAY extension marketplace with category navigation and built-in skills](docs/images/extensions-marketplace.png)
+
+The built-in collection includes Web Studio, Creative Direction, Cited Research, Reviewed Coding, Project Checks, Connected Toolkit and Browser Research. Import your own `SKILL.md`, `friday-plugin.json` or repository catalog. Packages start disabled until you enable them.
+
+The MCP section reads the **official MCP Registry**, with publisher identity, versions, setup metadata and pagination. Review a listing, save its configuration, then explicitly connect it from Installed. Remote connections support Streamable HTTP with an optional bearer token; local connections use an installed executable and separate arguments. Discovered tools are exposed through `mcp.tools` and `mcp.call`; calls require explicit Red confirmation and stale sessions cannot reuse an older approval.
+
+Browser preview can browse the registry and manage local skills/plugins. Native MCP execution requires Windows. OAuth sign-in, custom HTTP headers, legacy SSE and automatic package installation are not included. Plugins are declarative workflows, not arbitrary scripts evaluated in the webview. Read the [setup and plugin-authoring guide](docs/extensions-marketplace.md) for examples and boundaries.
 
 ## How it fits together
 
@@ -96,6 +114,7 @@ The React interface presents work and context. Tauri connects it to the Rust run
 | [`src/`](src) | React screens, state, UI components, and the desktop command bridge. |
 | [`src-tauri/`](src-tauri) | Native Windows integration, task execution, providers, speech, tools, and SQLite persistence. |
 | [`core/`](core) | Local speech adapter and optional Python tools. |
+| [`agent-workspace/`](agent-workspace), [`plugins_and_skills/`](plugins_and_skills), [`desktop/`](desktop) | Preserved Python experiments. Their presence and historical session notes do not establish integration with the native runtime. |
 | [`scripts/`](scripts) | Local services, maintenance, and browser verification. |
 | [`android-client/`](android-client) | Android companion development. |
 | [`tests/`](tests) | Frontend logic, component, and helper regressions. |
@@ -158,6 +177,10 @@ pnpm build
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
 
+On Windows, use `powershell -NoProfile -File src-tauri/test-native.ps1 -Filter mcp_` for the focused MCP tests; the helper embeds the Common Controls manifest required by the test executable. MCP HTTP tests need normal access to Windows' certificate store.
+
+The 6 November marketplace verification passed **268 frontend tests across 42 files**, **5 native MCP/approval tests**, the production frontend build, and browser checks for installation, connection-management IPC, responsive layout and intermediate animation frames. A live registry check loaded 24 entries and 48 after pagination without connecting any server. Test scripts: [`verify-marketplace.mjs`](scripts/verify-marketplace.mjs) and [`verify-mcp-registry.mjs`](scripts/verify-mcp-registry.mjs). These accept paths to an existing Playwright installation, Chromium, and the preview origin. Native server tests use isolated HTTP/stdio peers; the UI connection fixture uses sample data. Actual third-party authentication and the newly rebuilt Windows app still need a smoke test.
+
 The onboarding review covers repeated project switching, custom setup, field errors and focus, draft protection, saved guide progress, small windows, long content, and reduced motion. Read the [verification notes](docs/onboarding-review-2026-10-30.md). Browser regression and screenshot scripts reuse an existing Playwright installation and Chromium; they add no project dependency.
 
 Voice latency budgets are engineering targets. The UI review does not establish microphone accuracy, audible playback, or native voice performance. Production bundling currently reports large-chunk and mixed-import warnings.
@@ -180,12 +203,14 @@ The repository does not currently include a root project license. Bundled assets
 
 ## 2026 rollout roadmap
 
-Updated **30 October 2026**. Planned work for **November–December**; dates depend on testing and release readiness.
+Updated **6 November 2026**. Planned work for **November–December**; dates depend on testing and release readiness.
 
 | Feature or improvement | 2026 status / target |
 | --- | --- |
 | Project switching and setup | Shipped in October: fixed accumulating labels; added optional folders and presets, custom goals and languages, provider choice, and draft protection. |
 | Onboarding | Shipped in October: saved guide progress, optional setup, keyboard focus, small-window and reduced-motion checks. |
+| Extension marketplace | Implemented in November source: skills, plugins, official MCP Registry and reviewed HTTP/stdio tool calls. Next: OAuth and guided package installation. |
+| Live activities and motion | Implemented in November source: title-bar timer/music overlays and configurable motion. Verify supported music players in the next Windows build. |
 | Research reliability | Preserve source links, prices, excerpts, and retrieved images; explain when a source cannot be read. |
 | Business research controls | Improve branch selection, cancellation, and rejection of late results. |
 | Android companion | Test readable history, local dictation, paired requests, approvals, and undo on phones. |

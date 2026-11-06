@@ -1,0 +1,8 @@
+{
+  "engine": "piper",
+  "voice": "en_GB-alba-medium",
+  "speed": 1.0,
+  "prosody_style": "calm",
+  "sample_rate": 22050,
+  "auto_fallback": true
+}
