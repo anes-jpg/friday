@@ -16,7 +16,7 @@ Type or dictate a request, review the plan, and follow its progress. Each projec
 
 The interface follows [Atmospheric Halftone OS](DESIGN.md): dark surfaces, halftone edges, and violet for active work and focus.
 
-**Source update — 6 November 2026:** the workspace now includes an animated extension marketplace, native MCP connections, and title-bar timer/music overlays. The downloadable October installers below have **not** been rebuilt with these changes. A frontend build updates `dist/`; updating the Windows app requires a new Tauri build.
+**Source update — 6 November 2026:** the workspace now includes creative editors, an OpenCut-based video workspace, chat slash commands, an animated extension marketplace, native MCP connections, and title-bar timer/music overlays. The downloadable October installers below have **not** been rebuilt with these changes. A frontend build updates `dist/`; updating the Windows app requires a new Tauri build.
 
 ## Downloads
 
@@ -72,6 +72,8 @@ Start from a software, research, or everyday goal. The guide is optional and sav
 | Projects | Custom goals, optional folders and presets, per-project providers, response languages, references, tasks, notes, and checkpoints. |
 | Daily work | Quick capture, a task queue, saved sources, routines, reminders, and resuming work with its context. |
 | Developer tools | Native project file browsing and editing, terminal commands, Git views, and website previews. |
+| Creative Studio | Editable node workflows, responsive HTML, 3D objects/GLB, keyframe animation and an OpenCut-based clip timeline with local WebM export. Project saves, recovery, undo/redo and portable media packages. |
+| Slash commands | Keyboard/IME-aware chat picker for `/nodes`, `/web`, `/3d`, `/motion`, `/video`, navigation and enabled reviewed plugin commands. |
 | Skills and plugins | Marketplace/Installed views, import and edit instructions, reviewed command packages, enable/disable, and per-request selection. |
 | MCP servers | Live official-registry search and pagination, saved HTTP/stdio connections, tool discovery, and explicitly reviewed calls. Native credentials stay in Windows Credential Manager. |
 | Timers and music | Title-bar popovers without resizing the workspace; persistent countdown timers and Windows media-session metadata/transport controls. Play resumes an existing player; it does not search a music catalog. |
@@ -81,6 +83,14 @@ Start from a software, research, or everyday goal. The guide is optional and sav
 | Android companion | Preview client for reviewed requests, desktop progress, approval previews, results, and receipt-specific undo. Requires pairing and the companion runtime. |
 
 The spatial control room, multi-agent visualizer, some telemetry layers, and parts of browser automation contain demonstration or placeholder behavior. Wake-word activation is unavailable. The companion has automated protocol checks; physical phone use, remote networking, and native voice still need end-to-end testing.
+
+## Creative Studio
+
+Open **Work → Studio** or use a slash command in chat. Nodes keep briefs, branches and manually reviewed outputs together. Web Studio edits sections or full source with an isolated interactive preview and HTML export. 3D Studio edits shapes, transforms and materials and exchanges embedded GLB models. Motion Studio animates layers and keyframes.
+
+**Video Studio uses OpenCut Classic as its foundation**, with a local media bin, main/overlay/audio tracks, frame snapping, source trims, splitting, clip properties and undo. It integrates OpenCut's editing core with FRIDAY's project storage and local renderer; it is an adapted core, rather than the complete upstream application. Accounts, cloud assets, effects, masks and retiming are not included.
+
+Save/reopen an editable project or export its media package. Video exports preserve source timing and audio in a WebM; they require browser WebCodecs support. Read the [creative workspace guide](docs/creative-suite.md) for limits, controls, verification and attribution.
 
 ## Skills, plugins and MCP
 
@@ -172,7 +182,7 @@ Outputs are written under `src-tauri/target/release/bundle/`: NSIS EXE and WiX M
 
 ```powershell
 pnpm check
-pnpm test run
+pnpm exec vitest run --maxWorkers 2
 pnpm build
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ```
@@ -180,6 +190,8 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 On Windows, use `powershell -NoProfile -File src-tauri/test-native.ps1 -Filter mcp_` for the focused MCP tests; the helper embeds the Common Controls manifest required by the test executable. MCP HTTP tests need normal access to Windows' certificate store.
 
 The 6 November marketplace verification passed **268 frontend tests across 42 files**, **5 native MCP/approval tests**, the production frontend build, and browser checks for installation, connection-management IPC, responsive layout and intermediate animation frames. A live registry check loaded 24 entries and 48 after pagination without connecting any server. Test scripts: [`verify-marketplace.mjs`](scripts/verify-marketplace.mjs) and [`verify-mcp-registry.mjs`](scripts/verify-mcp-registry.mjs). These accept paths to an existing Playwright installation, Chromium, and the preview origin. Native server tests use isolated HTTP/stdio peers; the UI connection fixture uses sample data. Actual third-party authentication and the newly rebuilt Windows app still need a smoke test.
+
+The subsequent creative-suite checkpoint passed **283 frontend tests across 45 files**, **4 native creative-document tests**, and the production frontend build. [`verify-creative-suite.mjs`](scripts/verify-creative-suite.mjs) checks edited GLB content, decoded animation frames/audio, responsive HTML, draft recovery and portable packages. [`verify-opencut.mjs`](scripts/verify-opencut.mjs) checks imported footage, trim/split continuity, undo, decoded export pixels, audio gain and cancellation. These scripts require Vite and the existing Playwright/Chromium paths. Bounded Vitest workers avoid the previously observed full-suite import timeout on this development machine.
 
 The onboarding review covers repeated project switching, custom setup, field errors and focus, draft protection, saved guide progress, small windows, long content, and reduced motion. Read the [verification notes](docs/onboarding-review-2026-10-30.md). Browser regression and screenshot scripts reuse an existing Playwright installation and Chromium; they add no project dependency.
 
@@ -199,7 +211,7 @@ Start with [AGENTS.md](AGENTS.md), [DESIGN.md](DESIGN.md), and the [architecture
 
 Continuing with another AI or coding harness? Read [FRIDAY_HANDOFF.md](FRIDAY_HANDOFF.md) and the portable [FRIDAY continuity skill](skills/friday-continuity/SKILL.md). They preserve architecture, commands, current changes, verification evidence and unfinished work without requiring the original chat.
 
-The repository does not currently include a root project license. Bundled assets and the Floorplan export retain their own license notices.
+The repository does not currently include a root project license. Bundled assets and the Floorplan export retain their own license notices. OpenCut and DeepSeek adaptations retain MIT notices in [`docs/notices/`](docs/notices); the unmodified Mediabunny package retains its MPL-2.0 license and corresponding-source link in the [creative workspace guide](docs/creative-suite.md).
 
 ## 2026 rollout roadmap
 
@@ -211,6 +223,7 @@ Updated **6 November 2026**. Planned work for **November–December**; dates dep
 | Onboarding | Shipped in October: saved guide progress, optional setup, keyboard focus, small-window and reduced-motion checks. |
 | Extension marketplace | Implemented in November source: skills, plugins, official MCP Registry and reviewed HTTP/stdio tool calls. Next: OAuth and guided package installation. |
 | Live activities and motion | Implemented in November source: title-bar timer/music overlays and configurable motion. Verify supported music players in the next Windows build. |
+| Creative Studio | Implemented in November source: node workflows, Web/3D/Motion editors, OpenCut video foundation, slash commands and local exports. Verify the rebuilt Windows app before release. |
 | Research reliability | Preserve source links, prices, excerpts, and retrieved images; explain when a source cannot be read. |
 | Business research controls | Improve branch selection, cancellation, and rejection of late results. |
 | Android companion | Test readable history, local dictation, paired requests, approvals, and undo on phones. |

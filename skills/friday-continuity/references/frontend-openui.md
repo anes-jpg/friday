@@ -42,6 +42,14 @@ PDF preview accepts bounded PDF input and uses blob objects; CSP allows `object-
 
 Command sessions in the dock use existing reviewed runs. They are **not a persistent interactive PTY**. The extension marketplace now supports bundled skills/plugins, local/raw-GitHub package imports and live official MCP Registry search/pagination. components/extensions/McpSection.tsx handles native setup, discovered tools and reviewed-call requests; lib/mcp.ts validates state and rejects stale polling replies. Plugins remain declarative command packages. Browser preview cannot execute MCP tools; OAuth and automatic package installation are not implemented.
 
+## Creative Studio and slash commands
+
+Work → Studio contains Nodes, Web, 3D, Motion and Video editors. `lib/creative/schema.ts` bounds versioned documents; `store.ts` owns immutable undo snapshots, revisions, dirty saves and in-flight import ownership. Native documents/assets use `creative_commands.rs` and SQLite; browser documents/assets and recoverable drafts use IndexedDB. Project ZIPs include binary assets. Node connections never run a tool; selected-step review uses the existing owned chat/run path. Web previews are opaque sandbox frames. Three renders on demand. Motion and Video playback run frames only while active and stop on hiding/unmounting.
+
+Video Studio adapts OpenCut Classic at `cf5e79e919144200294fb9fed22a222592a0aeea`, rather than the rewriting main app. `lib/opencut/` records original algorithms, hashes, MIT attribution, supported SceneTracks and source-trim split rules. Rendering uses the separate lazy Mediabunny WebCodecs exporter and offline audio mix. Effects, masks, retiming and upstream cloud/plugin services are excluded. See ADRs 028–030 and `docs/creative-suite.md` for media/export limits.
+
+`lib/slash-commands.ts`, `chat/SlashPicker.tsx` and `FridayComposer.tsx` provide keyboard/IME-aware local commands and enabled plugin commands. Exact names precede description matches (`/video` must not choose `/motion`). `lib/chat-draft.ts` retains each thread's draft across navigation. Local editor commands do not send provider requests; plugins enter the existing reviewed path. Browser regressions: `verify-creative-suite.mjs` and `verify-opencut.mjs`, using Vite and an existing Playwright/Chromium installation.
+
 ## Custom intelligent OpenUI
 
 The user means FRIDAY's own generated, reactive view system under `src/components/intelligent-ui/`, not a separate OpenUI product or only the app's opening screen.

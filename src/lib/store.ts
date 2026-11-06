@@ -145,6 +145,7 @@ if (typeof window !== "undefined") {
 }
 
 export type ConsoleTab =
+  | "studio"
   | "map"
   | "cameras"
   | "recordings"

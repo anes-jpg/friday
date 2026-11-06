@@ -24,6 +24,7 @@ const MemoryTab = lazy(() => import("./MemoryTab").then((m) => ({ default: m.Mem
 const AuditTab = lazy(() => import("./AuditTab").then((m) => ({ default: m.AuditTab })))
 const SettingsTab = lazy(() => import("./SettingsTab").then((m) => ({ default: m.SettingsTab })))
 const ProjectsTab = lazy(() => import("./ProjectsTab").then((m) => ({ default: m.ProjectsTab })))
+const CreativeTab = lazy(() => import("./CreativeTab").then(m => ({ default: m.CreativeTab })))
 const MonitorTab = lazy(() => import("./MonitorTab").then((m) => ({ default: m.MonitorTab })))
 const OperationsTab = lazy(() => import("./OperationsTab").then((m) => ({ default: m.OperationsTab })))
 
@@ -108,6 +109,7 @@ export const Console: React.FC<ConsoleProps> = ({ embedded = false }) => {
             {displayedTab === "beast" && <BeastTab />}
             {displayedTab === "delphi" && <DelphiTab />}
             {displayedTab === "projects" && <ProjectsTab />}
+            {displayedTab === "studio" && <CreativeTab />}
             {(displayedTab === "analytics" || displayedTab === "history" || displayedTab === "telemetry") && <OperationsTab view={displayedTab} />}
             {groupForRoute(displayedTab) === "monitor" && displayedTab !== "telemetry" && <MonitorTab view={displayedTab} />}
           </React.Suspense></div>

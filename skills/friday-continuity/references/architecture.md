@@ -18,6 +18,7 @@ The provider modules in `src-tauri/src/providers/` send configured model request
 | Chat, streaming, history, recovery | `src/lib/store.ts`, `ai.ts`, `message-display.ts`, `src/surfaces/console/ChatTab.tsx`, `src/components/chat/ChatHistorySidebar.tsx` |
 | File workbench | `src/components/workbench/`, `src/lib/workbench.ts`, `workbench-files.ts`, `file-preview.ts`, `src-tauri/src/workbench_commands.rs` |
 | Projects, tasks, sources, website build | `src/lib/projects.ts`, `business-workflow.ts`, `work-navigation.ts`, `src/surfaces/console/ProjectWorkspace.tsx`, `TodayView.tsx`, `src/components/project/` |
+| Creative documents, Nodes/Web/3D/Motion/Video Studio, slash commands | `src/surfaces/console/CreativeTab.tsx`, `src/components/creative/`, `src/lib/creative/`, `src/lib/opencut/`, `src/lib/slash-commands.ts`, `src/components/chat/SlashPicker.tsx`, `src-tauri/src/creative_commands.rs`; see `docs/creative-suite.md` and ADRs 028–030 |
 | Captures, routines, reminders | `src/lib/daily-work.ts`, `capture-input.ts`, `src/components/work/`, `src-tauri/src/daily_work.rs`, `src-tauri/src/tools/daily.rs`, `src-tauri/src/scheduler/` |
 | Custom intelligent OpenUI | `src/components/intelligent-ui/` (parser, types, renderer, primitives, recovery, state) |
 | Skill/plugin packages | `src/lib/extensions.ts`, `extension-catalog.ts`, `src/surfaces/console/SkillsTab.tsx`, `src-tauri/src/extensions.rs`; distinguish older `src-tauri/src/skills/` |

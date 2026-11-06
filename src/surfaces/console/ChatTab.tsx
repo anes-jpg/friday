@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react"
+import React, { useState, useRef, useEffect, useMemo } from "react"
 import { useFriday, useActiveThread, sendChatMessage, cancelActiveExecution } from "@/lib/store"
 import { ToolCallCard } from "./ToolCallCard"
 import { ContourCore } from "@/components/orb/ContourCore"
@@ -7,6 +7,9 @@ import { VoiceContract } from "@/components/voice/VoiceContract"
 import { FridayOrb } from "@/components/orb"
 import { Button } from "@/components/ui/button"
 import { FridayComposer } from "@/components/chat/FridayComposer"
+import { slashCommands, exactSlash, pluginRequest, type SlashCommand } from "@/lib/slash-commands"
+import { useCreative } from "@/lib/creative/store"
+import { useChatDraft } from "@/lib/chat-draft"
 export { FridayComposer } from "@/components/chat/FridayComposer"
 import {
   ArrowUpRight, FolderKanban, Bot, Sparkles, Terminal, Code2,
@@ -448,7 +451,9 @@ export const ChatTab: React.FC = () => {
   const activeModelId = useFriday((s) => s.activeModelId)
   const setActiveModel = useFriday((s) => s.setActiveModel)
 
-  const [inputText, setInputText] = useState("")
+  const [inputText, setInputText] = useChatDraft(activeThread?.id)
+  const extensionPackages=useExtensions(s=>s.packages)
+  const commands=useMemo(()=>slashCommands(extensionPackages),[extensionPackages])
   const [expandedMode, setExpandedMode] = useState(false)
   const [isEditingTitle, setIsEditingTitle] = useState(false)
   const [titleValue, setTitleValue] = useState("")
@@ -481,7 +486,6 @@ export const ChatTab: React.FC = () => {
   const handleNewChat = () => {
     useDailyWork.setState({ selectedSourceIds: [], selectedTaskId: undefined, contextProjectId: undefined })
     createThread()
-    setInputText("")
     setTimeout(() => {
       composerTextareaRef.current?.focus()
     }, 50)
@@ -527,8 +531,28 @@ export const ChatTab: React.FC = () => {
 
   const handleSend = () => {
     if (!inputText.trim()) return
+    const command=exactSlash(commands,inputText)
+    if(command){void handleCommand(command);return}
     void sendChatMessage(inputText, expandedMode, { projectId: useDailyWork.getState().contextProjectId }).catch(error => setInputText(String(error)))
     setInputText("")
+  }
+
+  const handleCommand=async(command:SlashCommand)=>{
+    try {
+      const action=command.action
+      if(action.kind === "editor"){
+        const store=useCreative.getState();if(!store.ready)await store.hydrate()
+        if(!useCreative.getState().ready)throw new Error(useCreative.getState().error || "Creative storage is unavailable")
+        if(!useCreative.getState().document)useCreative.getState().create()
+        useCreative.setState({view:action.view});setInputText("");useFriday.getState().setTab("studio")
+      } else if(action.kind === "navigate"){setInputText("");useFriday.getState().setTab(action.tab)}
+      else if(action.kind === "new"){setInputText("");handleNewChat()}
+      else if(action.kind === "help")setInputText(commands.map(c=>`${c.name} — ${c.description}`).join("\n"))
+      else {
+        const request=pluginRequest(command,useExtensions.getState().packages)
+        setInputText("");await sendChatMessage(request.text,expandedMode,{projectId:useDailyWork.getState().contextProjectId,toolCall:request.toolCall})
+      }
+    }catch(error){setInputText(String(error))}
   }
 
   const handleVoiceToggle = () => {
@@ -744,6 +768,8 @@ export const ChatTab: React.FC = () => {
             textareaRef={composerTextareaRef}
             value={inputText}
             onValueChange={setInputText}
+            commands={commands}
+            onCommand={command=>void handleCommand(command)}
             onSubmit={handleSend}
             onVoice={handleVoiceToggle}
             onStop={() => void cancelActiveExecution()}

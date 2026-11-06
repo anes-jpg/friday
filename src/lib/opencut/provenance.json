@@ -1,0 +1,60 @@
+{
+  "repository": "https://github.com/opencut-app/opencut-classic",
+  "revision": "cf5e79e919144200294fb9fed22a222592a0aeea",
+  "license": "MIT",
+  "inspected": "2026-11-06",
+  "sources": [
+    {
+      "path": "timeline/group-resize/compute-resize.ts",
+      "sha256": "6a84b70b3dcec6f1b9cd20fba29cb3aba60baa3e966c4c8c098a51fa08eaad30"
+    },
+    {
+      "path": "timeline/group-resize/types.ts",
+      "sha256": "87417c838672c74268a4eb7b67a093cc538a08bff2676e74a53c2f412ebc73b8"
+    },
+    {
+      "path": "timeline/snapping/resolve.ts",
+      "sha256": "5964a5268ce0b13ba5b93a4af3b655c4e0c3e35fc2b3e581230bbd3d4ce80fd4"
+    },
+    {
+      "path": "timeline/snapping/types.ts",
+      "sha256": "bcd9d63bf16e0d985fd0dcbf2b575c4ebdb0845332b09164b449c0e4063f8270"
+    },
+    {
+      "path": "timeline/ruler-utils.ts",
+      "sha256": "8acde0c6a49be27d9517fcabfc9239bcaeb8ae24586aeb05e08338b8b140ce57"
+    },
+    {
+      "path": "timeline/scale.ts",
+      "sha256": "a550fbccb88cf65bbf5d72f0cb095ee968b89492fe83a04c859e2d31e77b892f"
+    },
+    {
+      "path": "retime/rate.ts",
+      "sha256": "764db58bb327268886390ef24e8e4306fa3e3b80940e7f7ed1b0c210c09d63d5"
+    },
+    {
+      "path": "retime/resolve.ts",
+      "sha256": "ca8858a91b645f0d47581c0ef093e3b94b9aced4897fd56b16a3f33e0d978cac"
+    },
+    {
+      "path": "retime/split.ts",
+      "sha256": "310f09e97263853575350fc7cfd34e43dba90a0323b1ac133579683aa894d536"
+    },
+    {
+      "path": "timeline/types.ts",
+      "sha256": "91f8ac1646b65c6250aeb1b9d9bff2f42f12f16374da451d3d08bfbdff3ab0b9"
+    },
+    {
+      "path": "commands/timeline/element/split-elements.ts",
+      "sha256": "2f54bf15b2c9bccd209ccd57a017d4158f8b05952e123092aae1a57502ce470e"
+    },
+    {
+      "path": "commands/timeline/tracks-snapshot.ts",
+      "sha256": "cf9f96010fff157e3293dfb9844b6e62d6bca9fcbb9798823a7c4eabf243b40c"
+    },
+    {
+      "path": "wasm/media-time.ts",
+      "sha256": "a1d9439b083a22ff76ac5ddd597348efc4e94c552b9af22b37fc60ae6d0b3727"
+    }
+  ]
+}

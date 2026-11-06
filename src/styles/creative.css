@@ -1,0 +1,75 @@
+.creative-workspace { height:100%; min-height:0; display:flex; flex-direction:column; gap:8px; padding:16px; color:hsl(var(--ink)); container:creative / inline-size; overflow:auto; }
+.studio-header,.studio-document-bar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+.studio-header h2 { margin:0; font-size:24px; letter-spacing:-.025em; }
+.studio-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.creative-workspace input:not([type=checkbox]),.creative-workspace select,.creative-workspace textarea { color:hsl(var(--ink)); background:hsl(var(--surface)); border:1px solid hsl(var(--line)); border-radius:8px; padding:8px; max-width:100%; min-width:0; font:inherit; }
+.creative-workspace select { max-width:240px; }
+.creative-workspace button,.creative-workspace input,.creative-workspace textarea,.creative-workspace select { transition-property:transform,opacity; transition-duration:160ms; transition-timing-function:cubic-bezier(.22,1,.36,1); }
+.creative-workspace :focus-visible { outline:2px solid hsl(var(--signal)); outline-offset:2px; }
+.studio-hint { font-size:11px; color:hsl(var(--muted)); overflow-wrap:anywhere; }
+.studio-document-bar input { max-width:320px; font-weight:600; }
+.studio-editor-host { flex:1; min-height:420px; display:flex; }
+.studio-editor { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:8px; }
+.studio-toolbar { position:relative; display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:8px; border:1px solid hsl(var(--line)); border-radius:16px; background:hsl(var(--surface-raised)); }
+.studio-tools-popover { display:flex; flex-wrap:wrap; gap:8px; padding:16px; width:max-content; max-width:min(400px,calc(100vw - 32px)); background:hsl(var(--surface-raised)); color:hsl(var(--ink)); border:1px solid hsl(var(--line)); border-radius:16px; box-shadow:0 20px 40px -15px rgba(0,0,0,.6); animation-duration:180ms; animation-timing-function:cubic-bezier(.22,1,.36,1); }
+.studio-editor-grid { flex:1; min-height:360px; display:grid; grid-template-columns:minmax(0,1fr) 256px; gap:8px; }
+.studio-canvas { min-width:0; min-height:360px; position:relative; overflow:hidden; background:hsl(var(--surface)); border:1px solid hsl(var(--line)); border-radius:16px; }
+.studio-inspector { display:flex; flex-direction:column; gap:16px; padding:16px; background:hsl(var(--surface-raised)); border-radius:16px; border:1px solid hsl(var(--line)); overflow:auto; max-height:640px; }
+.studio-inspector h3 { margin:0; font-size:14px; }
+.studio-inspector label { display:flex; flex-direction:column; gap:8px; font-size:12px; }
+.studio-inspector textarea { resize:vertical; min-height:80px; }
+.studio-error { color:hsl(var(--danger)); font-size:12px; overflow-wrap:anywhere; padding:8px; margin:0; }
+.studio-step { display:flex; flex-direction:column; gap:8px; width:240px; border:1px solid hsl(var(--line)); border-radius:16px; padding:16px; background:hsl(var(--surface-raised)); color:hsl(var(--ink)); }
+.studio-step[data-selected=true] { border-color:hsl(var(--signal)); }
+.studio-step p { margin:0; font-size:12px; color:hsl(var(--muted)); max-height:56px; overflow:hidden; white-space:pre-wrap; }
+.studio-step small { font-size:10px; color:hsl(var(--muted)); }
+.creative-workspace .react-flow { --xy-background-color:hsl(var(--surface)); --xy-edge-stroke:hsl(var(--muted)); --xy-controls-button-background-color:hsl(var(--surface-raised)); --xy-controls-button-color:hsl(var(--ink)); --xy-controls-button-border-color:hsl(var(--line)); }
+.studio-empty { flex:1; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; gap:16px; padding:32px; }
+.studio-web-main { min-width:0; display:flex; flex-direction:column; gap:8px; }
+.studio-web-preview { flex:1; overflow:auto; display:flex; justify-content:center; background:hsl(var(--canvas)); }
+.studio-site-frame { height:100%; min-height:480px; border:0; background:white; }
+.studio-site-frame.desktop { width:100%; }
+.studio-site-frame.mobile { width:390px; flex-shrink:0; }
+.studio-source-editor { display:flex; flex-direction:column; gap:8px; font-size:12px; }
+.creative-workspace .studio-source-editor textarea { width:100%; height:280px; resize:vertical; font:12px/1.6 Consolas,monospace; white-space:pre; }
+.studio-layer-list { display:flex; flex-direction:column; gap:8px; }
+.studio-layer-list button { text-align:left; padding:8px; background:hsl(var(--surface)); border:1px solid hsl(var(--line)); border-radius:8px; font-size:12px; overflow-wrap:anywhere; }
+.studio-layer-list button[aria-pressed=true] { border-color:hsl(var(--signal)); }
+.studio-color-fields { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.studio-scene-view canvas { display:block; width:100%; height:100%; touch-action:none; }
+.studio-vector { border:0; padding:0; margin:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; font-size:12px; }
+.studio-vector legend { margin-bottom:8px; }
+.studio-inspector .studio-checkbox { flex-direction:row; align-items:center; }
+.studio-motion-main { min-width:0; display:flex; flex-direction:column; gap:8px; }
+.studio-motion-view { display:flex; align-items:center; justify-content:center; min-height:320px; padding:16px; }
+.studio-motion-view canvas { display:block; max-width:100%; max-height:480px; width:auto; height:auto; object-fit:contain; }
+.studio-scrubber { display:flex; align-items:center; gap:16px; font:12px Consolas,monospace; }
+.studio-scrubber label { display:flex; align-items:center; gap:8px; flex:1; }
+.studio-scrubber input { width:100%; }
+.studio-timeline { overflow:auto; max-height:320px; border:1px solid hsl(var(--line)); border-radius:16px; }
+.studio-timeline canvas { display:block; width:100%; min-width:360px; height:auto; color:hsl(var(--ink)); background:hsl(var(--surface-raised)); cursor:crosshair; }
+.studio-numeric-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.studio-keyframes { display:flex; flex-direction:column; gap:8px; }
+.studio-keyframes fieldset { border:1px solid hsl(var(--line)); border-radius:8px; padding:8px; }
+.studio-keyframes legend { display:flex; gap:16px; font:12px Consolas,monospace; }
+@container creative (max-width:800px) { .studio-editor-grid { grid-template-columns:minmax(0,1fr); } .studio-inspector { max-height:400px; } .studio-canvas { min-height:400px; } }
+@media(prefers-reduced-motion:reduce) { :root:not(.full-motion) .creative-workspace * { transition-duration:0ms; } }
+:root.reduce-motion .creative-workspace * { transition-duration:0ms; }
+@media(prefers-reduced-motion:reduce) { :root:not(.full-motion) .studio-tools-popover { animation:none; } }
+:root.reduce-motion .studio-tools-popover { animation:none; }
+.studio-editor-host:has(.opencut-editor) { flex:0 0 auto; min-height:0; }
+.opencut-editor { flex:0 0 auto; width:100%; }
+.opencut-editor > * { flex-shrink:0; }
+.opencut-body { display:grid; grid-template-columns:176px minmax(0,1fr) 224px; gap:8px; height:440px; min-height:440px; }
+.opencut-body > .studio-inspector { min-height:0; max-height:100%; }
+.opencut-preview-column { min-width:0; display:flex; flex-direction:column; gap:8px; }
+.opencut-preview-column .studio-motion-view { flex:1; min-height:320px; }
+.opencut-media-bin small { display:block; color:hsl(var(--muted)); margin-top:8px; }
+.opencut-timeline { border:1px solid hsl(var(--line)); border-radius:16px; overflow:hidden; background:hsl(var(--surface-raised)); }
+.opencut-timeline-heading { display:flex; align-items:center; gap:16px; padding:8px 16px; font-size:12px; flex-wrap:wrap; }
+.opencut-timeline-heading label { display:flex; gap:8px; align-items:center; margin-left:auto; }
+.opencut-timeline-heading input { max-width:120px; }
+.opencut-timeline-scroll { overflow:auto; max-height:320px; }
+.opencut-timeline-canvas { display:block; color:hsl(var(--ink)); background:hsl(var(--surface-raised)); touch-action:none; max-width:none; }
+@container creative (max-width:900px) { .opencut-body { grid-template-columns:176px minmax(0,1fr); height:auto; } .opencut-body > .studio-inspector:last-child { grid-column:1 / -1; max-height:360px; } }
+@container creative (max-width:650px) { .opencut-body { grid-template-columns:minmax(0,1fr); } .opencut-preview-column { grid-row:1; } .opencut-media-bin { max-height:280px; } }

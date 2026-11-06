@@ -22,6 +22,7 @@ pub mod companion;
 mod window_mode;
 mod routine_learning;
 mod browser_session;
+mod creative_commands;
 
 use agent::{AgentCore, PendingPlan, TurnResult};
 use memory::db::{Database, DbAuditEntry, DbAutomation, DbFact, DbMessage, DbSkill, DbThread};
@@ -2355,6 +2356,10 @@ pub fn run() {
             cancel_run,
             cancel_plan,
             workspace_commands::workspace_snapshot,
+            creative_commands::creative_list,
+            creative_commands::creative_save,
+            creative_commands::creative_asset_put,
+            creative_commands::creative_asset_get,
             workspace_commands::workspace_select,
             workspace_commands::get_message_context,
             workspace_commands::save_explicit_preference,
