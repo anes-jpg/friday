@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useSettings, type ProviderProfile, type DesktopSettings } from "@/lib/settings"
 import { useFriday, speakWithNativeVoice, stopNativeVoice } from "@/lib/store"
 import { invokeCommand, isDesktop } from "@/lib/ipc"
@@ -9,6 +9,7 @@ import { Plus, Search, Clock, ArrowUpRight, Eye, EyeOff, Trash2, Check, RefreshC
 import { cn } from "@/lib/utils"
 import { DailyPreferences } from "@/components/work/DailyPreferences"
 import { SettingsHealth } from "./SettingsHealth"
+import { SpeechSetup } from "@/components/voice/SpeechReadiness"
 import { CompanionSettings } from "@/components/CompanionSettings"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { BlockReveal } from "@/components/ui/block-reveal"
@@ -55,27 +56,39 @@ export function SettingsTab() {
   const [diagnostics, setDiagnostics] = useState<{ piper: boolean | null; hardware: string | null }>({ piper: null, hardware: null })
   const [diagnosticError, setDiagnosticError] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
+  const testGeneration = useRef(0)
+  const selectedRef = useRef(selected)
+  useEffect(() => () => { testGeneration.current++ }, [])
   useEffect(() => { void hydrate() }, [hydrate])
   const profile = draft.profiles.find((item) => item.id === selected) ?? draft.profiles[0]
+  const connectionIdentity = JSON.stringify([profile, keys[profile?.id]])
+  useEffect(() => { testGeneration.current++; setTesting(false); setConnection(null) }, [connectionIdentity])
+  const invalidateTest = () => { testGeneration.current++; setTesting(false); setConnection(null) }
+  const selectProfile = (id: string) => { selectedRef.current = id; setSelected(id); invalidateTest() }
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || Object.keys(keys).length > 0
   const update = (patch: Partial<DesktopSettings>) => { setSavedNotice(false); edit((current) => ({ ...current, ...patch })) }
   const updateProfile = (patch: Partial<ProviderProfile>) => {
-    setConnection(null); setSavedNotice(false)
+    invalidateTest(); setSavedNotice(false)
     edit((current) => ({ ...current, profiles: current.profiles.map((item) => item.id === profile.id ? { ...item, ...patch } : item) }))
   }
   const addProvider = () => {
     const id = crypto.randomUUID()
     const added: ProviderProfile = { id, name: "New provider", baseUrl: "", model: "", lightModel: "", apiMode: "chat", hasKey: false, fallback: false }
-    update({ profiles: [...draft.profiles, added] }); setSelected(id); setConnection(null)
+    update({ profiles: [...draft.profiles, added] }); selectProfile(id)
   }
   const test = async () => {
+    const generation = ++testGeneration.current, snapshot = structuredClone(profile), apiKey = keys[profile.id]
+    const current = () => {
+      const state = useSettings.getState(), visible = state.draft.profiles.find(item => item.id === selectedRef.current) ?? state.draft.profiles[0]
+      return generation === testGeneration.current && JSON.stringify(visible) === JSON.stringify(snapshot) && state.keys[snapshot.id] === apiKey
+    }
     setTesting(true); setConnection(null)
     try {
       if (!isDesktop) throw new Error("Connection tests require the Windows app.")
-      const message = await invokeCommand<string>("test_provider_profile", { profile, apiKey: keys[profile.id] })
-      setConnection({ ok: true, message })
-    } catch (error) { setConnection({ ok: false, message: String(error) }) }
-    finally { setTesting(false) }
+      const message = await invokeCommand<string>("test_provider_profile", { profile: snapshot, apiKey })
+      if (current()) setConnection({ ok: true, message })
+    } catch (error) { if (current()) setConnection({ ok: false, message: String(error) }) }
+    finally { if (generation === testGeneration.current) setTesting(false) }
   }
   const checkDiagnostics = async () => {
     setDiagnosticError(null)
@@ -104,7 +117,7 @@ export function SettingsTab() {
             <div className="provider-layout">
               <div className="provider-index">
                 <div className="provider-index-header"><span className="instrument-label">{draft.profiles.length} providers</span><button type="button" aria-label="Add provider" title="Add provider" onClick={addProvider}><Plus size={16} /></button></div>
-                {draft.profiles.map((item) => <button type="button" key={item.id} aria-pressed={profile.id === item.id} className={cn("provider-item", profile.id === item.id && "is-selected")} onClick={() => { setSelected(item.id); setConnection(null); setRemoving(false) }}><span>{item.name}</span><small>{item.model || "Choose a model"}</small>{item.id === draft.activeProfileId && <small className="provider-current">Current</small>}</button>)}
+                {draft.profiles.map((item) => <button type="button" key={item.id} aria-pressed={profile.id === item.id} className={cn("provider-item", profile.id === item.id && "is-selected")} onClick={() => { selectProfile(item.id); setRemoving(false) }}><span>{item.name}</span><small>{item.model || "Choose a model"}</small>{item.id === draft.activeProfileId && <small className="provider-current">Current</small>}</button>)}
                 <button type="button" className="quiet-action mt-4 w-full" onClick={addProvider}><Plus size={15} />Add provider</button>
               </div>
               <section className="provider-detail" aria-label="Provider details">
@@ -112,24 +125,25 @@ export function SettingsTab() {
                 <Tabs defaultValue="connection" className="provider-panels"><TabsList aria-label="Provider configuration"><TabsTrigger value="connection">Connection</TabsTrigger><TabsTrigger value="credentials">Credentials</TabsTrigger><TabsTrigger value="routing">Routing</TabsTrigger></TabsList><TabsContent value="connection"><BlockReveal key={profile.id}>
                 <label className="settings-field">Start from a preset<select aria-label="Provider preset" defaultValue="custom" onChange={(event) => { const preset = presets[event.target.value]; updateProfile({ name: preset.name, baseUrl: preset.baseUrl }) }}>{Object.entries(presets).map(([id, preset]) => <option key={id} value={id}>{preset.name}</option>)}</select></label>
                 <label className="settings-field">Display name<input value={profile.name} onChange={(event) => updateProfile({ name: event.target.value })} /></label>
-                <label className="settings-field">Base URL<input type="url" spellCheck={false} value={profile.baseUrl} placeholder="https://your-provider.example/v1" onChange={(event) => updateProfile({ baseUrl: event.target.value })} /><small>Any OpenAI-compatible local or remote endpoint.</small></label>
+                <label className="settings-field">Base URL<input aria-label="Base URL" type="url" spellCheck={false} value={profile.baseUrl} placeholder="https://your-provider.example/v1" onChange={(event) => updateProfile({ baseUrl: event.target.value })} /><small>Any OpenAI-compatible local or remote endpoint.</small></label>
                 <div className="settings-field-pair">
-                  <label className="settings-field">API mode<select value={profile.apiMode} onChange={(event) => updateProfile({ apiMode: event.target.value as ProviderProfile["apiMode"] })}><option value="chat">Chat Completions</option><option value="responses">Responses</option></select></label>
+                  <label className="settings-field">API mode<select aria-label="API mode" value={profile.apiMode} onChange={(event) => updateProfile({ apiMode: event.target.value as ProviderProfile["apiMode"] })}><option value="chat">Chat Completions</option><option value="responses">Responses</option></select></label>
                   <label className="settings-field">Exact model ID<input spellCheck={false} value={profile.model} onChange={(event) => updateProfile({ model: event.target.value, lightModel: profile.lightModel === profile.model || !profile.lightModel ? event.target.value : profile.lightModel })} placeholder="Model ID from your provider" /></label>
                 </div>
                 </BlockReveal></TabsContent><TabsContent value="credentials"><BlockReveal>
-                <label className="settings-field">API key<div className="settings-secret"><input type={showKey ? "text" : "password"} value={keys[profile.id] ?? ""} autoComplete="new-password" spellCheck={false} placeholder={profile.hasKey ? "Stored · enter a replacement" : "Optional for local endpoints"} onChange={(event) => setKey(profile.id, event.target.value)} /><button type="button" aria-label={showKey ? "Hide API key" : "Show API key"} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</button></div><small>{isDesktop ? "Stored in Windows Credential Manager per provider." : "API keys can be saved in the Windows app."}</small></label>
+                <label className="settings-field">API key<div className="settings-secret"><input aria-label="API key" type={showKey ? "text" : "password"} value={keys[profile.id] ?? ""} autoComplete="new-password" spellCheck={false} placeholder={profile.hasKey ? "Stored · enter a replacement" : "Optional for local endpoints"} onChange={(event) => { invalidateTest(); setKey(profile.id, event.target.value) }} /><button type="button" aria-label={showKey ? "Hide API key" : "Show API key"} onClick={() => setShowKey(!showKey)}>{showKey ? <EyeOff size={16} /> : <Eye size={16} />}</button></div><small>{isDesktop ? "Stored in Windows Credential Manager per provider." : "API keys can be saved in the Windows app."}</small></label>
                 </BlockReveal></TabsContent><TabsContent value="routing"><BlockReveal>
                 <label className="settings-field">Lightweight model ID<input spellCheck={false} value={profile.lightModel} onChange={(event) => updateProfile({ lightModel: event.target.value })} /><small>Used for simpler instructions. IDs are sent exactly as entered.</small></label>
                 <FormRow title="Allow fallback" description="Use this profile if the current provider fails. Its own credentials are used."><Toggle label="Allow provider fallback" checked={profile.fallback} onChange={(fallback) => updateProfile({ fallback })} /></FormRow>
                 </BlockReveal></TabsContent></Tabs>
                 <div className="provider-detail-actions"><button type="button" className="quiet-action" disabled={testing} onClick={() => void test()}><RefreshCw size={14} />{testing ? "Testing…" : "Test connection"}</button>{draft.profiles.length > 1 && <button type="button" className="quiet-action" onClick={() => setRemoving(!removing)}><Trash2 size={14} />Remove</button>}</div>
-                {removing && <div className="settings-notice"><p>Remove {profile.name} from your profiles?</p><button type="button" className="quiet-action mt-2" onClick={() => { const profiles = draft.profiles.filter((item) => item.id !== profile.id); update({ profiles, activeProfileId: draft.activeProfileId === profile.id ? profiles[0].id : draft.activeProfileId }); setSelected(profiles[0].id); setRemoving(false) }}>Remove provider</button></div>}
+                {removing && <div className="settings-notice"><p>Remove {profile.name} from your profiles?</p><button type="button" className="quiet-action mt-2" onClick={() => { const profiles = draft.profiles.filter((item) => item.id !== profile.id); update({ profiles, activeProfileId: draft.activeProfileId === profile.id ? profiles[0].id : draft.activeProfileId }); selectProfile(profiles[0].id); setRemoving(false) }}>Remove provider</button></div>}
                 {connection && <p role="status" className={cn("settings-notice", !connection.ok && "is-error")}>{connection.message}</p>}
               </section>
             </div>
           )}
           {category === "voice" && <div className="settings-section">
+            <SpeechSetup />
             <FormRow title="Voice" description="Speech stays on your device. A voice must be installed before it can speak."><select aria-label="Speech voice" value={draft.voice.profile} onChange={(event) => update({ voice: { ...draft.voice, profile: event.target.value } })}>{speechVoices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name}</option>)}</select></FormRow>
             <FormRow title="Delivery" description="The character of spoken responses."><select aria-label="Speech delivery" value={draft.voice.style} onChange={(event) => update({ voice: { ...draft.voice, style: event.target.value as DesktopSettings["voice"]["style"] } })}><option value="calm">Calm</option><option value="tactical">Direct</option><option value="whisper">Quiet</option><option value="witty">Conversational</option></select></FormRow>
             <FormRow title="Local speech endpoint" description="Only loopback endpoints are accepted."><input aria-label="Local speech endpoint" value={draft.voice.endpoint} onChange={(event) => update({ voice: { ...draft.voice, endpoint: event.target.value } })} /></FormRow>
@@ -171,7 +185,7 @@ export function SettingsTab() {
             <button type="button" className="quiet-action mt-6" onClick={() => window.dispatchEvent(new CustomEvent("friday:open-onboarding"))}>Open setup guide</button>
           </div>}
         </div>
-        <footer className="settings-save-bar"><div aria-live="polite">{error ? <span className="settings-save-error">{error}</span> : savedNotice ? "Changes saved" : dirty ? "Unsaved changes" : loaded ? "All changes saved" : "Settings not loaded"}</div><div className="flex gap-2"><button type="button" className="quiet-action" disabled={!dirty || saving} onClick={() => { discard(); setSavedNotice(false) }}>Discard</button><button type="button" className="primary-action" disabled={!dirty || saving || loading} onClick={async () => { if (await save()) setSavedNotice(true) }}>{saving ? "Saving…" : "Save changes"}</button></div></footer>
+        <footer className="settings-save-bar"><div aria-live="polite">{error ? <span className="settings-save-error">{error}</span> : dirty ? "Unsaved changes" : savedNotice ? "Changes saved" : loaded ? "All changes saved" : "Settings not loaded"}</div><div className="flex gap-2"><button type="button" className="quiet-action" disabled={!dirty || saving} onClick={() => { discard(); setSavedNotice(false) }}>Discard</button><button type="button" className="primary-action" disabled={!dirty || saving || loading} onClick={async () => { if (await save()) setSavedNotice(true) }}>{saving ? "Saving…" : "Save changes"}</button></div></footer>
       </div>
     </div>
   )

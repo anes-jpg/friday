@@ -39,8 +39,40 @@ pub struct RunEvent {
     pub detail: Value,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordedToolAction {
+    pub id: String,
+    pub tool: String,
+    pub args: Value,
+    pub tier: String,
+    pub status: String,
+    pub outcome: Option<Value>,
+    pub reconcile_required: bool,
+    pub started_at: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageToolHistory {
+    pub message_id: String,
+    pub run_id: String,
+    pub status: String,
+    pub actions: Vec<RecordedToolAction>,
+}
+
 fn invalid(message: &str) -> rusqlite::Error {
     rusqlite::Error::ToSqlConversionFailure(Box::new(std::io::Error::new(std::io::ErrorKind::InvalidInput, message)))
+}
+
+fn append_run_event(tx: &rusqlite::Transaction<'_>, run_id: &str, step: Option<&str>, status: RunStatus, detail: Value) -> rusqlite::Result<RunEvent> {
+    let terminal: bool = tx.query_row("SELECT status IN ('completed','failed','cancelled','interrupted') FROM runs WHERE id=?1", params![run_id], |r| r.get(0))?;
+    if terminal { return Err(invalid("Run has already ended; late updates are rejected")); }
+    let sequence: i64 = tx.query_row("SELECT COALESCE(MAX(sequence),0)+1 FROM run_events WHERE run_id=?1", params![run_id], |r| r.get(0))?;
+    let event = RunEvent { run_id:run_id.into(),sequence,timestamp:now_ms(),step:step.map(str::to_string),status,detail };
+    tx.execute("INSERT INTO run_events VALUES(?1,?2,?3,?4,?5,?6)", params![event.run_id,event.sequence,event.timestamp,event.step,status.as_str(),event.detail.to_string()])?;
+    tx.execute("UPDATE runs SET status=?1,updated_at=?2 WHERE id=?3", params![status.as_str(),event.timestamp,run_id])?;
+    Ok(event)
 }
 
 impl Database {
@@ -52,6 +84,8 @@ impl Database {
             CREATE TABLE IF NOT EXISTS run_actions(id TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES runs(id),tool_name TEXT NOT NULL,args TEXT NOT NULL CHECK(json_valid(args)),tier TEXT NOT NULL,status TEXT NOT NULL,outcome TEXT,reconcile_required INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS approvals(id TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES runs(id),plan TEXT NOT NULL CHECK(json_valid(plan)),tier TEXT NOT NULL,status TEXT NOT NULL,expires_at INTEGER,consumed_at INTEGER);
             CREATE TABLE IF NOT EXISTS inverse_receipts(id TEXT PRIMARY KEY,run_id TEXT NOT NULL REFERENCES runs(id),action_id TEXT NOT NULL REFERENCES run_actions(id),operation TEXT NOT NULL,path TEXT NOT NULL,source TEXT,before_bytes BLOB,after_bytes BLOB NOT NULL,status TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS run_reconciliations(action_id TEXT PRIMARY KEY REFERENCES run_actions(id),run_id TEXT NOT NULL REFERENCES runs(id),verification TEXT NOT NULL CHECK(json_valid(verification)),checked_at INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS run_recovery_links(source_run_id TEXT PRIMARY KEY REFERENCES runs(id),continuation_run_id TEXT NOT NULL UNIQUE REFERENCES runs(id),created_at INTEGER NOT NULL);
             INSERT OR IGNORE INTO workspace_migrations VALUES(2,unixepoch());")?;
         tx.commit()
     }
@@ -67,16 +101,53 @@ impl Database {
         rows.collect()
     }
 
+    /// Recover actual actions only for saved assistant messages in their owning thread.
+    pub fn thread_tool_history(&self, thread_id: &str) -> rusqlite::Result<Vec<MessageToolHistory>> {
+        let mut runs = self.conn.prepare("SELECT m.id,r.id,r.status FROM runs r JOIN messages m ON m.id='msg-'||r.id||'-assistant' AND m.thread_id=r.thread_id AND m.role='assistant' WHERE r.thread_id=?1 ORDER BY r.created_at DESC LIMIT 200")?;
+        let records = runs.query_map(params![thread_id], |row| Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut history = Vec::new();
+        let mut action_count = 0;
+        let mut byte_count = 0;
+        for (message_id, run_id, status) in records {
+            let mut stmt = self.conn.prepare("SELECT a.id,a.tool_name,a.args,a.tier,a.status,a.outcome,a.reconcile_required,(SELECT MIN(e.timestamp) FROM run_events e WHERE e.run_id=a.run_id AND e.step=a.id AND e.status='running' AND json_extract(e.detail,'$.tool') IS NOT NULL) FROM run_actions a WHERE a.run_id=?1 ORDER BY a.id LIMIT 257")?;
+            let actions = stmt.query_map(params![run_id], |row| {
+                let args: String = row.get(2)?;
+                let outcome: Option<String> = row.get(5)?;
+                let parse = |raw: &str, column| serde_json::from_str::<Value>(raw).map_err(|error| rusqlite::Error::FromSqlConversionFailure(column,rusqlite::types::Type::Text,Box::new(error)));
+                Ok(RecordedToolAction { id:row.get(0)?,tool:row.get(1)?,args:parse(&args,2)?,tier:row.get(3)?,status:row.get(4)?,outcome:outcome.as_deref().map(|value| parse(value,5)).transpose()?,reconcile_required:row.get(6)?,started_at:row.get(7)? })
+            })?.collect::<rusqlite::Result<Vec<_>>>()?;
+            action_count += actions.len();
+            if actions.len() > 256 || action_count > 2048 { return Err(invalid("Recorded tool history exceeds the action limit")); }
+            let item = MessageToolHistory { message_id,run_id,status,actions };
+            byte_count += serde_json::to_vec(&item).map_err(|error| invalid(&error.to_string()))?.len();
+            if byte_count > 2_000_000 { return Err(invalid("Recorded tool history exceeds the size limit")); }
+            history.push(item);
+        }
+        Ok(history)
+    }
+
+    pub fn request_run(&self, request_id: &str) -> rusqlite::Result<Option<RunRecord>> {
+        self.conn.query_row("SELECT id,request_id,thread_id,project_id,provider_profile_id,utterance,status,created_at,updated_at FROM runs WHERE request_id=?1", params![request_id], |r| Ok(RunRecord {
+            id:r.get(0)?,request_id:r.get(1)?,thread_id:r.get(2)?,project_id:r.get(3)?,provider_profile_id:r.get(4)?,utterance:r.get(5)?,status:r.get(6)?,created_at:r.get(7)?,updated_at:r.get(8)?
+        })).optional()
+    }
+
     pub fn run_event(&self, run_id: &str, step: Option<&str>, status: RunStatus, detail: Value) -> rusqlite::Result<RunEvent> {
         let tx = self.conn.unchecked_transaction()?;
-        let terminal: bool = tx.query_row("SELECT status IN ('completed','failed','cancelled','interrupted') FROM runs WHERE id=?1", params![run_id], |r| r.get(0))?;
-        if terminal { return Err(invalid("Run has already ended; late updates are rejected")); }
-        let sequence: i64 = tx.query_row("SELECT COALESCE(MAX(sequence),0)+1 FROM run_events WHERE run_id=?1", params![run_id], |r| r.get(0))?;
-        let event = RunEvent { run_id:run_id.into(),sequence,timestamp:now_ms(),step:step.map(str::to_string),status,detail };
-        tx.execute("INSERT INTO run_events VALUES(?1,?2,?3,?4,?5,?6)", params![event.run_id,event.sequence,event.timestamp,event.step,status.as_str(),event.detail.to_string()])?;
-        tx.execute("UPDATE runs SET status=?1,updated_at=?2 WHERE id=?3", params![status.as_str(),event.timestamp,run_id])?;
+        let event = append_run_event(&tx, run_id, step, status, detail)?;
         tx.commit()?;
         Ok(event)
+    }
+
+    pub fn fail_run_records(&self, id: &str, cancelled: bool, detail: Value) -> rusqlite::Result<Option<RunEvent>> {
+        let tx = self.conn.unchecked_transaction()?;
+        let terminal: bool = tx.query_row("SELECT status IN ('completed','failed','cancelled','interrupted') FROM runs WHERE id=?1", params![id], |row| row.get(0))?;
+        if terminal { return Ok(None); }
+        let event = append_run_event(&tx, id, None, if cancelled { RunStatus::Cancelled } else { RunStatus::Failed }, detail)?;
+        tx.execute("UPDATE approvals SET status='cancelled' WHERE run_id=?1 AND status='awaiting_confirmation'", params![id])?;
+        tx.execute("UPDATE run_actions SET reconcile_required=CASE WHEN status='running' THEN 1 ELSE 0 END,status=CASE WHEN status='running' THEN 'interrupted' ELSE 'cancelled' END WHERE run_id=?1 AND status IN ('queued','running')", params![id])?;
+        tx.commit()?;
+        Ok(Some(event))
     }
 
     pub fn run_events(&self, run_id: &str) -> rusqlite::Result<Vec<RunEvent>> {
@@ -100,10 +171,11 @@ impl Database {
     }
 
     pub fn reconcile_required_actions(&self) -> rusqlite::Result<Vec<Value>> {
+        let inspections=crate::agent::recovery::LOCAL_RECOVERY_INSPECTIONS;
         let mut stmt = self.conn.prepare(
-            "SELECT id,run_id,tool_name,args,outcome,status,reconcile_required FROM run_actions WHERE status='interrupted' OR reconcile_required=1 ORDER BY run_id,id LIMIT 200",
+            "SELECT id,run_id,tool_name,args,outcome,status,reconcile_required FROM run_actions WHERE reconcile_required=1 AND tool_name NOT IN (?1,?2,?3,?4,?5,?6) ORDER BY run_id,id LIMIT 200",
         )?;
-        let rows = stmt.query_map([], |r| {
+        let rows = stmt.query_map(params![inspections[0],inspections[1],inspections[2],inspections[3],inspections[4],inspections[5]], |r| {
             Ok(serde_json::json!({
                 "id": r.get::<_,String>(0)?,
                 "run_id": r.get::<_,String>(1)?,
@@ -160,16 +232,18 @@ impl Database {
     }
 
     pub fn recover_unfinished_runs(&self) -> rusqlite::Result<usize> {
+        let tx = self.conn.unchecked_transaction()?;
         let ids: Vec<String> = {
-            let mut stmt = self.conn.prepare("SELECT id FROM runs WHERE status IN ('queued','running','awaiting_confirmation')")?;
+            let mut stmt = tx.prepare("SELECT id FROM runs WHERE status IN ('queued','running','awaiting_confirmation')")?;
             let result = stmt.query_map([],|r|r.get(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
             result
         };
         for id in &ids {
-            self.run_event(id,None,RunStatus::Interrupted,serde_json::json!({"message":"Application restarted; reconcile uncertain actions before retrying"}))?;
-            self.conn.execute("UPDATE run_actions SET reconcile_required=CASE WHEN status='running' THEN 1 ELSE 0 END,status='interrupted' WHERE run_id=?1 AND status IN ('queued','running')",params![id])?;
-            self.conn.execute("UPDATE approvals SET status='interrupted' WHERE run_id=?1 AND status='awaiting_confirmation'",params![id])?;
+            append_run_event(&tx,id,None,RunStatus::Interrupted,serde_json::json!({"message":"Application restarted; reconcile uncertain actions before retrying"}))?;
+            tx.execute("UPDATE run_actions SET reconcile_required=CASE WHEN status='running' THEN 1 ELSE 0 END,status='interrupted' WHERE run_id=?1 AND status IN ('queued','running')",params![id])?;
+            tx.execute("UPDATE approvals SET status='interrupted' WHERE run_id=?1 AND status='awaiting_confirmation'",params![id])?;
         }
+        tx.commit()?;
         Ok(ids.len())
     }
 }
@@ -183,6 +257,40 @@ mod tests {
         db.create_run(&run).unwrap();
         db.run_event(&run.id,None,RunStatus::Running,json!({})).unwrap();
         run
+    }
+    fn saved_assistant(db: &Database, run: &RunRecord, thread: &str) {
+        db.conn.execute("INSERT OR IGNORE INTO threads(id,title,created_at,updated_at,pinned) VALUES(?1,'Recorded history test',?2,?2,0)",params![thread,now_ms()]).unwrap();
+        db.insert_message(&super::super::db::DbMessage {id:format!("msg-{}-assistant",run.id),thread_id:thread.into(),role:"assistant".into(),say:Some("Recorded result".into()),show:None,latency_ms:None,created_at:now_ms()}).unwrap();
+    }
+    #[test]
+    fn recorded_tools_require_exact_saved_message_and_thread_ownership() {
+        let db=Database::open_in_memory().unwrap(); let run=started(&db);
+        let action=db.plan_action(&run.id,"mcp.call",&json!({"tool":"actual_tool"}),"Red").unwrap();
+        db.run_event(&run.id,Some(&action),RunStatus::Running,json!({"tool":"mcp.call"})).unwrap();
+        db.action_status(&action,"failed",Some(&json!({"isError":true,"content":[{"type":"text","text":"Actual server error"}]}))).unwrap();
+        assert!(db.thread_tool_history("thread-1").unwrap().is_empty());
+        saved_assistant(&db,&run,"wrong-thread");
+        assert!(db.thread_tool_history("wrong-thread").unwrap().is_empty());
+        db.conn.execute("INSERT OR IGNORE INTO threads(id,title,created_at,updated_at,pinned) VALUES('thread-1','Owning thread',?1,?1,0)",params![now_ms()]).unwrap();
+        db.conn.execute("UPDATE messages SET thread_id='thread-1' WHERE id=?1",params![format!("msg-{}-assistant",run.id)]).unwrap();
+        let history=db.thread_tool_history("thread-1").unwrap();
+        assert_eq!(history.len(),1); assert_eq!(history[0].actions[0].id,action);
+        assert_eq!(history[0].actions[0].status,"failed");
+        assert_eq!(history[0].actions[0].outcome.as_ref().unwrap()["isError"],true);
+        assert!(history[0].actions[0].started_at.is_some());
+        assert!(db.thread_tool_history("other-thread").unwrap().is_empty());
+    }
+    #[test]
+    fn recorded_tools_retain_unknown_outcomes_and_enforce_bounds() {
+        let db=Database::open_in_memory().unwrap();let run=started(&db); saved_assistant(&db,&run,"thread-1");
+        let action=db.plan_action(&run.id,"mcp.call",&json!({}),"Red").unwrap();
+        db.action_status(&action,"running",None).unwrap();db.cancel_run_records(&run.id).unwrap();
+        let history=db.thread_tool_history("thread-1").unwrap();
+        assert_eq!(history[0].actions[0].status,"interrupted");
+        assert!(history[0].actions[0].reconcile_required);assert!(history[0].actions[0].outcome.is_none());
+        let run=started(&db); saved_assistant(&db,&run,"thread-1");
+        for _ in 0..257 {db.plan_action(&run.id,"window.list",&json!({}),"Green").unwrap();}
+        assert!(db.thread_tool_history("thread-1").is_err());
     }
     #[test]
     fn approvals_are_single_use_cancel_safe_and_plan_bound() {

@@ -1,0 +1,35 @@
+{
+  "name": "server",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "build": "tsc -b ../../packages/api && tsdown",
+    "check-types": "tsc -b ../../packages/api && tsc --noEmit",
+    "compile": "bun build --compile --no-compile-autoload-dotenv --minify --sourcemap --bytecode ./src/index.ts --outfile server",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.mjs",
+    "env:generate": "varlock codegen",
+    "auth:generate": "varlock run -- pnpm dlx auth@latest generate --config src/services.ts --output ../../packages/db/src/schema/auth.ts --yes"
+  },
+  "dependencies": {
+    "@friday-desktop-operator-v1-0-site/api": "workspace:*",
+    "@friday-desktop-operator-v1-0-site/auth": "workspace:*",
+    "@friday-desktop-operator-v1-0-site/db": "workspace:*",
+    "@hono/node-server": "^2.1.8",
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:",
+    "@orpc/zod": "catalog:",
+    "better-auth": "catalog:",
+    "hono": "^4.13.18",
+    "libsql": "catalog:",
+    "varlock": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@friday-desktop-operator-v1-0-site/config": "workspace:*",
+    "@types/node": "catalog:",
+    "tsdown": "^0.23.7",
+    "tsx": "^4.23.15",
+    "typescript": "catalog:"
+  }
+}

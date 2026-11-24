@@ -1,0 +1,93 @@
+{
+  "status": "passed",
+  "checks": [
+    {
+      "name": "Initial desktop layout",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "flowWidth": 1354
+    },
+    {
+      "name": "Desktop canvas controls and run status stay visible",
+      "passed": true
+    },
+    {
+      "name": "Inspector keyboard tabs",
+      "passed": true
+    },
+    {
+      "name": "Edit and save/reload owned workflow data",
+      "passed": true
+    },
+    {
+      "name": "Palette search, zero-result keyboard safety, additions, capacity and removal",
+      "passed": true
+    },
+    {
+      "name": "Validation, running field lock, stop prevents later steps/timer updates",
+      "passed": true
+    },
+    {
+      "name": "Complete run, selected output and exported editable graph",
+      "passed": true
+    },
+    {
+      "name": "Restore example reconnects the five starter nodes",
+      "passed": true
+    },
+    {
+      "name": "daylight desktop",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "flowWidth": 1224
+    },
+    {
+      "name": "daylight mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "flowWidth": 390
+    },
+    {
+      "name": "nightfall desktop",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "flowWidth": 1354
+    },
+    {
+      "name": "nightfall mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "flowWidth": 390
+    },
+    {
+      "name": "bloom desktop",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "flowWidth": 1390
+    },
+    {
+      "name": "bloom mobile",
+      "viewport": 390,
+      "pageWidth": 390,
+      "flowWidth": 372
+    }
+  ],
+  "screenshots": [
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\nightfall-desktop-initial.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\palette-search.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\stopped-preview.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\completed-preview.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\daylight-desktop.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\daylight-mobile.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\daylight-mobile-inspector.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\nightfall-desktop.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\nightfall-mobile.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\nightfall-mobile-inspector.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\bloom-desktop.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\bloom-mobile.png",
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\flows\\bloom-mobile-inspector.png"
+  ],
+  "pageErrors": [],
+  "externalRequests": [],
+  "reducedMotionTransition": "0s"
+}

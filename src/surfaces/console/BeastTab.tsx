@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useDailyWork } from "@/lib/daily-work";
+import { useProjects } from "@/lib/projects";
 import {
   searchCode,
   findSymbols,
@@ -41,49 +43,60 @@ export const BeastTab: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const requestVersion = useRef(0);
+  const currentProjectId = () => useProjects.getState().activeId || useDailyWork.getState().contextProjectId;
+  useEffect(() => () => { requestVersion.current++; }, []);
 
-  const handleSearch = async () => {
+  const handleSearch = async (mode = tabMode) => {
     if (!query.trim()) return;
+    const version = ++requestVersion.current, projectId = currentProjectId();
+    const current = () => version === requestVersion.current && projectId === currentProjectId();
     setLoading(true);
     setLoadError(null);
     const start = performance.now();
     try {
-      if (tabMode === "symbols") {
-        const syms = await findSymbols(query, 30);
+      if (mode === "symbols") {
+        const syms = await findSymbols(query, 30, projectId);
+        if (!current()) return;
         setSymbols(syms);
       } else if (searchAlgo === "rrf") {
-        const rrfRes = await rrfSearch(query);
+        const rrfRes = await rrfSearch(query, projectId);
+        if (!current()) return;
         setSearchResults(rrfRes);
-        if (rrfRes.length > 0) setSelectedResult(rrfRes[0]);
+        setSelectedResult(rrfRes[0] ?? null);
       } else {
-        const res = await searchCode(query, 25);
+        const res = await searchCode(query, 25, undefined, projectId);
+        if (!current()) return;
         setSearchResults(res);
-        if (res.length > 0) setSelectedResult(res[0]);
+        setSelectedResult(res[0] ?? null);
       }
     } catch (error) {
+      if (!current()) return;
       setLoadError(`Search could not run: ${String(error)}`);
       setSearchResults([]); setSymbols([]); setSelectedResult(null);
     } finally {
-      setElapsedMs(Math.round(performance.now() - start));
-      setLoading(false);
+      if (version === requestVersion.current) { setElapsedMs(Math.round(performance.now() - start)); setLoading(false); }
     }
   };
 
   const handleChunkFile = async (target = chunkPath) => {
     if (!target.trim()) return;
+    const version = ++requestVersion.current, projectId = currentProjectId();
+    const current = () => version === requestVersion.current && projectId === currentProjectId();
     setLoading(true);
     setLoadError(null);
     const start = performance.now();
     try {
-      const res = await codeChunk(target.trim());
+      const res = await codeChunk(target.trim(), projectId);
+      if (!current()) return;
       setChunks(res);
-      if (res.length > 0) setSelectedChunk(res[0]);
+      setSelectedChunk(res[0] ?? null);
     } catch (error) {
+      if (!current()) return;
       setLoadError(`File could not be read: ${String(error)}`);
       setChunks([]); setSelectedChunk(null);
     } finally {
-      setElapsedMs(Math.round(performance.now() - start));
-      setLoading(false);
+      if (version === requestVersion.current) { setElapsedMs(Math.round(performance.now() - start)); setLoading(false); }
     }
   };
 
@@ -125,9 +138,12 @@ export const BeastTab: React.FC = () => {
             <button
               key={mode.id}
               onClick={() => {
+                requestVersion.current++;
+                setLoading(false);
                 setTabMode(mode.id as "search" | "chunker" | "symbols");
                 if (mode.id === "chunker" && chunks.length === 0) handleChunkFile();
-                if (mode.id === "search" && searchResults.length === 0) handleSearch();
+                if (mode.id === "search" && searchResults.length === 0) handleSearch("search");
+                if (mode.id === "symbols") handleSearch("symbols");
               }}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[calc(var(--radius-control)-2px)] text-xs font-instrument transition-colors ${
                 tabMode === mode.id

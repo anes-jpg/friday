@@ -1,4 +1,4 @@
-import { MessageSquareText, FolderKanban, Radar, Library, Settings2, MicOff, Mic } from "lucide-react"
+import { House, MessageSquareText, LayoutGrid, Radar, Library, Settings2, MicOff, Mic } from "lucide-react"
 import { useFriday, type ConsoleTab } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { ContourCore } from "@/components/orb/ContourCore"
@@ -7,8 +7,9 @@ import { WorkspaceNavigation } from "@/components/workbench/WorkspaceNavigation"
 
 export type ConsoleRoute = ConsoleTab
 const destinations = [
+  { id: "home", label: "Home", icon: House },
   { id: "talk", label: "Talk", icon: MessageSquareText },
-  { id: "work", label: "Work", icon: FolderKanban },
+  { id: "work", label: "Apps", icon: LayoutGrid },
   { id: "monitor", label: "Monitor", icon: Radar },
   { id: "library", label: "Library", icon: Library },
 ] as const
@@ -21,8 +22,8 @@ export function Rail({ active, onSelect }: { active: ConsoleRoute; onSelect: (ro
     onSelect(workspaceRoutes[next].find((route) => route.id === remembered)?.id ?? workspaceRoutes[next][0].id)
   }
   return (
-    <nav aria-label="FRIDAY workspaces" className="instrument-rail">
-      <button type="button" className="rail-core" aria-label="Open Talk" onClick={() => chooseGroup("talk")}><ContourCore /></button>
+    <nav aria-label="FRIDAY navigation" className="instrument-rail">
+      <button type="button" className="rail-core" aria-label="Open Home" onClick={() => chooseGroup("home")}><ContourCore /></button>
       <WorkspaceNavigation className="rail-destinations" label="Destinations" value={group} onChange={chooseGroup}
         items={destinations.map(({ id, label, icon: Icon }) => ({ id, label, icon: <Icon size={20} aria-hidden="true" /> }))} />
       <div className="rail-utilities">

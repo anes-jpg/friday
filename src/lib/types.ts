@@ -66,7 +66,7 @@ export interface TurnOutput {
  *  one-key confirm, Red requires the literal word "confirm". */
 export type RiskTier = "green" | "amber" | "red"
 
-export type ToolStatus = "pending" | "running" | "ok" | "failed" | "refused"
+export type ToolStatus = "pending" | "running" | "ok" | "failed" | "refused" | "cancelled" | "interrupted"
 
 export interface ToolCall {
   id: string
@@ -78,7 +78,7 @@ export interface ToolCall {
   output?: string
   /** Milliseconds. Rendered by the Console's tool-call cards. */
   duration_ms?: number
-  started_at: string
+  started_at?: string
   /** §08 — a call originating in a turn that contained untrusted content is
    *  force-escalated to explicit confirmation regardless of its declared tier. */
   from_untrusted?: boolean

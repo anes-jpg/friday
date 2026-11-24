@@ -1,0 +1,3 @@
+{
+  "extends": "@friday-desktop-operator-v1-0-site/config/tsconfig.base.json"
+}

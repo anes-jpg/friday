@@ -1,0 +1,26 @@
+/* User-supplied attachment cards, adapted to FRIDAY's local source workflow. */
+.friday-attachments { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,256px),1fr)); gap:8px; margin:0; padding:0; list-style:none; font-family:var(--font-sans); }
+.friday-attachment { display:flex; align-items:center; gap:8px; min-width:0; padding:8px; border:1px solid hsl(var(--line)); border-radius:16px; background:hsl(var(--surface-raised)); color:hsl(var(--ink)); animation:friday-attachment-enter 180ms cubic-bezier(.22,1,.36,1) both; }
+.friday-attachment-open { display:flex; align-items:center; gap:8px; min-width:0; flex:1; padding:0; border:0; background:transparent; color:inherit; text-align:start; font:inherit; border-radius:8px; }
+button.friday-attachment-open { cursor:pointer; }
+.friday-attachment-open:focus-visible { outline:2px solid var(--color-acid); outline-offset:2px; }
+.friday-attachment-copy { display:flex; flex-direction:column; gap:0; min-width:0; flex:1; }
+.friday-attachment-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; line-height:20px; font-weight:550; }
+.friday-attachment-message { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:hsl(var(--muted)); font-size:11px; line-height:16px; }
+.friday-attachment[data-status=error] .friday-attachment-message { color:hsl(var(--danger)); }
+.friday-attachment-preview { display:flex; flex-direction:column; align-items:center; justify-content:center; flex:none; width:40px; height:40px; border-radius:8px; object-fit:cover; background:hsl(var(--canvas)); color:hsl(var(--muted)); }
+.friday-attachment-preview[data-kind=document] { background:hsl(var(--service-sky)/.1); color:hsl(var(--service-sky)); }
+.friday-attachment-preview[data-kind=pdf] { background:hsl(var(--service-coral)/.1); color:hsl(var(--service-coral)); }
+.friday-attachment-preview[data-kind=file] { background:hsl(var(--service-amber)/.1); color:hsl(var(--service-amber)); }
+.friday-attachment-preview>span { font:600 8px/12px var(--font-mono); }
+.friday-attachment-actions { display:flex; align-items:center; gap:0; flex:none; }
+.friday-attachment-actions:empty { display:none; }
+.talk-composer-context .friday-attachment-open { max-width:none; justify-content:flex-start; }
+.talk-composer-context .friday-attachment-actions>button { width:32px; height:32px; justify-content:center; }
+.talk-composer-context .friday-attachment-open>.friday-attachment-copy { flex-shrink:1; white-space:normal; }
+.work-source-bar:has(.friday-attachments) { display:grid; gap:8px; }
+.assistant-composer [data-slot=composer-context]:has(.friday-attachments) { max-height:256px; }
+@container chat-pane (max-height:460px) { .assistant-composer [data-slot=composer-context]:has(.friday-attachments) { max-height:80px; } }
+@keyframes friday-attachment-enter { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:translateY(0); } }
+.reduce-motion .friday-attachment { animation:none; }
+@media (prefers-reduced-motion:reduce) { :root:not(.full-motion) .friday-attachment { animation:none; } }

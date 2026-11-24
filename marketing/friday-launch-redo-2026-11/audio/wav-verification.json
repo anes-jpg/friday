@@ -1,0 +1,71 @@
+{
+  "file": "assets/signal-score.wav",
+  "bytes": 6912044,
+  "sha256": "9d15eb576e3a2943e8ae56bcdb28ffd5cacd4b26af994b886fe4ed379edf4e38",
+  "decoded_sample_frames": 1152000,
+  "channels": 2,
+  "sample_rate": 48000,
+  "bits_per_sample": 24,
+  "duration_seconds": 24.0,
+  "finite": true,
+  "clipped_samples": 0,
+  "sample_peak_dbfs": -1.5043,
+  "true_peak_estimate_dbtp_4x": -1.5,
+  "rms_dbfs": -17.5266,
+  "stereo_correlation": 0.988136,
+  "maximum_absolute_channel_dc": 7.521842778525683e-06,
+  "final_millisecond_maximum_amplitude": 0.0,
+  "scene_rms_dbfs": [
+    {
+      "start": 0,
+      "end": 2.4,
+      "rms": -20.704
+    },
+    {
+      "start": 2.4,
+      "end": 4,
+      "rms": -20.428
+    },
+    {
+      "start": 4,
+      "end": 6.4,
+      "rms": -21.541
+    },
+    {
+      "start": 6.4,
+      "end": 8.8,
+      "rms": -16.57
+    },
+    {
+      "start": 8.8,
+      "end": 11.2,
+      "rms": -16.624
+    },
+    {
+      "start": 11.2,
+      "end": 13.6,
+      "rms": -16.539
+    },
+    {
+      "start": 13.6,
+      "end": 16,
+      "rms": -16.123
+    },
+    {
+      "start": 16,
+      "end": 18.4,
+      "rms": -15.924
+    },
+    {
+      "start": 18.4,
+      "end": 20.8,
+      "rms": -16.723
+    },
+    {
+      "start": 20.8,
+      "end": 24,
+      "rms": -18.707
+    }
+  ],
+  "assertions_passed": true
+}

@@ -29,10 +29,15 @@ tauri-plugin-opener          = "2"
 
 # native window look
 window-vibrancy = "0.5"          # apply_mica / apply_acrylic
+# ADR 035: exact, already-transitive WebView2 APIs for bounded browser downloads.
+webview2-com = "=0.39.1"
+windows-webview = { package = "windows", version = "=0.62.2", features = ["Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_System_Com"] }
 windows = { version = "0.58", features = [
   "Media_Ocr", "Media_Control", "Graphics_Imaging", "Storage_Streams",
   "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging",
   "Win32_System_Com",
+  "Win32_Security_Cryptography",
+  "Win32_System_JobObjects", "Win32_System_Threading",
 ] }
 windows-capture = "1"            # Windows.Graphics.Capture screenshots
 
@@ -62,6 +67,7 @@ refinery = "0.8"                 # migrations
 keyring = { version = "3", features = ["windows-native"] }                    # Windows Credential Manager
 enigo   = "0.2"                  # keyboard/mouse synthesis
 notify  = "6"                    # file watch triggers
+portable-pty = "=0.9.0"          # ADR 037: reviewed Windows ConPTY sessions
 tokio-cron-scheduler = "0.11"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 chrono-tz = "0.10"

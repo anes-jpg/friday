@@ -1,0 +1,2 @@
+.wb-document-notice { flex-shrink: 0; padding: 8px 16px; border-bottom: 1px solid hsl(var(--line)); color: hsl(var(--muted)); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.wb-document > .friday-document-editor { margin: 8px; }

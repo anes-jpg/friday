@@ -1,6 +1,19 @@
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+pub(crate) fn workspace_diff(root: &Path, path: Option<&str>) -> Result<String, String> {
+    let mut command = crate::hidden_cmd("git");
+    command.current_dir(root).args(["diff", "--no-ext-diff", "--no-textconv", "HEAD", "--"]);
+    if let Some(path) = path.filter(|path| !path.trim().is_empty()) {
+        command.arg(crate::tools::resolve_user_path_for_project(path, Some(root)));
+    }
+    let output = command.output().map_err(|error| format!("Could not inspect the selected project's Git diff: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("Could not inspect the selected project's Git diff: {}", String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiffLine {
     pub line_type: DiffLineType,

@@ -3,6 +3,9 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
+// Compile the large view graph during collection; resets below still reload each store.
+await import("../src/surfaces/console/TodayView")
+
 describe("integrated workspace surfaces", () => {
   let storage: Map<string, string>
   beforeEach(() => {

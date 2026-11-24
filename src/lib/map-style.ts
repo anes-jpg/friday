@@ -100,23 +100,23 @@ function createNeutralMapStyle(terrain: boolean): StyleSpecification {
       },
     },
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#171819" } },
-      { id: "landcover", type: "fill", source: "openfreemap", "source-layer": "landcover", paint: { "fill-color": terrain ? "#292b2b" : "#1e2020", "fill-opacity": 0.8 } },
-      { id: "landuse", type: "fill", source: "openfreemap", "source-layer": "landuse", paint: { "fill-color": terrain ? "#333535" : "#232525", "fill-opacity": 0.6 } },
-      { id: "water", type: "fill", source: "openfreemap", "source-layer": "water", paint: { "fill-color": "#090b0c" } },
-      { id: "waterways", type: "line", source: "openfreemap", "source-layer": "waterway", paint: { "line-color": "#090b0c", "line-width": 1 } },
-      { id: "buildings", type: "fill", source: "openfreemap", "source-layer": "building", minzoom: 13, paint: { "fill-color": "#353737", "fill-outline-color": "#454747" } },
+      { id: "background", type: "background", paint: { "background-color": "#1b2226" } },
+      { id: "landcover", type: "fill", source: "openfreemap", "source-layer": "landcover", paint: { "fill-color": terrain ? "#343c40" : "#2b3438", "fill-opacity": 0.9 } },
+      { id: "landuse", type: "fill", source: "openfreemap", "source-layer": "landuse", paint: { "fill-color": terrain ? "#424b50" : "#354045", "fill-opacity": 0.78 } },
+      { id: "water", type: "fill", source: "openfreemap", "source-layer": "water", paint: { "fill-color": "#111b22" } },
+      { id: "waterways", type: "line", source: "openfreemap", "source-layer": "waterway", paint: { "line-color": "#304854", "line-width": 1.25 } },
+      { id: "buildings", type: "fill", source: "openfreemap", "source-layer": "building", minzoom: 13, paint: { "fill-color": "#435056", "fill-outline-color": "#64737a" } },
       ...(terrain ? [{ id: "building-depth", type: "fill-extrusion" as const, source: "openfreemap", "source-layer": "building", minzoom: 13,
         paint: { "fill-extrusion-color": "#777773", "fill-extrusion-height": ["coalesce", ["get", "render_height"], 0] as maplibregl.ExpressionSpecification, "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] as maplibregl.ExpressionSpecification, "fill-extrusion-opacity": 0.9 } }] : []),
       {
         id: "streets", type: "line", source: "openfreemap", "source-layer": "transportation",
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
-          "line-color": ["match", ["get", "class"], ["motorway", "trunk"], "#959795", ["primary", "secondary"], "#686b69", "#414443"],
-          "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.5, 12, 1.5, 16, 4],
+          "line-color": ["match", ["get", "class"], ["motorway", "trunk"], "#bac7ce", ["primary", "secondary"], "#91a1a9", "#66767e"],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 12, 2, 16, 4.5],
         },
       },
-      { id: "boundaries", type: "line", source: "openfreemap", "source-layer": "boundary", filter: ["<=", ["get", "admin_level"], 4], paint: { "line-color": "#646665", "line-width": 0.75, "line-dasharray": [3, 3] } },
+      { id: "boundaries", type: "line", source: "openfreemap", "source-layer": "boundary", filter: ["<=", ["get", "admin_level"], 4], paint: { "line-color": "#8a999f", "line-width": 0.9, "line-dasharray": [3, 3] } },
       {
         id: "place-labels", type: "symbol", source: "openfreemap", "source-layer": "place",
         layout: {
@@ -125,17 +125,17 @@ function createNeutralMapStyle(terrain: boolean): StyleSpecification {
           "text-size": ["match", ["get", "class"], "country", 14, ["city", "town"], 12, 10],
           "text-max-width": 8,
         },
-        paint: { "text-color": "#cbccca", "text-halo-color": "#171819", "text-halo-width": 1.5 },
+        paint: { "text-color": "#e0e8eb", "text-halo-color": "#1b2226", "text-halo-width": 1.75 },
       },
       {
         id: "poi-labels", type: "symbol", source: "openfreemap", "source-layer": "poi", minzoom: 13,
         layout: { "text-field": ["coalesce", ["get", "name:fr"], ["get", "name"], ["get", "name:ar"]], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-width": 10, "text-padding": 8 },
-        paint: { "text-color": "#e0e0dc", "text-halo-color": "#171819", "text-halo-width": 2 },
+        paint: { "text-color": "#f0f4f5", "text-halo-color": "#1b2226", "text-halo-width": 2 },
       },
       {
         id: "street-labels", type: "symbol", source: "openfreemap", "source-layer": "transportation_name", minzoom: 13,
         layout: { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 10 },
-        paint: { "text-color": "#9c9e9b", "text-halo-color": "#171819", "text-halo-width": 1.5 },
+        paint: { "text-color": "#c1cdd2", "text-halo-color": "#1b2226", "text-halo-width": 1.5 },
       },
     ],
   }

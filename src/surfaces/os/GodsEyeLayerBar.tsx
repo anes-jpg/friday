@@ -21,8 +21,6 @@ import {
   Satellite,
   Ship,
   Activity,
-  CloudRain,
-  Wifi,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -33,8 +31,6 @@ export type GodsEyeLayerId =
   | "orbit"
   | "sea"
   | "seismic"
-  | "radar"
-  | "lan"
 
 export interface LayerConfig {
   id: GodsEyeLayerId
@@ -50,8 +46,6 @@ export const GODS_EYE_LAYERS: LayerConfig[] = [
   { id: "orbit", label: "Orbital", icon: Satellite },
   { id: "sea", label: "AIS Sea", icon: Ship },
   { id: "seismic", label: "Seismic", icon: Activity },
-  { id: "radar", label: "Radar", icon: CloudRain },
-  { id: "lan", label: "Local LAN", icon: Wifi },
 ]
 
 export interface GodsEyeLayerBarProps {
@@ -69,6 +63,8 @@ export const GodsEyeLayerBar: React.FC<GodsEyeLayerBarProps> = ({
 }) => {
   return (
     <div
+      role="group"
+      aria-label="Telemetry layers"
       className={cn(
         "flex items-center gap-1.5 p-1.5 rounded-2xl border border-white/10 bg-[#141416]/90 backdrop-blur-2xl shadow-2xl select-none",
         className
@@ -85,11 +81,12 @@ export const GodsEyeLayerBar: React.FC<GodsEyeLayerBarProps> = ({
             type="button"
             onClick={() => onToggleLayer(layer.id)}
             className={cn(
-              "flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-medium transition-all cursor-pointer whitespace-nowrap",
+              "gods-eye-layer flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-medium cursor-pointer whitespace-nowrap",
               isActive
                 ? "bg-white/20 border border-white/25 text-white shadow-xs"
                 : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5 border border-transparent"
             )}
+            aria-pressed={isActive}
             title={`Toggle ${layer.label}`}
           >
             <Icon className={cn("size-3.5", isActive ? "text-white" : "text-zinc-400")} />

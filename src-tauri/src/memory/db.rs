@@ -741,7 +741,7 @@ impl Database {
     pub fn insert_fact(&self, fact: &DbFact) -> Result<()> {
         let transaction = self.conn.unchecked_transaction()?;
         transaction.execute(
-            "INSERT OR REPLACE INTO facts (id, content, confidence, source_message_id, created_at)
+            "INSERT INTO facts (id, content, confidence, source_message_id, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 fact.id,
@@ -1080,7 +1080,7 @@ impl Database {
             .as_secs() as i64;
 
         let fact = DbFact {
-            id: format!("fact-name-{}", now_sec),
+            id: uuid::Uuid::now_v7().to_string(),
             content: format!(
                 "The user's name is {}. Always address the user as {}.",
                 clean_name, clean_name

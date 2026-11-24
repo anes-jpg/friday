@@ -1,8 +1,10 @@
 import { useProjects, flushProjects, type WorkspaceProject } from "./projects"
 import { useDailyWork, newCapture } from "./daily-work"
 import { isDesktop, invokeCommand } from "./ipc"
+import { websitePresets } from "./better-tstack"
 
 export const builderRecipes = [
+  ...websitePresets.map(preset => ({ id: `bts-${preset.id}` as const, name: preset.name, summary: preset.description, stack: `${preset.stack} · Better T Stack`, source: "https://www.better-t-stack.dev", guide: `Use the guided Better T Stack ${preset.name.toLowerCase()} setup to create and attach the real framework project first. Preserve its generated workspace structure and installed framework versions. Implement customer-facing pages and reusable components using verified project content. Run actual checks and report results.` })),
   { id: "portable", name: "Portable business website", summary: "One responsive index.html. Fast preview, simple hosting, no package installation.", stack: "HTML · CSS · JavaScript", source: "https://developer.mozilla.org/en-US/docs/Web/HTML", guide: "Write a complete index.html with embedded CSS and JavaScript. Use semantic HTML, accessible controls, mobile layout, and the supplied business facts. Keep all required styling and scripts in this file so the local preview works." },
   { id: "react", name: "React component workspace", summary: "Reusable components, typed data, and a local development server.", stack: "React · TypeScript · Vite · Tailwind", source: "https://ui.shadcn.com", guide: "Build modular React and TypeScript components in a Vite workspace. Inspect package versions and existing code before using APIs. Use shadcn or the linked free Watermelon registry as source references; adapt tokens and replace demo content with verified project data. For the isolated module preview, configure the local Vite server.cors origin to the literal string null (the opaque iframe origin), while keeping the server bound to loopback. Do not add allow-same-origin to the FRIDAY frame. Run the appropriate checks and provide the actual local development URL for preview; use the external local app for storage-dependent behavior." },
   { id: "dioramas", name: "Dioramas scene website", summary: "A cinematic scene with a useful interaction, supplied assets, or procedural geometry.", stack: "Three.js · GSAP · Lenis · postprocessing", source: "https://github.com/blendi-remade/dioramas", guide: "Use Dioramas' brief → scene → review → revise workflow. Inspect its current src/core and docs/ENGINE.md before importing code. Verified core API: new Engine({canvas,fov,background,shadows,post}), engine.onTick((dt,t)=>...), engine.onResize((w,h,dpr)=>...), engine.start(), engine.paused, studioEnvironment(renderer,options), normalize(object,size,options), prepModel(object,renderer,options). Upstream package snapshot: three ^0.186.1, gsap ^3.15.0, lenis ^1.3.26, n8ao ^2.0.1, postprocessing ^6.39.5. Re-check compatibility when creating the generated project. Use supplied assets or procedural geometry; exclude gen.mjs, fal, Meshy, image generation, paid API calls, and FAL_KEY. Keep semantic HTML content, one discoverable interaction, touch controls, a reduced-motion/static fallback, and pause rendering while hidden or covered. Review the entire page at desktop and 390px mobile widths. For an isolated module preview, configure the local Vite server.cors origin to the literal string null and bind it to loopback; open the local app externally when storage is required. Provide the real local development URL. Do not copy upstream demo branding or invent customer facts." },
@@ -16,12 +18,13 @@ export const builderBlocks = [
 ] as const
 export type BuilderBlockId = typeof builderBlocks[number]["id"]
 export function recipeFor(project: WorkspaceProject) {
-  return builderRecipes.find(recipe => project.tags.includes(`builder:${recipe.id}`)) || builderRecipes[0]
+  return builderRecipes.find(recipe => project.tags.includes(`builder:${recipe.id}`)) || builderRecipes.find(recipe => recipe.id === "portable") || builderRecipes[0]
 }
 export function builderGuide(project: WorkspaceProject) { return recipeFor(project).guide }
 export async function prepareBuilderKit(project: WorkspaceProject, recipeId: BuilderRecipeId, blockIds: BuilderBlockId[]) {
   const recipe = builderRecipes.find(item => item.id === recipeId)
   if (!recipe) throw new Error("Choose a builder recipe")
+  if (recipeId.startsWith("bts-")) throw new Error("Use guided setup to create the reviewed Better T Stack project.")
   await Promise.all([useProjects.getState().hydrate(), useDailyWork.getState().hydrate()])
   const current = useProjects.getState().projects.find(item => item.id === project.id)
   if (!current || useProjects.getState().loadError) throw new Error("Project is unavailable")

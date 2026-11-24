@@ -8,6 +8,17 @@ import sys
 import threading
 import time
 
+
+def configure_stdio():
+    """Match the native UTF-8 pipe reader even under Windows legacy code pages."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+
+
+# Configure before events, argument errors, or recognition-library diagnostics.
+configure_stdio()
+
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 320  # 20 ms
 ENDPOINT_SECONDS = 0.22

@@ -1,0 +1,163 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=1080,height=1920"><title>FRIDAY — A thought, in motion</title><style>@font-face{font-family:Archivo;src:url('assets/fonts/ArchivoBlack-Regular.ttf')}@font-face{font-family:Manrope;src:url('assets/fonts/Manrope-Variable.ttf')}@font-face{font-family:Doto;src:url('assets/fonts/Doto-Variable.ttf')}
+:root{--bone:#f4f3ef;--black:#0a0a0a;--graphite:#151716;--steel:#a2a7a4;--signal:oklch(68.5% .205 285.5)}
+*{box-sizing:border-box}html,body{margin:0;background:var(--black);overflow:hidden}body{font-family:Manrope,sans-serif;font-weight:500}#film{position:relative;width:1920px;height:1080px;overflow:hidden}.portrait #film{width:1080px;height:1920px}.scene{position:absolute;inset:0;opacity:0;overflow:hidden}.light-scene{background:var(--bone);color:var(--black)}.dark-scene{background:var(--black);color:var(--bone)}.scene-content{position:relative;display:flex;flex-direction:column;width:100%;height:100%;padding:72px 96px;gap:32px}.instrument{font-family:Doto,monospace;font-weight:800;font-size:24px;letter-spacing:.1em}h1,h2,p{margin:0}h1,h2{font-weight:900;letter-spacing:-.065em;line-height:.95}.sculpture{position:absolute;object-fit:contain;pointer-events:none}.poster{justify-content:space-between}.giant{font-family:Archivo,sans-serif;font-size:248px;line-height:.95;display:flex;flex-direction:column;position:relative;z-index:2;max-width:1520px}.poster-footer{font-size:32px}.thought-mark{position:absolute;width:240px;height:240px;border-radius:50%;background:var(--black);right:160px;bottom:152px}.motion-ring{width:1024px;height:1024px;right:-80px;bottom:-80px}.motion .giant{font-size:240px}.reveal-layout{justify-content:space-between}.brand{font-family:Archivo,sans-serif;font-size:344px;letter-spacing:-.09em;z-index:1;line-height:1.1}.reveal-bloom{width:920px;height:920px;left:500px;top:80px;z-index:2}.reveal-bottom{display:flex;align-items:center;justify-content:space-between;font-size:44px;z-index:3}.voice-layout{justify-content:center;gap:40px}.voice h2{font-size:152px}.voice-brief{border:1px solid #565957;background:var(--graphite);border-radius:16px;padding:40px 48px;display:flex;flex-direction:column;gap:32px;box-shadow:0 20px 40px -15px rgba(0,0,0,.6)}.voice-label{display:flex;align-items:center;gap:24px;font-size:28px}.active-orb{display:block;width:40px;height:40px;flex-shrink:0;border-radius:50%;background:radial-gradient(circle at 30% 25%,#ece4ff,var(--signal) 48%,#574089)}.demo-label{margin-left:auto;font-family:Doto;font-size:20px;letter-spacing:.06em}.utterance{font-size:104px;letter-spacing:-.05em;font-weight:650}.voice-rule{height:1px;background:#60635f}.contract{display:grid;grid-template-columns:repeat(4,1fr);gap:32px}.contract-step{display:flex;flex-direction:column;gap:12px}.step-number{font-family:Doto;font-size:22px}.contract-step strong{font-size:40px}.contract-step>span:last-child{font-size:26px}.voice-foot{margin-top:8px}.shot-header{display:flex;align-items:center;justify-content:space-between}.shot-header h2{font-size:100px}.product-layout{gap:32px}.product-frame{overflow:hidden;border-radius:16px;position:relative;background:#151716}.product-image{display:block;width:100%;height:100%;object-fit:contain;transform-origin:center}.workspace-frame{flex:1;border:1px solid #40433f}.shot-footer{display:flex;justify-content:space-between;align-items:center;font-size:32px}.node-layout{justify-content:center;gap:48px}.nodes h2{font-size:144px}.node-strip{height:400px;flex-shrink:0;background:#151716}.node-strip img{object-fit:cover}.node-caption{display:flex;justify-content:space-between;font-size:40px;letter-spacing:-.04em}.editor-layout{gap:32px}.editor-header{display:flex;align-items:center;justify-content:space-between}.editor-header h2{font-family:Archivo;font-size:176px}.editor-frame,.video-frame{flex:1;border:1px solid #444742}.editor-bottom{display:flex;align-items:center;justify-content:space-between;font-size:32px}.yours-layout{gap:40px}.yours h2{font-size:144px}.setup-grid{display:grid;grid-template-columns:1fr 1fr;gap:48px;flex:1;min-height:0}.setup-detail{display:flex;flex-direction:column;gap:24px;min-height:0}.setup-label{font-size:40px;letter-spacing:-.03em}.setup-image{flex:1;border:1px solid #484b47}.setup-image img{width:100%;height:100%;object-fit:contain}.setup-footer{font-size:22px}.control-layout{justify-content:space-between}.control h2{display:flex;flex-direction:column;font-family:Archivo;font-size:216px}.control-row{display:grid;grid-template-columns:1fr 1fr;gap:48px}.control-item{display:flex;align-items:center;gap:24px;font-size:36px;border-top:2px solid #666962;padding-top:24px}.control-icon{font-size:56px}.finale-layout{justify-content:space-between;align-items:center}.finale .instrument{text-align:center}.final-sculpture{width:800px;height:800px;left:560px;top:72px;z-index:1}.final-brand{font-family:Archivo;font-size:336px;letter-spacing:-.075em;position:relative;z-index:2;margin-top:auto;line-height:1.15}.final-tagline{display:flex;gap:48px;font-size:48px;letter-spacing:-.04em;z-index:3}.final-footer{margin-top:24px;z-index:3}.portrait .scene-content{padding:160px 72px 232px;gap:48px}.portrait .instrument{font-size:26px}.portrait .giant{font-size:184px;line-height:1;max-width:936px;margin-top:120px}.portrait .poster-footer{font-size:32px}.portrait .thought-mark{width:400px;height:400px;bottom:352px;right:112px}.portrait .motion .giant{font-size:180px;z-index:2}.portrait .motion-ring{width:1200px;height:1200px;bottom:72px;right:-240px}.portrait .brand{font-size:180px;letter-spacing:-.07em;line-height:1.2;margin-top:168px}.portrait .reveal-bloom{width:1200px;height:1200px;left:-60px;top:440px}.portrait .reveal-bottom{flex-direction:column;align-items:flex-start;gap:40px;font-size:48px;margin-top:auto}.portrait .voice-layout{justify-content:flex-start;gap:64px}.portrait .voice h2{font-size:140px;max-width:900px;margin-top:40px}.portrait .voice-brief{padding:40px;gap:40px;margin-top:32px}.portrait .voice-label{flex-wrap:wrap;font-size:32px}.portrait .demo-label{margin-left:0;width:100%;font-size:22px}.portrait .utterance{font-size:92px;line-height:1.15;max-width:824px}.portrait .contract{grid-template-columns:1fr 1fr;gap:48px 32px}.portrait .contract-step strong{font-size:44px}.portrait .contract-step>span:last-child{font-size:26px}.portrait .voice-foot{font-size:24px;margin-top:auto}.portrait .shot-header{flex-direction:column;align-items:flex-start;gap:48px}.portrait .shot-header h2{font-size:124px;line-height:1.05}.portrait .workspace-frame{flex:1;min-height:0}.portrait .workspace-frame img{object-fit:cover;object-position:65% center}.portrait .shot-footer{flex-direction:column;align-items:flex-start;gap:32px;font-size:36px}.portrait .shot-footer .instrument{font-size:22px}.portrait .node-layout{justify-content:flex-start}.portrait .nodes h2{font-size:136px;margin:40px 0;max-width:880px}.portrait .node-strip{height:800px;margin-top:0}.portrait .node-strip img{object-fit:cover;object-position:left center}.portrait .node-caption{font-size:32px;flex-direction:column;gap:24px;margin-top:auto}.portrait .editor-header{align-items:flex-start;flex-direction:column;gap:48px}.portrait .editor-header h2{font-size:172px}.portrait .editor-frame img{object-fit:cover;object-position:40% center}.portrait .video-frame img{object-fit:cover;object-position:38% center}.portrait .editor-bottom{flex-direction:column;align-items:flex-start;gap:32px;font-size:36px}.portrait .editor-bottom .instrument{font-size:22px}.portrait .yours h2{font-size:132px;line-height:1.05;max-width:880px;margin-top:24px}.portrait .setup-grid{grid-template-columns:1fr;gap:40px}.portrait .setup-detail{gap:16px}.portrait .setup-label{font-size:36px}.portrait .setup-footer{font-size:21px;line-height:1.6}.portrait .control h2{font-size:158px;line-height:1.05;margin-top:104px}.portrait .control-row{grid-template-columns:1fr;gap:48px}.portrait .control-item{font-size:40px}.portrait .control-foot{margin-top:auto}.portrait .finale-layout{padding-bottom:248px}.portrait .final-sculpture{width:1200px;height:1200px;left:-60px;top:280px}.portrait .final-brand{font-size:178px;letter-spacing:-.07em;margin-top:auto}.portrait .final-tagline{flex-direction:column;gap:8px;text-align:center;font-size:52px;margin-top:0}.portrait .final-footer{font-size:24px;margin-top:32px}
+#s1{opacity:1}.instrument,.portrait .instrument,.setup-footer,.portrait .setup-footer,.portrait .voice-foot,.portrait .shot-footer .instrument,.portrait .editor-bottom .instrument,.portrait .final-footer,.demo-label,.portrait .demo-label,.step-number{font-size:28px}.contract-step>span:last-child,.portrait .contract-step>span:last-child{font-size:28px}.portrait .node-strip{height:640px}.portrait .node-strip img{width:3448px;height:640px;object-fit:fill;max-width:none}.portrait .workspace-frame img{object-fit:contain;object-position:center}
+.node-strip img{object-fit:contain}.portrait .node-strip img{object-fit:fill}.portrait .final-sculpture{top:120px}.state-image{position:absolute;inset:0;opacity:0}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style><script src="assets/gsap.min.js"></script></head><body class="portrait"><main id="film" data-composition-id="friday-signal" data-start="0" data-duration="24" data-width="1080" data-height="1920" data-fps="60"><section id="s1" class="scene light-scene opening" data-layout-allow-occlusion>
+  <div class="scene-content poster">
+    <div class="instrument">FRIDAY / 001</div>
+    <h1 class="giant"><span>A</span><span>thought.</span></h1>
+    <div class="thought-mark" aria-hidden="true"></div>
+    <div class="poster-footer">Start here.</div>
+  </div>
+</section>
+<section id="s2" class="scene dark-scene motion" data-layout-allow-occlusion>
+  <div class="scene-content poster">
+    <div class="instrument">THOUGHT → ACTION</div>
+    <h1 class="giant"><span>In</span><span>motion.</span></h1>
+    <img class="motion-ring sculpture" src="assets/sculpture-ring.png" alt="Original chrome ring sculpture">
+  </div>
+</section>
+<section id="s3" class="scene light-scene reveal" data-layout-allow-occlusion>
+  <div class="scene-content reveal-layout">
+    <div class="instrument">INTRODUCING</div>
+    <h1 class="brand">FRIDAY</h1>
+    <img class="reveal-bloom sculpture" src="assets/sculpture-bloom.png" alt="Original chrome bloom">
+    <div class="reveal-bottom"><span>Your desktop, in motion.</span><span class="instrument">VOICE-FIRST / WINDOWS</span></div>
+  </div>
+</section>
+<section id="s4" class="scene dark-scene voice" data-layout-allow-occlusion>
+  <div class="scene-content voice-layout">
+    <div class="instrument">01 / VOICE</div>
+    <h2>Say the word.</h2>
+    <div class="voice-brief">
+      <div class="voice-label"><span class="active-orb"></span><span>Heard</span><span class="demo-label">INTERACTION ILLUSTRATION</span></div>
+      <div class="utterance">“Plan my launch.”</div>
+      <div class="voice-rule"></div>
+      <div class="contract">
+        <div class="contract-step heard"><span class="step-number">01</span><strong>Heard</strong><span>The brief</span></div>
+        <div class="contract-step plan"><span class="step-number">02</span><strong>Plan</strong><span>Outline the steps</span></div>
+        <div class="contract-step doing"><span class="step-number">03</span><strong>Doing</strong><span>Drafting the plan</span></div>
+        <div class="contract-step result"><span class="step-number">04</span><strong>Result</strong><span>Launch outline</span></div>
+      </div>
+    </div>
+    <div class="voice-foot instrument">LOCAL SPEECH. A CLEAR NEXT STEP.</div>
+  </div>
+</section>
+<section id="s5" class="scene dark-scene workspace" data-layout-allow-occlusion>
+  <div class="scene-content product-layout">
+    <div class="shot-header"><span class="instrument">02 / CONTEXT</span><h2>Keep the context.</h2></div>
+    <div class="product-frame workspace-frame"><img class="product-image" src="assets/detail-workspace-portrait.png" alt="Actual FRIDAY project workspace with task and note context"></div>
+    <div class="shot-footer"><span>Projects. Notes. Next steps.</span><span class="instrument">ACTUAL PRODUCT / DEMO DATA</span></div>
+  </div>
+</section>
+<section id="s6" class="scene light-scene nodes" data-layout-allow-occlusion>
+  <div class="scene-content node-layout">
+    <div class="instrument">03 / WORKFLOWS</div>
+    <h2>Connect the pieces.</h2>
+    <div class="node-strip product-frame"><img class="product-image" src="assets/detail-nodes.png" alt="FRIDAY connected brief, direction and web nodes"></div>
+    <div class="node-caption"><span>One idea.</span><span>Connected steps.</span><span>Reviewed outputs.</span></div>
+  </div>
+</section>
+<section id="s7" class="scene dark-scene shape" data-layout-allow-occlusion>
+  <div class="scene-content editor-layout">
+    <div class="editor-header"><span class="instrument">04 / 3D STUDIO</span><h2>Shape it.</h2></div>
+    <div class="editor-frame product-frame"><img class="product-image" src="assets/detail-3d.png" alt="Actual FRIDAY 3D Studio viewport and editing controls"><img class="product-image state-image state-two" src="assets/detail-3d-state-2.png" alt="Actual 3D object rotation edit"><img class="product-image state-image state-three" src="assets/detail-3d-state-3.png" alt="Actual 3D object scale edit"></div>
+    <div class="editor-bottom"><span>Build in another dimension.</span><span class="instrument">EDIT / GLB EXPORT</span></div>
+  </div>
+</section>
+<section id="s8" class="scene light-scene cut" data-layout-allow-occlusion>
+  <div class="scene-content editor-layout">
+    <div class="editor-header"><span class="instrument">05 / VIDEO STUDIO</span><h2>Cut it.</h2></div>
+    <div class="video-frame product-frame"><img class="product-image" src="assets/detail-video.png" alt="FRIDAY Video Studio preview and timeline tracks"></div>
+    <div class="editor-bottom"><span>Give the story a timeline.</span><span class="instrument">TRIM / TITLES / LOCAL EXPORT</span></div>
+  </div>
+</section>
+<section id="s9" class="scene dark-scene yours" data-layout-allow-occlusion>
+  <div class="scene-content yours-layout">
+    <div class="instrument">06 / YOUR SETUP</div>
+    <h2>Make it yours.</h2>
+    <div class="setup-grid">
+      <div class="setup-detail"><div class="setup-label">Your abilities.</div><div class="setup-image product-frame"><img src="assets/detail-extensions.png" alt="FRIDAY built-in skill cards"></div></div>
+      <div class="setup-detail"><div class="setup-label">Your model.</div><div class="setup-image product-frame"><img src="assets/detail-provider.png" alt="FRIDAY custom model endpoint settings"></div></div>
+    </div>
+    <div class="setup-footer instrument">SKILLS · PLUGINS · MCP / LOCAL OR REMOTE MODELS</div>
+  </div>
+</section>
+<section id="s10" class="scene light-scene control" data-layout-allow-occlusion>
+  <div class="scene-content control-layout">
+    <div class="instrument">07 / CONTROL</div>
+    <h2><span>Your tools.</span><span>Your call.</span></h2>
+    <div class="control-row"><div class="control-item"><span class="control-icon">↗</span><span>Reviewed execution</span></div><div class="control-item"><span class="control-icon">↶</span><span>Undo supported actions</span></div></div>
+    <div class="control-foot instrument">KEEP THE LAST WORD.</div>
+  </div>
+</section>
+<section id="s11" class="scene dark-scene finale" data-layout-allow-occlusion>
+  <div class="scene-content finale-layout">
+    <div class="instrument">A THOUGHT, IN MOTION.</div>
+    <img class="final-sculpture sculpture" src="assets/sculpture-petals.png" alt="Original chrome halftone bloom">
+    <h1 class="final-brand">FRIDAY</h1>
+    <div class="final-tagline"><span>Think it.</span><span>Say it.</span><span>Make it.</span></div>
+    <div class="final-footer instrument">WINDOWS · DEVELOPMENT PREVIEW</div>
+  </div>
+</section>
+<audio id="score" src="assets/signal-score.wav" data-start="0" data-duration="24" data-track-index="1" data-volume="1"></audio>
+</main><script>// Seekable finite choreography. The HyperFrames player owns playback.
+window.__timelines = window.__timelines || {};
+// Fixed MP4 captures opt into the authored motion; interactive previews follow the viewer.
+const reduced = document.getElementById('film').getAttribute('data-export-motion') !== 'full'
+  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Newton inversion of cubic-bezier(0.22, 1, 0.36, 1).
+function fridayEase(progress) {
+  let t=progress;
+  for(let i=0;i<8;i++){
+    const inv=1-t,x=3*inv*inv*t*.22+3*inv*t*t*.36+t*t*t;
+    const slope=3*inv*inv*.22+6*inv*t*(.36-.22)+3*t*t*(1-.36);
+    if(slope<.00001)break;
+    t=Math.min(1,Math.max(0,t-(x-progress)/slope));
+  }
+  return 1-Math.pow(1-t,3);
+}
+const duration=reduced?0:.2;
+const tl=gsap.timeline({paused:true,defaults:{duration,ease:fridayEase}});
+const starts=[0,1.2,2.4,4,6.4,8.8,11.2,13.6,16,18.4,20.8];
+const portrait=document.body.classList.contains('portrait');
+for(let i=0;i<starts.length;i++){
+  const id=`#s${i+1}`,at=starts[i],transition=i===0?.1:at-.1;
+  tl.fromTo(id,{opacity:i===0?1:0,x:i===0||reduced?0:80},{opacity:1,x:0},transition);
+  if(i>0){tl.to(`#s${i}`,{opacity:0,x:reduced?0:-80},transition);}
+  const scene=document.querySelector(id);
+  const nodes=scene.querySelectorAll('.instrument,h1,h2,.poster-footer,.reveal-bottom,.voice-brief,.voice-foot,.product-frame,.shot-footer,.node-caption,.editor-bottom,.setup-label,.setup-footer,.control-item,.control-foot,.final-tagline,.final-footer');
+  // Populate the incoming plate before its fade covers the outgoing foreground.
+  const entrance=transition-(i===0?0:.1);
+  nodes.forEach((node,index)=>tl.from(node,{opacity:i===0&&node.matches('h1')?1:0,y:reduced?0:(index%2===0?24:-16),duration:reduced?0:.2},entrance+Math.min(index*.028,.14)));
+}
+tl.from('#s1 .thought-mark',{scale:reduced?1:.2,opacity:0},.12);
+tl.to('#s1 .thought-mark',{x:reduced?0:-112,scale:reduced?1:1.2},.8);
+tl.from('#s2 .motion-ring',{scale:reduced?1:.65,rotation:reduced?0:-28,opacity:0},1.12);
+tl.to('#s2 .motion-ring',{rotation:reduced?0:16,scale:reduced?1:1.08},1.8);
+tl.from('#s3 .reveal-bloom',{scale:reduced?1:.55,rotation:reduced?0:18,opacity:0},2.32);
+tl.to('#s3 .reveal-bloom',{rotation:reduced?0:-8,scale:reduced?1:1.04},3.2);
+['.heard','.plan','.doing','.result'].forEach((selector,i)=>{
+  tl.from(`#s4 ${selector}`,{opacity:0,y:reduced?0:20},4.15+i*.4);
+});
+tl.from('#s4 .active-orb',{opacity:0,scale:reduced?1:.5},4.08);
+// Brief, deliberate detail changes land on the score's edit beats.
+tl.to('#s5 .product-image',{scale:reduced?1:1.04,x:reduced?0:(portrait?-20:-16)},7.2);
+tl.to('#s5 .product-image',{scale:reduced?1:1.08,x:reduced?0:(portrait?-36:-32)},8);
+tl.to('#s6 .product-image',{x:reduced?0:(portrait?-1120:-24)},9.6);
+tl.to('#s6 .product-image',{x:reduced?0:(portrait?-2280:-48)},10.4);
+tl.to('#s7 .product-image',{scale:reduced?1:1.08,x:reduced?0:32},12);
+tl.fromTo('#s7 .state-two',{opacity:0},{opacity:1},12);
+tl.to('#s7 .product-image',{scale:reduced?1:1.14,x:reduced?0:48},12.8);
+tl.fromTo('#s7 .state-three',{opacity:0},{opacity:1},12.8);
+tl.to('#s8 .product-image',{scale:reduced?1:1.05,y:reduced?0:-24},14.4);
+tl.to('#s8 .product-image',{scale:reduced?1:1.08,y:reduced?0:-48},15.2);
+tl.from('#s11 .final-sculpture',{opacity:0,scale:reduced?1:.65,rotation:reduced?0:-12},20.72);
+tl.to('#s11 .final-sculpture',{rotation:reduced?0:8,scale:reduced?1:1.05},21.6);
+tl.to('#s11 .final-sculpture',{rotation:reduced?0:18,scale:reduced?1:1.12},22.4);
+tl.from('#s11 .final-tagline span',{opacity:0,y:reduced?0:16,stagger:reduced?0:.4},21.2);
+tl.to('#s11',{opacity:0},23.8);
+window.__timelines['friday-signal']=tl;
+</script></body></html>

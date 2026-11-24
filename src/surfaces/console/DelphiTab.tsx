@@ -1,4 +1,7 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
+import { startRegexEvaluation } from "@/lib/regex-client";
+import type { RegexResult } from "@/lib/regex-evaluation";
+import { decodeJwt } from "@/lib/jwt-decode";
 import { Button } from "@/components/ui/button";
 import {
   FileCode,
@@ -71,28 +74,19 @@ export const DelphiTab: React.FC = () => {
     "TASK_101 completed.\nERROR_404 not found.\nSIGNAL_999 verified in 12ms."
   );
 
-  const regexMatches = useMemo(() => {
-    try {
-      const reg = new RegExp(regexPattern, regexFlags);
-      const matches: { match: string; index: number; groups: string[] }[] = [];
-      let m: RegExpExecArray | null;
-
-      if (!regexFlags.includes("g")) {
-        m = reg.exec(regexInput);
-        if (m) {
-          matches.push({ match: m[0], index: m.index, groups: m.slice(1) });
-        }
-      } else {
-        while ((m = reg.exec(regexInput)) !== null) {
-          matches.push({ match: m[0], index: m.index, groups: m.slice(1) });
-          if (m.index === reg.lastIndex) reg.lastIndex++;
-        }
-      }
-      return { matches, error: null };
-    } catch (e) {
-      return { matches: [], error: (e as Error).message };
-    }
-  }, [regexPattern, regexFlags, regexInput]);
+  const [regexEvaluation, setRegexEvaluation] = useState<{
+    key: string; result: RegexResult;
+  } | null>(null);
+  const regexKey = JSON.stringify([regexPattern, regexFlags, regexInput]);
+  const regexMatches = regexEvaluation?.key === regexKey ? regexEvaluation.result : null;
+  useEffect(() => {
+    if (activeTool !== "regex") return;
+    const key = JSON.stringify([regexPattern, regexFlags, regexInput]);
+    setRegexEvaluation(null);
+    return startRegexEvaluation({ pattern: regexPattern, flags: regexFlags, text: regexInput }, result => {
+      setRegexEvaluation({ key, result });
+    });
+  }, [activeTool, regexPattern, regexFlags, regexInput]);
 
   // --- 3. CRYPTO & TOKEN DECODER STATE ---
   const [jwtInput, setJwtInput] = useState<string>(
@@ -102,17 +96,7 @@ export const DelphiTab: React.FC = () => {
     Array.from({ length: 4 }, () => crypto.randomUUID())
   );
 
-  const decodedJwt = useMemo(() => {
-    try {
-      const parts = jwtInput.trim().split(".");
-      if (parts.length < 2) return null;
-      const header = JSON.parse(atob(parts[0]));
-      const payload = JSON.parse(atob(parts[1]));
-      return { header, payload, valid: true };
-    } catch {
-      return null;
-    }
-  }, [jwtInput]);
+  const decodedJwt = useMemo(() => decodeJwt(jwtInput), [jwtInput]);
 
   // --- 4. TEXT DIFF STATE ---
   const [diffOriginal, setDiffOriginal] = useState<string>(
@@ -190,6 +174,7 @@ export const DelphiTab: React.FC = () => {
             </div>
             <textarea
               value={jsonInput}
+              aria-label="JSON input"
               onChange={(e) => setJsonInput(e.target.value)}
               className="flex-1 w-full bg-black/5 dark:bg-white/5 border border-[hsl(var(--line))] rounded-[var(--radius-control)] p-3 font-mono text-xs text-[hsl(var(--ink))] resize-none focus:outline-none focus:ring-1 focus:ring-[hsl(var(--signal))]"
               placeholder="Paste raw JSON here..."
@@ -253,6 +238,7 @@ export const DelphiTab: React.FC = () => {
               <input
                 type="text"
                 value={regexPattern}
+                aria-label="Regex pattern"
                 onChange={(e) => setRegexPattern(e.target.value)}
                 placeholder="Regex pattern..."
                 className="flex-1 bg-transparent border-none text-[hsl(var(--ink))] focus:outline-none"
@@ -261,13 +247,14 @@ export const DelphiTab: React.FC = () => {
               <input
                 type="text"
                 value={regexFlags}
+                aria-label="Regex flags"
                 onChange={(e) => setRegexFlags(e.target.value)}
                 className="w-12 bg-transparent border-none text-[hsl(var(--ink))] focus:outline-none font-semibold"
                 placeholder="gims"
               />
             </div>
 
-            {regexMatches.error && (
+            {regexMatches?.error && (
               <div className="flex items-center gap-1.5 text-[11px] font-instrument text-[hsl(var(--danger))] p-2 rounded bg-red-500/10 border border-red-500/20">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{regexMatches.error}</span>
@@ -280,6 +267,7 @@ export const DelphiTab: React.FC = () => {
               </span>
               <textarea
                 value={regexInput}
+                aria-label="Regex test text"
                 onChange={(e) => setRegexInput(e.target.value)}
                 rows={10}
                 className="w-full flex-1 bg-black/5 dark:bg-white/5 border border-[hsl(var(--line))] rounded-[var(--radius-control)] p-3 font-mono text-xs text-[hsl(var(--ink))] resize-none focus:outline-none focus:ring-1 focus:ring-[hsl(var(--signal))]"
@@ -294,13 +282,14 @@ export const DelphiTab: React.FC = () => {
                   Captured Matches
                 </span>
                 <span className="text-[10px] font-instrument px-2 py-0.5 rounded bg-black/[.05] dark:bg-white/[.08] text-[hsl(var(--ink))]">
-                  {regexMatches.matches.length} matches
+                  {regexMatches ? `${regexMatches.matches.length}${regexMatches.limited ? "+" : ""} matches` : "Evaluating…"}
                 </span>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto bg-black text-white rounded-[var(--radius-control)] p-3 font-mono text-xs flex flex-col gap-2">
-              {regexMatches.matches.length === 0 ? (
+            {regexMatches?.limited && <p role="status" className="mb-2 text-xs text-[hsl(var(--muted))]">Result limit reached. Showing the first matches; shorten the text to inspect more.</p>}
+            <div aria-busy={!regexMatches} className="flex-1 overflow-y-auto bg-black text-white rounded-[var(--radius-control)] p-3 font-mono text-xs flex flex-col gap-2">
+              {!regexMatches ? <div role="status" className="text-white/60 p-4 text-center">Evaluating…</div> : regexMatches.error ? <div className="text-white/60 p-4 text-center">Update the pattern or text to try again.</div> : regexMatches.matches.length === 0 ? (
                 <div className="text-white/40 italic p-4 text-center">No matches found.</div>
               ) : (
                 regexMatches.matches.map((m, i) => (
@@ -333,6 +322,7 @@ export const DelphiTab: React.FC = () => {
             </span>
             <textarea
               value={jwtInput}
+              aria-label="JWT token"
               onChange={(e) => setJwtInput(e.target.value)}
               rows={4}
               className="w-full bg-black/5 dark:bg-white/5 border border-[hsl(var(--line))] rounded-[var(--radius-control)] p-2.5 font-mono text-xs text-[hsl(var(--ink))] resize-none focus:outline-none focus:ring-1 focus:ring-[hsl(var(--signal))]"
@@ -340,6 +330,7 @@ export const DelphiTab: React.FC = () => {
             />
             {decodedJwt ? (
               <div className="flex flex-col gap-3 text-xs font-mono">
+                <p className="font-instrument text-[hsl(var(--muted))]">Decoded only. Signature and claims have not been verified.</p>
                 <div>
                   <span className="text-[hsl(var(--muted))] text-[10px] font-instrument block mb-1">
                     HEADER
@@ -422,6 +413,7 @@ export const DelphiTab: React.FC = () => {
             </span>
             <textarea
               value={diffOriginal}
+              aria-label="Original buffer"
               onChange={(e) => setDiffOriginal(e.target.value)}
               rows={14}
               className="w-full flex-1 bg-black/5 dark:bg-white/5 border border-[hsl(var(--line))] rounded-[var(--radius-control)] p-3 font-mono text-xs text-[hsl(var(--ink))] resize-none focus:outline-none focus:ring-1 focus:ring-[hsl(var(--signal))]"
@@ -434,6 +426,7 @@ export const DelphiTab: React.FC = () => {
             </span>
             <textarea
               value={diffModified}
+              aria-label="Modified buffer"
               onChange={(e) => setDiffModified(e.target.value)}
               rows={14}
               className="w-full flex-1 bg-black/5 dark:bg-white/5 border border-[hsl(var(--line))] rounded-[var(--radius-control)] p-3 font-mono text-xs text-[hsl(var(--ink))] resize-none focus:outline-none focus:ring-1 focus:ring-[hsl(var(--signal))]"

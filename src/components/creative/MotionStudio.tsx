@@ -8,7 +8,7 @@ import type { MotionLayer } from "@/lib/creative/schema"
 import { StudioToolbar } from "./StudioToolbar"
 
 export function MotionStudio() {
-  const doc=useCreative(s => s.document)!, edit=useCreative(s => s.edit)
+  const doc=useCreative(s => s.document)!, edit=useCreative(s => s.edit), activation=useCreative(s => s.activation)
   const [selected,setSelected]=useState<string>(), [kind,setKind]=useState<MotionLayer["kind"]>("text"), [time,setTime]=useState(0), [playing,setPlaying]=useState(false), [issue,setIssue]=useState<string | null>(null), [loading,setLoading]=useState(false), [exporting,setExporting]=useState(false), [progress,setProgress]=useState(0), [mediaVersion,setMediaVersion]=useState(0)
   const canvas=useRef<HTMLCanvasElement>(null), timeline=useRef<HTMLCanvasElement>(null), file=useRef<HTMLInputElement>(null), media=useRef(new MotionMedia()), abort=useRef<AbortController | null>(null), clock=useRef(time)
   clock.current=time
@@ -56,7 +56,7 @@ export function MotionStudio() {
   const keyframe=() => { if (current && pose && time >= current.start && time <= current.end) patch(l => ({ ...l,keyframes:[...l.keyframes.filter(k => Math.abs(k.time-time) > 0.01),{time:Number(time.toFixed(3)),...pose}].sort((a,b) => a.time-b.time) })) }
   const importMedia=async (file:File) => {
     setPlaying(false); setLoading(true)
-    try { if (!/^(image|video|audio)\//.test(file.type)) throw new Error("Choose a supported image, video or audio file"); const owner=doc.id, assetId=await useCreative.getState().addAsset(file); if (useCreative.getState().document?.id !== owner) throw new Error("Project changed during import"); const kind=file.type.split("/")[0] as "image" | "video" | "audio"; add({ ...newMotionLayer(kind,doc.motion.duration),assetId,name:file.name.slice(0,120),width:kind === "audio" ? 1 : doc.motion.width,height:kind === "audio" ? 1 : doc.motion.height,x:0,y:0 }); setIssue(null) } catch (e) { setIssue(String(e)); setLoading(false) }
+    try { if (!/^(image|video|audio)\//.test(file.type)) throw new Error("Choose a supported image, video or audio file"); const owner=doc.id, assetId=await useCreative.getState().addAsset(file); if (useCreative.getState().document?.id !== owner || useCreative.getState().activation !== activation) throw new Error("Project changed during import"); const kind=file.type.split("/")[0] as "image" | "video" | "audio"; add({ ...newMotionLayer(kind,doc.motion.duration),assetId,name:file.name.slice(0,120),width:kind === "audio" ? 1 : doc.motion.width,height:kind === "audio" ? 1 : doc.motion.height,x:0,y:0 }); setIssue(null) } catch (e) { setIssue(String(e)); setLoading(false) }
   }
   const exportVideo=async () => { setPlaying(false); setExporting(true); setProgress(0); const controller=new AbortController(); abort.current=controller; try { const exportCanvas=document.createElement("canvas"); downloadBlob(await exportMotion(doc,exportCanvas,controller.signal,setProgress),`${doc.name}.webm`); setIssue(null) } catch (e) { if (!controller.signal.aborted) setIssue(String(e)) } finally { abort.current=null; setExporting(false); setMediaVersion(v=>v+1) } }
   const reorder=(delta:number) => { if (!current) return; const index=doc.motion.layers.indexOf(current), next=index+delta; if (next < 0 || next >= doc.motion.layers.length) return; edit(d => { const layers=[...d.motion.layers]; [layers[index],layers[next]]=[layers[next],layers[index]]; return { ...d,motion:{...d.motion,layers} } }) }

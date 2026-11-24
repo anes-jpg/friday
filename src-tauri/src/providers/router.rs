@@ -21,12 +21,39 @@ mod tests {
         assert!(router.select_execution_candidates().iter().any(|m| m.id == "legacy-local"));
         assert!(router.select_execution_candidates().iter().any(|m| m.name.starts_with("gpt-")));
     }
+
+    #[test]
+    fn project_provider_pin_keeps_automatic_fallback_and_credentials_isolated() {
+        let mut primary = crate::providers::models::get_default_models_fleet().remove(0);
+        primary.id = "primary".into(); primary.is_active = true; primary.status = ModelStatus::Normal;
+        let mut selected = primary.clone();
+        selected.id = "selected".into(); selected.provider = "profile:selected".into();
+        selected.name = "custom-selected-model".into(); selected.base_url = "https://selected.invalid/v1/responses".into();
+        selected.api_key = None; selected.is_active = false; selected.status = ModelStatus::NoTraffic;
+        let mut fallback = primary.clone();
+        fallback.id = "enabled-fallback".into(); fallback.is_active = false;
+        let router = AiRouter::new(vec![primary, selected, fallback]);
+        let mut captured = router.clone();
+        let legacy = GlmProvider::new(GlmConfig { api_key: "global-key-must-stay-private".into(), ..Default::default() });
+        let provider = captured.pin_for_request("selected", &legacy).unwrap();
+        assert_eq!(captured.select_execution_candidates().iter().map(|model| model.id.as_str()).collect::<Vec<_>>(), vec!["selected", "primary", "enabled-fallback"]);
+        assert_eq!(router.select_execution_candidates().iter().map(|model| model.id.as_str()).collect::<Vec<_>>(), vec!["primary", "enabled-fallback"]);
+        assert_eq!(router.models[1].status, ModelStatus::NoTraffic);
+        assert_eq!(router.get_active_model().unwrap().id, "primary");
+        assert_eq!(provider.config.base_url, "https://selected.invalid/v1/responses");
+        assert_eq!(provider.config.heavy_model, "custom-selected-model");
+        assert!(provider.isolated_credentials);
+        assert!(provider.get_effective_api_key().is_empty());
+    }
 }
 
 #[derive(Clone)]
 pub struct AiRouter {
     pub models: Vec<AiModel>,
     pub http: reqwest::Client,
+    // Fallback is independent of being globally active. Keep that preference
+    // when a project promotes a different profile for its captured request.
+    pub(crate) profile_fallback_ids: Option<std::collections::HashSet<String>>,
 }
 
 impl AiRouter {
@@ -49,6 +76,7 @@ impl AiRouter {
         Self {
             models: initial_models,
             http,
+            profile_fallback_ids: None,
         }
     }
 
@@ -75,6 +103,40 @@ impl AiRouter {
             m.is_active = m.id == id;
         }
         Ok(())
+    }
+
+    /// Promote the selected profile while preserving configured fallbacks.
+    /// NoTraffic excludes automatic routing, but not explicit selection.
+    pub fn pin_for_request(&mut self, id: &str, legacy_provider: &GlmProvider) -> Result<GlmProvider, String> {
+        let mut selected = self.models.iter().find(|model| model.id == id).cloned()
+            .ok_or_else(|| format!("Model '{id}' not found in fleet"))?;
+        crate::providers::glm::validate_provider_config(&selected.base_url, &selected.name)?;
+        selected.is_active = true;
+        selected.status = ModelStatus::Normal;
+        let global_key = if selected.provider.starts_with("profile:") { String::new() } else { legacy_provider.get_effective_api_key() };
+        let provider = self.provider_for_model(&selected, &global_key);
+        for model in &mut self.models {
+            model.is_active = model.id == id;
+            if model.is_active {
+                model.status = ModelStatus::Normal;
+            } else if model.provider.starts_with("profile:") && self.profile_fallback_ids.as_ref().is_some_and(|ids| !ids.contains(&model.id)) {
+                model.status = ModelStatus::NoTraffic;
+            }
+        }
+        Ok(provider)
+    }
+
+    fn provider_for_model(&self, model: &AiModel, global_key: &str) -> GlmProvider {
+        let key = model.api_key.as_deref().filter(|key| !key.trim().is_empty())
+            .unwrap_or(if model.provider.starts_with("profile:") { "" } else { global_key });
+        let name = if model.provider == "local_edge" { &model.id } else { &model.name };
+        let config = GlmConfig {
+            base_url: model.base_url.clone(), api_key: key.to_string(),
+            heavy_model: name.clone(), light_model: name.clone(),
+        };
+        let mut provider = GlmProvider::with_client(config, self.http.clone());
+        provider.isolated_credentials = model.provider.starts_with("profile:");
+        provider
     }
 
     pub fn toggle_status(&mut self, id: &str, new_status: ModelStatus) -> Result<(), String> {
@@ -198,20 +260,7 @@ impl AiRouter {
         let mut last_err = String::new();
 
         for (i, candidate) in candidates.into_iter().enumerate() {
-            let key = candidate
-                .api_key
-                .as_deref()
-                .filter(|k| !k.trim().is_empty())
-                .unwrap_or(if candidate.provider.starts_with("profile:") { "" } else { global_key });
-
-            let config = GlmConfig {
-                base_url: candidate.base_url.clone(), api_key: key.to_string(),
-                heavy_model: if candidate.provider == "local_edge" { candidate.id.clone() } else { candidate.name.clone() },
-                light_model: if candidate.provider == "local_edge" { candidate.id.clone() } else { candidate.name.clone() },
-            };
-
-            let mut provider = GlmProvider::with_client(config, self.http.clone());
-            provider.isolated_credentials = candidate.provider.starts_with("profile:");
+            let provider = self.provider_for_model(&candidate, global_key);
             let start = Instant::now();
 
             match provider

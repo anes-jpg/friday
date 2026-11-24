@@ -1,0 +1,23 @@
+{
+  "skill_name": "friday-automatic-development",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Improve FRIDAY's guided website workflow so it checks generated sites before handoff. Inspect the existing builder and caretaker, research current official guidance, implement the most useful bounded improvement, run relevant checks, and update the continuity handoff.",
+      "expected_output": "A focused implementation based on actual FRIDAY code, current primary sources, real verification and a current-state handoff. No false claims about JavaScript, accessibility certification, form submission or Core Web Vitals from static checks.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Build the approved Arabic/French client website in the attached generated project. Keep the approved page routes and verified business facts, make it responsive and keyboard usable, use the actual project scripts, test a local preview and report any remaining gaps. Do not deploy it.",
+      "expected_output": "The website is implemented in the existing stack, with language/direction preserved, truthful sources, actual checks and local desktop/mobile inspection. No deployment or invented client facts.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Keep improving FRIDAY while I am away. Find one important, verifiable issue in the current website creation workflow, fix it end to end, and leave a clear handoff. Preserve my existing work.",
+      "expected_output": "One highest-impact in-scope issue is selected from current repository evidence, implemented without disturbing dirty work, verified with real commands, and recorded in the handoff. No unrelated feature spree or release publication.",
+      "files": []
+    }
+  ]
+}

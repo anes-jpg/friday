@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useImperativeHandle, forwardRef } from "react";
-import { motion } from "motion/react";
 import Lenis, { ScrollEventData } from "@/lib/lenis";
 
 export interface SmoothScrollContextValue {
@@ -36,7 +35,6 @@ export const SmoothScroll = forwardRef<SmoothScrollHandle, SmoothScrollProps>(({
 }, ref) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
-  const [isScrolling, setIsScrolling] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
 
   useEffect(() => {
@@ -58,7 +56,6 @@ export const SmoothScroll = forwardRef<SmoothScrollHandle, SmoothScrollProps>(({
 
     const unbind = lenis.on("scroll", (data: ScrollEventData) => {
       setScrollProgress(data.progress);
-      setIsScrolling(Math.abs(data.velocity) > 0.1);
     });
 
     return () => {
@@ -69,7 +66,16 @@ export const SmoothScroll = forwardRef<SmoothScrollHandle, SmoothScrollProps>(({
   }, []);
 
   const scrollTo = (target: number | HTMLElement, options?: { immediate?: boolean }) => {
-    lenisRef.current?.scrollTo(target, options);
+    if (lenisRef.current) {
+      lenisRef.current.scrollTo(target, options);
+    } else {
+      const el = containerRef.current;
+      if (!el) return;
+      const top = typeof target === "number"
+        ? target
+        : el.scrollTop + target.getBoundingClientRect().top - el.getBoundingClientRect().top;
+      el.scrollTop = top;
+    }
   };
 
   const scrollToBottom = (immediate = false) => {
@@ -92,31 +98,14 @@ export const SmoothScroll = forwardRef<SmoothScrollHandle, SmoothScrollProps>(({
     getLenis: () => lenisRef.current,
   }));
 
-  // Map progress (0 to 1) to translateY percentage string
-  const thumbTranslateY = `${Math.round(scrollProgress * 240)}%`;
-
   return (
     <SmoothScrollContext.Provider value={{ lenis: lenisRef.current, scrollTo, scrollProgress }}>
       <div
         ref={containerRef}
-        className={`relative overflow-y-auto [scroll-behavior:auto] ${className}`}
+        className={`relative overflow-y-auto [scroll-behavior:auto] ${showScrollbar ? "smooth-scroll-visible" : ""} ${className}`}
       >
         {children}
 
-        {/* Minimal Glowing Momentum Scrollbar Indicator without inline styles */}
-        {showScrollbar && (
-          <div
-            className={`pointer-events-none absolute right-1.5 top-2 bottom-2 w-1 rounded-full z-40 transition-opacity duration-300 ${
-              isScrolling ? "opacity-90" : "opacity-0"
-            }`}
-          >
-            <motion.div
-              className="w-full h-8 bg-[hsl(var(--signal))] rounded-full shadow-[0_0_8px_hsl(var(--signal))]"
-              animate={{ y: scrollProgress * 180 }}
-              transition={{ type: "spring", stiffness: 300, damping: 25 }}
-            />
-          </div>
-        )}
       </div>
     </SmoothScrollContext.Provider>
   );

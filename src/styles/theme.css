@@ -6,6 +6,7 @@
 @import "./workbench.css";
 @source "../";
 @source "../../index.html";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* Shared fullscreen workspace and ASCII instrumentation. */
 .control-room-shell { width: 100vw; height: 100dvh; display: flex; flex-direction: column; background: hsl(var(--canvas)); color: hsl(var(--ink)); }
@@ -209,7 +210,7 @@
 .contour-core-active[data-state="thinking"] .contour-state-ring { transform: rotate(45deg); }
 .contour-core-active[data-state="speaking"] .contour-state-ring { transform: scale(1.04); border-style: dotted; }
 .contour-core-active img { animation: core-state-arrive 180ms var(--ease-friday) both; }
-.contour-core-active[data-state=thinking] .contour-state-ring { animation: core-pending 180ms var(--ease-friday) alternate infinite; }
+.contour-core-active[data-state=thinking] .contour-state-ring { animation: core-pending 180ms var(--ease-friday) both; }
 .contour-core:is([data-state=listening], [data-state=speaking])[data-level="0"] .contour-state-ring { transform: scale(.86); opacity: .3; }
 .contour-core:is([data-state=listening], [data-state=speaking])[data-level="1"] .contour-state-ring { transform: scale(.9); opacity: .45; }
 .contour-core:is([data-state=listening], [data-state=speaking])[data-level="2"] .contour-state-ring { transform: scale(.96); opacity: .6; }
@@ -267,6 +268,29 @@
   --dur-slow: 220ms;
 }
 
+/* Copied primitives consume runtime semantic colors, including in portals. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--secondary);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
 @keyframes shimmer-slide {
   to { transform: translate(calc(100cqw - 100%), 0); }
 }
@@ -308,6 +332,11 @@
   --line: 48 19% 95% / 0.14;
   --line-strong: 48 19% 95% / 0.28;
   --signal: 252 100% 76%;
+  --aura-sky: #67cfff;
+  --aura-coral: #f29b83;
+  --service-sky: 198 86% 77%;
+  --service-coral: 14 81% 76%;
+  --service-amber: 39 84% 72%;
   --success: 48 19% 78%;
   --warning: 35 76% 41%;
   --danger: 0 50% 48%;
@@ -343,7 +372,7 @@
   --radius: 0.5rem;
 }
 
-.light {
+.light, :root[data-theme="bright"], :root[data-theme="light"] {
   color-scheme: light;
   --canvas: 45 8% 86%;
   --surface: 48 19% 95%;
@@ -353,7 +382,17 @@
   --line: 0 0% 4% / 0.14;
   --line-strong: 0 0% 4% / 0.28;
   --signal: 252 100% 67%;
+  --service-sky: 202 85% 30%;
+  --service-coral: 14 65% 36%;
+  --service-amber: 35 80% 29%;
   --success: 0 0% 32%;
+  /* Legacy controls and semantic surfaces must change as one theme. */
+  --color-void: hsl(var(--canvas));
+  --color-hull: hsl(var(--surface));
+  --color-plate: hsl(var(--surface-raised));
+  --color-edge: hsl(var(--line-strong));
+  --color-text: hsl(var(--ink));
+  --color-mute: hsl(var(--muted));
 }
 
 .font-instrument {
@@ -389,6 +428,11 @@ body {
 }
 
 /* Custom scrollbars */
+.smooth-scroll-visible { scrollbar-gutter: stable; }
+.friday-range { appearance: auto; min-width: 0; min-height: 24px; padding: 0; margin: 0; background: transparent; accent-color: var(--color-acid); cursor: pointer; touch-action: pan-y; }
+.friday-range:disabled { opacity: .4; cursor: default; }
+[data-slot=slider-range] { background: var(--color-acid); }
+[data-slot=slider-thumb] { border-color: var(--color-acid); background: hsl(var(--ink)); }
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

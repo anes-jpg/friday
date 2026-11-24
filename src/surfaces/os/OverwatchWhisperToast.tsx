@@ -3,7 +3,7 @@
  * Proactive companion notification pill:
  * - Surfaces unprompted insights on copied panics, build breaks, and git conflicts
  * - Editorial Kerry Condon conversational persona
- * - Tactile spring physics via Motion with <200ms dismiss
+ * - Finite transform/opacity Motion feedback with 180ms dismiss
  * - Strict adherence to the Surface Law and One-Signal Law
  */
 
@@ -11,6 +11,7 @@ import React from "react"
 import { motion, AnimatePresence } from "motion/react"
 import { AlertCircle, Terminal, GitBranch, Cpu, X, ArrowRight, ShieldAlert } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation"
 
 export type OverwatchCategory = "panic" | "build_error" | "thermal_alert" | "socket_anomaly" | "recommendation"
 
@@ -37,6 +38,7 @@ export const OverwatchWhisperToast: React.FC<OverwatchWhisperToastProps> = ({
   onDismiss,
   className,
 }) => {
+  const { reduced, transition } = useWorkspaceMotion()
   if (items.length === 0) return null
 
   return (
@@ -60,21 +62,16 @@ export const OverwatchWhisperToast: React.FC<OverwatchWhisperToastProps> = ({
           return (
             <motion.div
               key={item.id}
-              initial={{ opacity: 0, y: -24, scale: 0.95 }}
+              initial={{ opacity: 0, y: reduced ? 0 : -8, scale: reduced ? 1 : 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -16, scale: 0.96 }}
-              transition={{
-                type: "spring",
-                stiffness: 450,
-                damping: 32,
-                mass: 0.8,
-              }}
+              exit={{ opacity: 0, y: reduced ? 0 : -8, scale: reduced ? 1 : 0.98 }}
+              transition={transition}
               className="pointer-events-auto w-full rounded-[var(--radius-panel)] border border-black/10 dark:border-white/10 bg-[#090A0C]/95 backdrop-blur-md shadow-2xl p-3.5 text-[hsl(var(--ink))] select-none"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-[var(--radius-control)] bg-[hsl(var(--signal))]/10 border border-[hsl(var(--signal))]/20 text-[hsl(var(--signal))] shrink-0 mt-0.5">
-                    <Icon className="size-4 animate-pulse" />
+                  <div className="p-2 rounded-[var(--radius-control)] bg-[hsl(var(--surface-raised))] border border-[hsl(var(--line))] text-[hsl(var(--muted))] shrink-0 mt-0.5">
+                    <Icon className="size-4" />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -99,6 +96,7 @@ export const OverwatchWhisperToast: React.FC<OverwatchWhisperToastProps> = ({
                   onClick={() => onDismiss(item.id)}
                   className="p-1 rounded-[var(--radius-control)] text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-white/5 transition-colors cursor-pointer shrink-0"
                   title="Dismiss"
+                  aria-label="Dismiss notification"
                 >
                   <X className="size-3.5" />
                 </button>

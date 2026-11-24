@@ -1,0 +1,7 @@
+renders/
+qa/
+**/.hyperframes/
+**/hero-*.html
+**/assets/product-capture-failure.png
+debug.log
+__pycache__/

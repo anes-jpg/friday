@@ -28,7 +28,7 @@ impl Database {
     pub fn finish_reminder(&self,id:&str,attempt:&str,now:i64,result:&str,audit:&DbAuditEntry,once:bool)->rusqlite::Result<()> {
         let tx=self.conn.unchecked_transaction()?;
         tx.execute("UPDATE automations SET last_run=?1,last_result=?2,enabled=CASE WHEN ?3 THEN 0 ELSE enabled END WHERE id=?4",params![now,result,once,id])?;
-        tx.execute("UPDATE automation_history SET finished_at=?1,status=?2,result=?3,duration_ms=?4 WHERE id=?5 AND status='running'",params![now,if result.starts_with("Failed:") {"failed"} else {"completed"},result,audit.duration_ms,attempt])?;
+        tx.execute("UPDATE automation_history SET finished_at=?1,status=?2,result=?3,duration_ms=?4 WHERE id=?5 AND status='running'",params![now,if result.starts_with("Cancelled:") {"cancelled"} else if result.starts_with("Failed:") {"failed"} else {"completed"},result,audit.duration_ms,attempt])?;
         tx.execute("INSERT INTO audit_log VALUES(?1,?2,?3,?4,?5,?6,?7)",params![audit.id,audit.tool_name,audit.args_hash,audit.tier,audit.decision,audit.duration_ms,audit.created_at])?;
         tx.commit()
     }

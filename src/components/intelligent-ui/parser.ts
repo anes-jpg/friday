@@ -18,6 +18,14 @@ import type {
   OpenUINode,
   OpenUIProgram,
 } from "./types"
+import { inspectOpenUISource } from "./recovery"
+
+const knownComponents = new Set([
+  "Col", "Row", "Card", "Grid", "Box", "Title", "Text", "Metric", "Table",
+  "Map", "MapView", "MapMarker", "Chart", "List", "ListItem", "Flashcard",
+  "Carousel", "Slider", "Button", "Badge", "SegmentedControl", "Tabs",
+  "Checkbox", "Timer", "Divider", "Spacer", "SearchImage", "Image", "Celebration",
+].map((name) => name.toLowerCase()))
 
 // Token types for lexing
 type TokenType =
@@ -47,6 +55,7 @@ interface Token {
 class Lexer {
   private src: string
   private pos = 0
+  public errors: string[] = []
 
   constructor(src: string) {
     this.src = src
@@ -98,7 +107,7 @@ class Lexer {
       } else if (this.isAlpha(ch) || ch === "_") {
         tokens.push(this.readIdent())
       } else {
-        // Skip unknown token safely
+        if (this.errors.length < 16) this.errors.push(`Unexpected character ${JSON.stringify(ch)}.`)
         this.pos++
       }
     }
@@ -208,14 +217,21 @@ class ExpressionParser {
   private index = 0
   public innerDeclarations = new Map<string, OpenUIValue>()
   public innerStateVars = new Map<string, OpenUIPrimitive>()
+  public errors: string[] = []
+  public repairs: string[] = []
 
   constructor(tokens: Token[]) {
     this.tokens = tokens
   }
 
   parse(): OpenUIValue {
-    if (this.index >= this.tokens.length) return null
-    return this.parseValue()
+    if (this.index >= this.tokens.length) {
+      this.errors.push("Expected a value.")
+      return null
+    }
+    const value = this.parseValue()
+    if (this.index < this.tokens.length) this.errors.push(`Unexpected trailing token ${this.peek()?.value}.`)
+    return value
   }
 
   private peek(): Token | undefined {
@@ -224,8 +240,12 @@ class ExpressionParser {
 
   private consume(expected?: TokenType): Token | undefined {
     const tok = this.tokens[this.index]
-    if (!tok) return undefined
+    if (!tok) {
+      if (expected) this.errors.push(`Expected ${expected} before the source ended.`)
+      return undefined
+    }
     if (expected && tok.type !== expected) {
+      this.errors.push(`Expected ${expected}, found ${tok.value}.`)
       return undefined
     }
     this.index++
@@ -234,12 +254,12 @@ class ExpressionParser {
 
   private parseValue(): OpenUIValue {
     const tok = this.peek()
-    if (!tok) return null
+    if (!tok) { this.errors.push("Expected a value before the source ended."); return null }
 
     // Component or Function call or Identifier Reference
     if (tok.type === "IDENT") {
       const next = this.tokens[this.index + 1]
-      if (next && (next.type === "LPAREN" || next.type === "LBRACE")) {
+      if (next && (next.type === "LPAREN" || next.type === "LBRACE" || (next.type === "LBRACKET" && knownComponents.has(tok.value.toLowerCase())))) {
         return this.parseComponentOrCall()
       }
       this.consume("IDENT")
@@ -284,6 +304,7 @@ class ExpressionParser {
     }
 
     // Default fallback
+    this.errors.push(`Expected a value, found ${tok.value}.`)
     this.index++
     return null
   }
@@ -295,11 +316,13 @@ class ExpressionParser {
     const args: OpenUIValue[] = []
     const props: Record<string, OpenUIValue> = {}
 
-    // 1. If LPAREN is present, parse argument list: (arg1, arg2, key=val, ...)
-    if (this.peek()?.type === "LPAREN") {
-      this.consume("LPAREN")
+    // Balanced square calls are a bounded compatibility repair for known primitives.
+    if (this.peek()?.type === "LPAREN" || this.peek()?.type === "LBRACKET") {
+      const squareCall = this.peek()?.type === "LBRACKET"
+      const closeToken = squareCall ? "RBRACKET" : "RPAREN"
+      this.consume(squareCall ? "LBRACKET" : "LPAREN")
 
-      while (this.index < this.tokens.length && this.peek()?.type !== "RPAREN") {
+      while (this.index < this.tokens.length && this.peek()?.type !== closeToken) {
         // Check for named prop: key = value
         const cur = this.peek()
         const next = this.tokens[this.index + 1]
@@ -320,7 +343,8 @@ class ExpressionParser {
         }
       }
 
-      this.consume("RPAREN")
+      const closed = this.consume(closeToken)
+      if (squareCall && closed) this.repairs.push(`Read ${compName}[...] as ${compName}(...).`)
     }
 
     // 2. If LBRACE is present, parse curly brace block syntax: { child1 = Comp() child2 = Comp() ... }
@@ -434,6 +458,8 @@ class ExpressionParser {
 
       if (this.peek()?.type === "COLON" || this.peek()?.type === "EQUALS") {
         this.consume()
+      } else {
+        this.errors.push(`Expected ':' or '=' after object key ${key}.`)
       }
 
       const val = this.parseValue()
@@ -452,7 +478,6 @@ class ExpressionParser {
 }
 
 /**
-/**
  * Splits raw OpenUI Lang source into logical statements, correctly accumulating
  * multiline expressions, arrays, and objects until delimiters are balanced.
  */
@@ -464,6 +489,7 @@ function splitIntoStatements(source: string): string[] {
   let depthBrace = 0
   let inQuotes = false
   let quoteChar = ""
+  let escaped = false
 
   const lines = source.split(/\r?\n/)
   for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
@@ -479,11 +505,15 @@ function splitIntoStatements(source: string): string[] {
 
     for (let i = 0; i < rawLine.length; i++) {
       const ch = rawLine[i]
-      if (ch === '"' || ch === "'") {
+      if (inQuotes && escaped) {
+        escaped = false
+      } else if (inQuotes && ch === "\\") {
+        escaped = true
+      } else if (ch === '"' || ch === "'") {
         if (!inQuotes) {
           inQuotes = true
           quoteChar = ch
-        } else if (ch === quoteChar && rawLine[i - 1] !== "\\") {
+        } else if (ch === quoteChar) {
           inQuotes = false
         }
       } else if (!inQuotes) {
@@ -534,7 +564,18 @@ export function parseOpenUILang(source: string): OpenUIProgram {
   const declarations = new Map<string, OpenUIValue>()
   const stateVariables = new Map<string, OpenUIPrimitive>()
   const errors: string[] = []
+  const repairs: string[] = []
   let rootNode: OpenUINode | null = null
+  const inspection = inspectOpenUISource(source)
+  if (inspection.status === "invalid") return { rootNode, declarations, stateVariables, errors: [inspection.error || "Invalid generated source."], rawSource: cleanSource, status: "invalid", repairs }
+  const recordStatementErrors = (statement: number, ...diagnostics: string[][]) => {
+    for (const messages of diagnostics) {
+      for (const message of messages) {
+        if (errors.length >= 16) return
+        errors.push(`Statement ${statement}: ${message}`)
+      }
+    }
+  }
 
 function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
   if (Array.isArray(obj)) {
@@ -581,12 +622,14 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
               stateVariables,
               errors,
               rawSource: cleanSource,
+              status: "complete",
+              repairs,
             }
           }
         }
       }
     } catch {
-      // Continue to line-by-line parsing
+      return { rootNode, declarations, stateVariables, errors: ["The generated JSON is invalid."], rawSource: cleanSource, status: "invalid", repairs }
     }
   }
 
@@ -598,6 +641,8 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
     if (!rawStmt || rawStmt.startsWith("//") || rawStmt.startsWith("#")) {
       continue
     }
+    // Keep valid earlier statements, but never manufacture a closed trailing statement.
+    if (inspectOpenUISource(rawStmt).status === "incomplete") continue
 
     // Split on first '=' that isn't inside quotes or parentheses
     let splitPos = -1
@@ -606,14 +651,19 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
     let depthBrace = 0
     let inQuotes = false
     let quoteChar = ""
+    let escaped = false
 
     for (let i = 0; i < rawStmt.length; i++) {
       const ch = rawStmt[i]
-      if (ch === '"' || ch === "'") {
+      if (inQuotes && escaped) {
+        escaped = false
+      } else if (inQuotes && ch === "\\") {
+        escaped = true
+      } else if (ch === '"' || ch === "'") {
         if (!inQuotes) {
           inQuotes = true
           quoteChar = ch
-        } else if (ch === quoteChar && rawStmt[i - 1] !== "\\") {
+        } else if (ch === quoteChar) {
           inQuotes = false
         }
       } else if (!inQuotes) {
@@ -634,11 +684,19 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
       const lhs = rawStmt.slice(0, splitPos).trim()
       const rhs = rawStmt.slice(splitPos + 1).trim()
 
+      if (!/^\$?[a-zA-Z_][a-zA-Z0-9_]*$/.test(lhs)) {
+        recordStatementErrors(stmtIndex + 1, ["Invalid declaration name."])
+        continue
+      }
+
       try {
         const lexer = new Lexer(rhs)
         const tokens = lexer.tokenize()
         const parser = new ExpressionParser(tokens)
         const parsedValue = parser.parse()
+        recordStatementErrors(stmtIndex + 1, lexer.errors, parser.errors)
+        for (const repair of parser.repairs) if (!repairs.includes(repair) && repairs.length < 16) repairs.push(repair)
+        if (lexer.errors.length || parser.errors.length) continue
 
         // Merge any declarations or state variables nested inside blocks
         for (const [k, v] of parser.innerDeclarations) {
@@ -661,7 +719,7 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
           declarations.set(lhs, parsedValue)
         }
       } catch (err) {
-        errors.push(`Statement ${stmtIndex + 1}: ${String(err)}`)
+        recordStatementErrors(stmtIndex + 1, [String(err)])
       }
     } else {
       // Statement without '=', e.g. standalone Component(...)
@@ -670,6 +728,9 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
         const tokens = lexer.tokenize()
         const parser = new ExpressionParser(tokens)
         const parsedValue = parser.parse()
+        recordStatementErrors(stmtIndex + 1, lexer.errors, parser.errors)
+        for (const repair of parser.repairs) if (!repairs.includes(repair) && repairs.length < 16) repairs.push(repair)
+        if (lexer.errors.length || parser.errors.length) continue
 
         for (const [k, v] of parser.innerDeclarations) {
           declarations.set(k, v)
@@ -681,10 +742,14 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
         if (parsedValue && typeof parsedValue === "object" && "type" in parsedValue && parsedValue.type === "component") {
           if (!rootNode) {
             rootNode = parsedValue as OpenUINode
+          } else {
+            recordStatementErrors(stmtIndex + 1, ["Multiple standalone views need a shared root layout."])
           }
+        } else {
+          recordStatementErrors(stmtIndex + 1, ["A standalone statement must be a view component."])
         }
       } catch (err) {
-        // Dropped line due to syntax / partial stream
+        recordStatementErrors(stmtIndex + 1, [String(err)])
       }
     }
   }
@@ -692,18 +757,14 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
   // 3. Resolve Root Component
   // Dereference helper to resolve reference chains without cyclical loops
   const dereferenceComponent = (val: OpenUIValue | undefined, visited = new Set<string>()): OpenUINode | null => {
-    if (!val || typeof val !== "object") return null
-    if ("type" in val) {
-      if (val.type === "component") {
-        return val as OpenUINode
-      }
+    while (val && typeof val === "object" && "type" in val) {
+      if (val.type === "component") return val as OpenUINode
       if (val.type === "ref") {
         const refName = (val as OpenUIReference).name
         if (visited.has(refName)) return null
         visited.add(refName)
-        const target = declarations.get(refName)
-        return dereferenceComponent(target, visited)
-      }
+        val = declarations.get(refName)
+      } else return null
     }
     return null
   }
@@ -713,6 +774,8 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
     const resolved = dereferenceComponent(declarations.get("root"))
     if (resolved) {
       rootNode = resolved
+    } else {
+      if (errors.length < 16) errors.push("The declared root does not resolve to a view component.")
     }
   }
 
@@ -774,12 +837,15 @@ function normalizeJsonToOpenUI(obj: unknown): OpenUIValue {
     }
   }
 
+  if (!rootNode && inspection.status === "complete" && errors.length < 16) errors.push("No valid root view was found.")
   return {
     rootNode,
     declarations,
     stateVariables,
     errors,
     rawSource: cleanSource,
+    status: errors.length ? "invalid" : inspection.status,
+    repairs,
   }
 }
 
@@ -791,9 +857,9 @@ export function isOpenUICode(text: string): boolean {
   if (!trimmed) return false
   if (/^\s*root\s*=/m.test(trimmed)) return true
   if (/^\$[a-zA-Z0-9_]+\s*=/m.test(trimmed)) return true
-  if (/^[a-zA-Z0-9_]+\s*=\s*[A-Z][a-zA-Z0-9_]*\s*[\(\{]/m.test(trimmed)) return true
+  if (/^[a-zA-Z0-9_]+\s*=\s*[A-Z][a-zA-Z0-9_]*\s*[\(\{\[]/m.test(trimmed)) return true
   if (
-    /^\s*(?:Col|Row|Card|Grid|Box|Title|Text|Metric|Table|Map|MapView|Chart|List|ListItem|Flashcard|Carousel|Slider|Button|Badge|SegmentedControl|Tabs|Checkbox|Timer|Divider|Spacer)\s*[\(\{]/m.test(
+    /^\s*(?:Col|Row|Card|Grid|Box|Title|Text|Metric|Table|Map|MapView|Chart|List|ListItem|Flashcard|Carousel|Slider|Button|Badge|SegmentedControl|Tabs|Checkbox|Timer|Divider|Spacer|SearchImage|Image|Celebration)\s*[\(\{\[]/m.test(
       trimmed
     )
   ) {
@@ -847,7 +913,7 @@ export function extractOpenUIFromMarkdown(text: string): {
   if (isOpenUICode(trimmed)) {
     // If there is prose before the first OpenUI statement line, partition it
     const lines = trimmed.split("\n")
-    const openUILineRegex = /^\s*(?:root\s*=|(?:\$[a-zA-Z0-9_]+\s*=)|(?:[a-zA-Z0-9_]+\s*=\s*[A-Z][a-zA-Z0-9_]*\s*[\(\{])|(?:(?:Col|Row|Card|Grid|Box|Title|Text|Metric|Table|Map|MapView|Chart|List|ListItem|Flashcard|Carousel|Slider|Button|Badge|SegmentedControl|Tabs|Checkbox|Timer|Divider|Spacer)\s*[\(\{]))/
+    const openUILineRegex = /^\s*(?:root\s*=|(?:\$[a-zA-Z0-9_]+\s*=)|(?:[a-zA-Z0-9_]+\s*=\s*[A-Z][a-zA-Z0-9_]*\s*[\(\{\[])|(?:(?:Col|Row|Card|Grid|Box|Title|Text|Metric|Table|Map|MapView|Chart|List|ListItem|Flashcard|Carousel|Slider|Button|Badge|SegmentedControl|Tabs|Checkbox|Timer|Divider|Spacer|SearchImage|Image|Celebration)\s*[\(\{\[]))/
     const firstOpenUIIdx = lines.findIndex((l) => openUILineRegex.test(l))
 
     if (firstOpenUIIdx >= 0) {
@@ -860,6 +926,7 @@ export function extractOpenUIFromMarkdown(text: string): {
       let depthBrace = 0
       let inQuotes = false
       let quoteChar = ""
+      let escaped = false
 
       for (let i = firstOpenUIIdx; i < lines.length; i++) {
         const line = lines[i]
@@ -876,11 +943,15 @@ export function extractOpenUIFromMarkdown(text: string): {
 
         for (let j = 0; j < line.length; j++) {
           const ch = line[j]
-          if (ch === '"' || ch === "'") {
+          if (inQuotes && escaped) {
+            escaped = false
+          } else if (inQuotes && ch === "\\") {
+            escaped = true
+          } else if (ch === '"' || ch === "'") {
             if (!inQuotes) {
               inQuotes = true
               quoteChar = ch
-            } else if (ch === quoteChar && line[j - 1] !== "\\") {
+            } else if (ch === quoteChar) {
               inQuotes = false
             }
           } else if (!inQuotes) {

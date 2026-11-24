@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1200" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <filter id="relief" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="-8" dy="-9" stdDeviation="10" flood-color="#fffdf6" flood-opacity=".75"/><feDropShadow dx="15" dy="25" stdDeviation="16" flood-color="#7c695a" flood-opacity=".27"/></filter>
+ <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope=".035"/></feComponentTransfer><feBlend in="SourceGraphic" mode="multiply"/></filter>
+</defs>
+<rect width="1800" height="1200" fill="#d9cdc0"/>
+<g filter="url(#relief)">
+ <path d="M-200 120C40 24 324 201 515 271S942 133 1051 323 1320 650 1540 461 1720 106 1960 234V1500H-200Z" fill="#ded3c7"/>
+ <path d="M-200 290C36 144 269 399 471 432S703 322 916 411 1182 875 1470 627 1710 310 1960 445V1500H-200Z" fill="#e4dace"/>
+ <path d="M-200 501C27 343 222 519 439 632S743 465 954 594 1171 1041 1451 806 1697 513 1960 664V1500H-200Z" fill="#e9e0d5"/>
+ <path d="M-200 735C33 568 269 781 481 848S768 679 977 810 1199 1221 1502 987 1757 790 1960 876V1500H-200Z" fill="#eee5da"/>
+ <path d="M-200 980C25 783 262 1013 505 1077S765 927 1009 1034 1266 1394 1562 1187 1815 1072 1960 1176V1500H-200Z" fill="#f2eadd"/>
+</g><rect width="1800" height="1200" fill="#c9bbac" opacity=".36" filter="url(#grain)"/>
+</svg>

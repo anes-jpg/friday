@@ -2,11 +2,17 @@ import { create } from "zustand"
 import { z } from "zod"
 import { invokeCommand, isDesktop } from "./ipc"
 
+export const extensionCommandsSchema = z.array(z.object({ name: z.string().trim().min(1).max(160), tool: z.string().min(1), args: z.record(z.unknown()) }).strict()).max(24)
+export function parseExtensionCommands(text: string) {
+  if (text.length > 100_000) throw new Error("Plugin commands exceed 100 KB.")
+  return extensionCommandsSchema.parse(JSON.parse(text) as unknown)
+}
+
 export const extensionSchema = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/), name: z.string().trim().min(1).max(160),
   kind: z.enum(["skill", "plugin"]), version: z.string().min(1).max(60), description: z.string().max(4000),
   instructions: z.string().max(100_000), source: z.string().max(2000), enabled: z.boolean(),
-  commands: z.array(z.object({ name: z.string().trim().min(1).max(160), tool: z.string().min(1), args: z.record(z.unknown()) }).strict()).max(24).default([]),
+  commands: extensionCommandsSchema.default([]),
 }).strict().superRefine((value, ctx) => {
   if (!value.instructions.trim() && !value.commands.length) ctx.addIssue({ code: "custom", message: "Add instructions or reviewed commands." })
   if (value.kind === "skill" && value.commands.length) ctx.addIssue({ code: "custom", message: "Skills contain instructions. Use a plugin for commands." })

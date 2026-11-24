@@ -1,0 +1,33 @@
+.client-quotations { display: flex; flex-direction: column; gap: 16px; min-width: 0; container-type: inline-size; }
+.client-quotation-heading,.client-quotation-preview>header,.client-quotation-history>header,.client-quotation-total { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.client-quotation-heading h4,.client-quotation-preview h4 { font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+.client-quotation-preview { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; border: 1px solid hsl(var(--line)); border-radius: 16px; background: var(--content-plate,hsl(var(--surface))); }
+.client-quotation-preview p,.client-quotation-heading p { margin: 0; overflow-wrap: anywhere; }
+.client-quotation-preview>header>div { min-width: 0; }
+.client-quotation-preview>header p { font-size: 13px; line-height: 20px; }
+.client-quotation-contact { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 12px; line-height: 20px; }
+.client-quotation-table { min-width: 0; overflow-x: auto; border-block: 1px solid hsl(var(--line)); }
+.client-quotation-table:focus-visible { outline: 2px solid hsl(var(--ink)); outline-offset: 2px; }
+.client-quotation-table [data-slot=table-container] { overflow: visible; min-width: 480px; }
+.client-quotation-table [data-slot=table-head],.client-quotation-table [data-slot=table-cell] { color: hsl(var(--ink)); text-align: end; font-size: 12px; line-height: 20px; }
+.client-quotation-table [data-slot=table-head] { color: hsl(var(--muted)); font-weight: 500; }
+.client-quotation-table [data-slot=table-head]:first-child,.client-quotation-table [data-slot=table-cell]:first-child { white-space: normal; overflow-wrap: anywhere; text-align: start; min-width: 144px; max-width: 320px; }
+.client-quotation-table [data-slot=table-row] { transition: none; }
+.client-quotation-scroll-hint { display: none; }
+.client-quotation-total { align-items: baseline; padding-block: 8px; font-size: 13px; line-height: 20px; }
+.client-quotation-total strong { font-size: 22px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.client-quotation-terms { border-top: 1px solid hsl(var(--line)); padding-top: 8px; }
+.client-quotation-terms h5,.client-quotation-history h5 { font-size: 13px; line-height: 20px; font-weight: 600; }
+.client-quotation-terms p { font-size: 13px; line-height: 21px; white-space: pre-wrap; max-height: 240px; overflow-y: auto; }
+.client-quotation-history { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.client-quotation-history ul { display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0; list-style: none; max-height: 320px; overflow-y: auto; }
+.client-quotation-history li>button { display: flex; align-items: start; justify-content: space-between; gap: 16px; width: 100%; text-align: start; padding: 16px; border: 1px solid hsl(var(--line)); border-radius: 12px; background: hsl(var(--surface)); }
+.client-quotation-history li>button[aria-pressed=true] { background: hsl(var(--surface-raised)); border-color: hsl(var(--line-strong)); }
+.client-quotation-history li>button:focus-visible { outline: 2px solid hsl(var(--ink)); outline-offset: -2px; }
+.client-quotation-history li>button:disabled { opacity: .6; cursor: default; }
+.client-quotation-history li>button>span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.client-quotation-history strong { font-size: 13px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.client-quotation-history small { color: hsl(var(--muted)); font-size: 11px; line-height: 16px; overflow-wrap: anywhere; }
+.client-quotation-history li>button>bdi { flex-shrink: 0; font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.client-quotation-dialog { width: min(880px,calc(100vw - 32px)); max-width: 880px; }
+@container (max-width: 460px) { .client-quotations>.client-field-grid { grid-template-columns: 1fr; }.client-quotation-preview { padding: 8px; }.client-quotation-scroll-hint { display: block; }.client-quotation-history li>button { flex-direction: column; gap: 8px; padding: 8px; }.client-quotation-total strong { font-size: 20px; }.client-quotation-heading { gap: 8px; } }

@@ -119,6 +119,7 @@ pub fn apply(state: &AppState, settings: &DesktopSettings) -> Result<(), String>
     let mut router = state.agent.router.lock().map_err(|e| e.to_string())?;
     let mut glm = state.agent.glm.lock().map_err(|e| e.to_string())?;
     router.models = models;
+    router.profile_fallback_ids = Some(settings.profiles.iter().filter(|profile| profile.fallback).map(|profile| profile.id.clone()).collect());
     glm.config = config;
     glm.isolated_credentials = true;
     if settings.listening.enabled { state.audio_capture.wake_word.enable(Some(settings.listening.sensitivity)); }

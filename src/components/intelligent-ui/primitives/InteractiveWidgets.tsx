@@ -7,7 +7,7 @@
  */
 
 import React, { useState } from "react"
-import { Sparkles, ArrowUpDown, RotateCw, CheckCircle2 } from "lucide-react"
+import { Sparkles, ArrowUpDown, RotateCw } from "lucide-react"
 
 export const FlashcardPrimitive: React.FC<{
   question: string
@@ -17,62 +17,60 @@ export const FlashcardPrimitive: React.FC<{
   const [isFlipped, setIsFlipped] = useState(false)
 
   return (
-    <div
-      onClick={() => setIsFlipped(!isFlipped)}
-      className="group/flashcard w-full h-[180px] [perspective:1000px] cursor-pointer select-none"
+    <button
+      type="button"
+      aria-expanded={isFlipped}
+      onClick={() => setIsFlipped(previous => !previous)}
+      className="group/flashcard w-full h-[180px] rounded-2xl text-left [perspective:1000px] cursor-pointer select-none"
     >
-      <div
-        className={`relative w-full h-full transition-transform duration-500 [transform-style:preserve-3d] ${
+      <span
+        className={`block relative w-full h-full transition-transform duration-180 ease-[var(--ease-friday)] [transform-style:preserve-3d] ${
           isFlipped ? "[transform:rotateY(180deg)]" : ""
         }`}
       >
         {/* FRONT SIDE (Question) */}
-        <div className="absolute inset-0 w-full h-full rounded-2xl border border-black/10 dark:border-white/10 bg-[hsl(var(--surface-raised))] p-5 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] flex flex-col justify-between [backface-visibility:hidden]">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[hsl(var(--signal))]/10 text-[hsl(var(--signal))] border border-[hsl(var(--signal))]/20">
+        <span aria-hidden={isFlipped} className="absolute inset-0 w-full h-full rounded-2xl border border-[hsl(var(--line))] bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] flex flex-col justify-between [backface-visibility:hidden]">
+          <span className="flex items-center justify-between">
+            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded-lg text-[hsl(var(--muted))] border border-[hsl(var(--line))]">
               {category}
             </span>
             <span className="text-[11px] font-mono text-[hsl(var(--muted))] flex items-center gap-1">
               <RotateCw className="size-3" />
               <span>Flip card</span>
             </span>
-          </div>
+          </span>
 
-          <div className="my-auto">
-            <h4 className="text-sm font-semibold text-[hsl(var(--ink))] leading-relaxed">
+          <span className="my-auto">
+            <span className="text-sm font-semibold text-[hsl(var(--ink))] leading-relaxed">
               {question}
-            </h4>
-          </div>
+            </span>
+          </span>
 
-          <div className="text-[10.5px] font-mono text-[hsl(var(--muted))] text-right">
-            Click to reveal answer →
-          </div>
-        </div>
+          <span className="text-[10.5px] font-mono text-[hsl(var(--muted))] text-right">
+            Reveal answer →
+          </span>
+        </span>
 
         {/* BACK SIDE (Answer) */}
-        <div className="absolute inset-0 w-full h-full rounded-2xl border border-[hsl(var(--signal))]/30 bg-black/40 dark:bg-black/60 p-5 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] flex flex-col justify-between [transform:rotateY(180deg)] [backface-visibility:hidden]">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-[hsl(var(--success))]/10 text-[hsl(var(--success))] border border-[hsl(var(--success))]/20">
+        <span aria-hidden={!isFlipped} className="absolute inset-0 w-full h-full rounded-2xl border border-[hsl(var(--line))] bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] flex flex-col justify-between [transform:rotateY(180deg)] [backface-visibility:hidden]">
+          <span className="flex items-center justify-between">
+            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded-lg text-[hsl(var(--muted))] border border-[hsl(var(--line))]">
               Answer & Insight
             </span>
-            <span className="text-[11px] font-mono text-[hsl(var(--signal))] flex items-center gap-1">
-              <CheckCircle2 className="size-3" />
-              <span>Verified</span>
-            </span>
-          </div>
+          </span>
 
-          <div className="my-auto">
-            <p className="text-xs text-[hsl(var(--ink))] leading-relaxed font-sans">
+          <span className="my-auto">
+            <span className="text-xs text-[hsl(var(--ink))] leading-relaxed font-sans">
               {answer}
-            </p>
-          </div>
+            </span>
+          </span>
 
-          <div className="text-[10.5px] font-mono text-[hsl(var(--muted))] text-right">
-            ← Click to flip back
-          </div>
-        </div>
-      </div>
-    </div>
+          <span className="text-[10.5px] font-mono text-[hsl(var(--muted))] text-right">
+            ← Show question
+          </span>
+        </span>
+      </span>
+    </button>
   )
 }
 
@@ -81,9 +79,9 @@ export const CelebrationPrimitive: React.FC<{
   message?: string
 }> = ({ title, message }) => {
   return (
-    <div className="w-full p-4 rounded-2xl border border-[hsl(var(--signal))]/30 bg-[hsl(var(--signal))]/5 flex items-center gap-3.5 shadow-sm">
-      <div className="p-2 rounded-xl bg-[hsl(var(--signal))]/15 text-[hsl(var(--signal))] border border-[hsl(var(--signal))]/30 shrink-0">
-        <Sparkles className="size-5 animate-spin" />
+    <div className="w-full p-4 rounded-2xl border border-[hsl(var(--line))] bg-[hsl(var(--surface-raised))] flex items-center gap-4 shadow-sm">
+      <div className="p-2 rounded-lg text-[hsl(var(--success))] border border-[hsl(var(--line))] shrink-0">
+        <Sparkles className="size-5" aria-hidden />
       </div>
       <div className="space-y-0.5">
         <h4 className="text-xs font-semibold text-[hsl(var(--ink))] tracking-tight">
@@ -142,13 +140,14 @@ export const TablePrimitive: React.FC<{
               {headers.map((h, i) => (
                 <th
                   key={i}
-                  onClick={() => handleSort(i)}
-                  className="px-3.5 py-2.5 font-semibold text-[hsl(var(--ink))] cursor-pointer hover:bg-white/5 select-none"
+                  scope="col"
+                  aria-sort={sortCol === i ? sortAsc ? "ascending" : "descending" : "none"}
+                  className="font-semibold text-[hsl(var(--ink))] select-none"
                 >
-                  <div className="flex items-center gap-1.5">
+                  <button type="button" onClick={() => handleSort(i)} className="flex w-full items-center gap-2 rounded-lg p-2 text-left hover:bg-white/5 cursor-pointer">
                     <span>{h}</span>
-                    <ArrowUpDown className="size-3 text-[hsl(var(--muted))]" />
-                  </div>
+                    <ArrowUpDown aria-hidden className="size-3 text-[hsl(var(--muted))]" />
+                  </button>
                 </th>
               ))}
             </tr>
@@ -157,7 +156,7 @@ export const TablePrimitive: React.FC<{
             {sortedRows.map((row, rIdx) => (
               <tr
                 key={rIdx}
-                className="border-b border-black/5 dark:border-white/5 hover:bg-black/5 dark:hover:bg-white/[0.03] transition-colors last:border-0"
+                className="border-b border-black/5 dark:border-white/5 hover:bg-black/5 dark:hover:bg-white/[0.03] last:border-0"
               >
                 {row.map((cell, cIdx) => (
                   <td

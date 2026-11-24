@@ -68,6 +68,7 @@ import {
 export interface IntelligentUIRendererProps {
   code: string
   className?: string
+  streaming?: boolean
 }
 
 class GeneratedViewBoundary extends React.Component<{ code: string; children: React.ReactNode }, { failed: boolean }> {
@@ -79,18 +80,27 @@ class GeneratedViewBoundary extends React.Component<{ code: string; children: Re
   }
 }
 
-export function IntelligentUIRenderer({ code, className }: IntelligentUIRendererProps) {
+export function IntelligentUIRenderer({ code, className, streaming = false }: IntelligentUIRendererProps) {
   const previous = React.useRef<string | null>(null)
   const checked = useMemo(() => {
     const inspection = inspectOpenUISource(code)
     if (!inspection.complete) return inspection
-    try { const parsed = parseOpenUILang(code); return parsed.rootNode ? { complete: true, error: parsed.errors.length ? `Some parts could not be read: ${parsed.errors[0]}` : undefined } : { complete: false, error: parsed.errors[0] || "No valid root view was found. Open the source to repair it." } }
-    catch { return { complete: false, error: "The generated source could not be parsed. Open the source to repair it." } }
+    try {
+      const parsed = parseOpenUILang(code)
+      return parsed.status === "complete" && parsed.rootNode
+        ? { status: "complete" as const, complete: true }
+        : { status: parsed.status, complete: false, error: parsed.errors[0] || "No valid root view was found. Open the source to repair it." }
+    } catch {
+      return { status: "invalid" as const, complete: false, error: "The generated source could not be parsed. Open the source to repair it." }
+    }
   }, [code])
   React.useEffect(() => { if (checked.complete) previous.current = code }, [code, checked.complete])
   const visible = checked.complete ? code : previous.current
+  const error = checked.status === "incomplete"
+    ? streaming ? "Building the generated view…" : "This generated view could not be completed. Its source is available to inspect or repair."
+    : checked.error
   return <div className="openui-surface">
-    {checked.error && <div className="wb-panel-stack" role="status"><p>{checked.error}</p><Button variant="outline" onClick={() => openIntelligentSurface(code)}>Open source in workspace</Button><details><summary>View source</summary><pre>{code}</pre></details></div>}
+    {error && <div className="wb-panel-stack" role={streaming ? "status" : "alert"}><p>{error}</p><Button variant="outline" onClick={() => openIntelligentSurface(code)}>Open source in workspace</Button><details><summary>View source</summary><pre>{code}</pre></details></div>}
     {visible && <GeneratedViewBoundary key={visible} code={visible}><IntelligentUIContent code={visible} className={className} /></GeneratedViewBoundary>}
   </div>
 }
@@ -102,6 +112,7 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
   const [showRawCode, setShowRawCode] = useState(false)
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState("")
+  const [actionStatus, setActionStatus] = useState("")
 
   // Parse OpenUI program
   const program = useMemo(() => parseOpenUILang(code), [code])
@@ -170,7 +181,7 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
       // Handle Function Call
       if ("type" in val && val.type === "fn") {
         const fn = val as OpenUIFunctionCall
-        const evalArgs = fn.args.map((a) => evaluate(a, visitedRefs))
+        const evalArgs = fn.args.map((a) => evaluate(a, new Set(visitedRefs)))
         const fnName = fn.name.toLowerCase()
 
         // 1. @Payment(amount, rate, years) -> monthly loan amortization
@@ -259,11 +270,9 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
           return evalArgs.map((a) => String(a ?? "")).join("")
         }
 
-        // 6. @CopyToClipboard(text)
+        // Actions are never evaluated as values, including nested expressions.
         if (fnName === "@copytoclipboard") {
-          const text = String(evalArgs[0] || "")
-          navigator.clipboard.writeText(text).catch(() => {})
-          return true
+          return null
         }
 
         return evalArgs[0] ?? null
@@ -273,6 +282,41 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
     },
     [stateValues, program.declarations]
   )
+
+  // Preserve action syntax until a user event. A reference may name an action,
+  // but must never turn into an eagerly evaluated clipboard write.
+  const resolveAction = useCallback((value: OpenUIValue | undefined): OpenUIFunctionCall | string | null => {
+    const visited = new Set<string>()
+    let current = value
+    while (current && typeof current === "object" && !Array.isArray(current) && current.type === "ref") {
+      const name = (current as OpenUIReference).name
+      if (name.startsWith("$")) return program.stateVariables.has(name) ? name : null
+      if (visited.has(name)) return null
+      visited.add(name)
+      current = program.declarations.get(name)
+    }
+    if (typeof current === "string" && current.startsWith("$") && program.stateVariables.has(current)) return current
+    if (current && typeof current === "object" && !Array.isArray(current) && current.type === "fn") {
+      const fn = current as OpenUIFunctionCall
+      if (fn.name.toLowerCase() === "@copytoclipboard" && fn.args.length === 1) return fn
+    }
+    return null
+  }, [program])
+
+  const runAction = useCallback(async (action: OpenUIFunctionCall | string) => {
+    setCopyError("")
+    setActionStatus("")
+    if (typeof action === "string") {
+      updateState(action, true)
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(String(evaluate(action.args[0]) ?? ""))
+      setActionStatus("Copied to clipboard.")
+    } catch {
+      setCopyError("Could not copy. Select the displayed text to copy it.")
+    }
+  }, [evaluate, updateState])
 
   /**
    * Helper to retrieve property from named props or positional args with fallback.
@@ -625,20 +669,16 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
         // Controls: Button
         if (compName === "button") {
           const label = getProp<string>(compNode, ["label", "title", "text"], 0, "Action")
-          const action = getProp<unknown>(compNode, ["action", "onClick"], 1, undefined)
+          const action = resolveAction(compNode.props?.action ?? compNode.props?.onClick ?? rawArgs[1])
           const variant = getProp<"primary" | "secondary" | "danger" | "ghost">(compNode, ["variant"], 2, "primary")
           return (
             <ButtonPrimitive
               key={indexKey}
               label={label}
               variant={variant}
-              onClick={() => {
-                if (typeof action === "function") {
-                  // Execute
-                } else if (typeof action === "string" && action.startsWith("$")) {
-                  updateState(action, true)
-                }
-              }}
+              disabled={action === null}
+              title={action === null ? "This generated action is not supported." : undefined}
+              onClick={() => { if (action !== null) void runAction(action) }}
             />
           )
         }
@@ -909,7 +949,7 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
 
       return null
     },
-    [evaluate, getProp, stateValues, updateState]
+    [evaluate, getProp, stateValues, updateState, resolveAction, runAction]
   )
 
   return (
@@ -961,7 +1001,7 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
             onClick={() => setShowRawCode(!showRawCode)}
             title="Toggle OpenUI Lang source view"
             aria-label="Toggle raw source code"
-            className={`px-2 py-1 rounded text-[10px] font-mono border transition-colors cursor-pointer flex items-center gap-1 ${
+            className={`px-2 py-1 rounded-lg text-[10px] font-mono border cursor-pointer flex items-center gap-1 ${
               showRawCode
                 ? "bg-white/10 text-[hsl(var(--ink))] border-white/20"
                 : "border-black/10 dark:border-white/10 bg-black/20 text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))]"
@@ -975,6 +1015,8 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
 
       {/* Raw OpenUI Lang Spec drawer if toggled */}
       {copyError && <p role="alert" className="wb-error">{copyError}</p>}
+      {program.repairs.length > 0 && <p role="status" className="px-4 py-2 text-xs text-[hsl(var(--muted))]">A formatting issue was repaired for this preview. The original source remains available.</p>}
+      {actionStatus && <p role="status" className="px-4 py-2 text-xs text-[hsl(var(--muted))]">{actionStatus}</p>}
       {showRawCode && (
         <div className="p-3 bg-black/60 border-b border-white/[0.08] overflow-x-auto">
           <div className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--muted))] mb-1.5">

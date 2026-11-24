@@ -17,6 +17,7 @@ import { useDailyWork } from "@/lib/daily-work";
 import { openWorkRecord, resumeProject } from "@/lib/work-navigation";
 import { workspaceRoutes } from "@/surfaces/console/navigation";
 import { useWindowMode } from "@/lib/window-mode";
+import { useWorkbench } from "@/lib/workbench";
 import { toast } from "sonner";
 import { ArrowUpRight, FolderOpen, MessageSquare, FileText, Settings2, Clock, Puzzle, Zap, MapPin } from "lucide-react";
 
@@ -81,6 +82,13 @@ export function Palette({
   };
 
   const defaultActions: PaletteAction[] = useMemo(() => [
+    { id: "cmd-stop-all", label: "Stop everything", group: "Actions", keywords: "panic cancel pause automations speech", shortcut: "Ctrl+Alt+Shift+F", run: () => { void useFriday.getState().killSwitch() } },
+    { id: "cmd-workspace-files", label: "Open workspace files", group: "Actions", keywords: "file browse import", run: () => window.dispatchEvent(new Event("friday:choose-workspace-files")) },
+    { id: "cmd-workspace-explorer", label: "Show or hide project explorer", group: "Actions", keywords: "files folders sidebar", run: () => { const state = useWorkbench.getState(); state.configure({ explorer: !state.layout.explorer }) } },
+    { id: "cmd-workspace-horizontal", label: "Split side by side", group: "Actions", keywords: "layout horizontal panes", run: () => useWorkbench.getState().configure({ direction: "horizontal", maximized: "none" }) },
+    { id: "cmd-workspace-vertical", label: "Split top and bottom", group: "Actions", keywords: "layout vertical panes", run: () => useWorkbench.getState().configure({ direction: "vertical", maximized: "none" }) },
+    { id: "cmd-workspace-save", label: "Save layout", group: "Actions", keywords: "workspace panes", run: () => useWorkbench.getState().saveLayout() },
+    { id: "cmd-workspace-restore", label: "Restore layout", group: "Actions", keywords: "workspace panes", run: () => useWorkbench.getState().restoreLayout() },
     { id: "cmd-fullscreen", label: fullscreen ? "Exit fullscreen" : "Enter fullscreen", group: "Actions", shortcut: "F11", run: () => { void useWindowMode.getState().toggleFullscreen() } },
     { id: "cmd-control-room", label: "Open spatial control room", group: "Navigation", shortcut: "Ctrl+Shift+F11", run: () => window.dispatchEvent(new CustomEvent("friday:trigger-hud-boot")) },
     { id: "daily-capture", label: "Quick capture", group: "Actions", shortcut: preferences.shortcut, run: () => useDailyWork.getState().openCapture() },

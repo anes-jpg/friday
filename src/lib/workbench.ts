@@ -18,13 +18,20 @@ const layoutSchema = z.object({
   maximized: z.enum(["none", "main", "side"]).default("none"),
 })
 const sessionSchema = z.object({
+  snapshots: z.array(z.object({
+    id: z.string().min(1).max(100), name: z.string().trim().min(1).max(80), createdAt: z.string(),
+    projectId: z.string().nullable(), projectRoot: z.string().nullable(), layout: layoutSchema,
+    tabs: z.array(z.object({ id: z.string(), pane: z.enum(["main", "side"]) })).max(40),
+    mainId: z.string().nullable(), sideId: z.string().nullable(), selectedSkills: z.array(z.string()).max(100),
+  })).max(20).default([]),
   version: z.literal(1), documents: z.array(documentSchema).max(40), closed: z.array(documentSchema).max(10),
   mainId: z.string().nullable(), sideId: z.string().nullable(), layout: layoutSchema,
   savedLayout: layoutSchema.optional(), selectedSkills: z.array(z.string()).default([]),
 })
 type Session = z.infer<typeof sessionSchema>
+export type WorkspaceSnapshot = Session["snapshots"][number]
 const key = "friday-workbench-v1"
-export const emptyWorkbench = (): Session => ({ version: 1, documents: [], closed: [], mainId: null, sideId: null, layout: layoutSchema.parse({}), selectedSkills: [] })
+export const emptyWorkbench = (): Session => ({ version: 1, documents: [], closed: [], mainId: null, sideId: null, layout: layoutSchema.parse({}), selectedSkills: [], snapshots: [] })
 export function restoreWorkbench(raw: string | null): Session {
   if (!raw) return emptyWorkbench()
   const parsed = sessionSchema.parse(JSON.parse(raw))
@@ -49,6 +56,9 @@ interface WorkbenchStore extends Session {
   configure: (patch: Partial<Session["layout"]>) => void
   saveLayout: () => void
   restoreLayout: () => void
+  saveSnapshot: (name: string, projectId: string | null, projectRoot: string | null) => WorkspaceSnapshot
+  restoreSnapshot: (id: string, projectId: string | null, projectRoot: string | null) => void
+  removeSnapshot: (id: string) => void
   selectSkill: (id: string, selected: boolean) => void
 }
 function initial() {
@@ -56,6 +66,16 @@ function initial() {
   catch { return { ...emptyWorkbench(), storageError: "Saved panes could not be read. The saved session has been kept; export it before resetting it." } }
 }
 export const useWorkbench = create<WorkbenchStore>((set, get) => {
+  const durableCommit = (patch: Partial<Session>) => {
+    if (get().storageError?.startsWith("Saved panes")) throw new Error(get().storageError || "Saved panes could not be read.")
+    try { localStorage.setItem(key, JSON.stringify(sessionSchema.parse({ ...get(), ...patch }))) }
+    catch (failure) {
+      const message = "Workspace snapshot could not be saved. Existing snapshots and drafts have been kept."
+      set({ storageError: message })
+      throw new Error(message, { cause: failure })
+    }
+    set({ ...patch, storageError: null })
+  }
   const commit = (patch: Partial<Session>) => {
     const next = { ...get(), ...patch }
     // Keep edits in memory even if storage is full; the error remains visible.
@@ -92,6 +112,32 @@ export const useWorkbench = create<WorkbenchStore>((set, get) => {
     configure: patch => commit({ layout: layoutSchema.parse({ ...get().layout, ...patch }) }),
     saveLayout: () => commit({ savedLayout: get().layout }),
     restoreLayout: () => commit({ layout: get().savedLayout || layoutSchema.parse({}) }),
+    saveSnapshot: (name, projectId, projectRoot) => {
+      if (get().snapshots.length >= 20) throw new Error("Remove a snapshot before saving more than 20.")
+      const state = get(), tabs = state.documents.filter(document => (document.projectId || null) === projectId)
+      const snapshot = sessionSchema.shape.snapshots.removeDefault().element.parse({ id: crypto.randomUUID(), name, projectId, projectRoot, createdAt: new Date().toISOString(),
+        layout: structuredClone(state.layout), tabs: tabs.map(({ id, pane }) => ({ id, pane })),
+        mainId: tabs.some(tab => tab.id === state.mainId) ? state.mainId : null, sideId: tabs.some(tab => tab.id === state.sideId) ? state.sideId : null,
+        selectedSkills: [...state.selectedSkills] })
+      durableCommit({ snapshots: [...state.snapshots, snapshot] })
+      return snapshot
+    },
+    restoreSnapshot: (id, projectId, projectRoot) => {
+      const state = get(), snapshot = state.snapshots.find(candidate => candidate.id === id)
+      if (!snapshot) throw new Error("This snapshot no longer exists.")
+      if (snapshot.projectId !== projectId || snapshot.projectRoot !== projectRoot) throw new Error("This snapshot belongs to a different project or folder.")
+      const documents = state.documents.map(document => {
+        const tab = snapshot.tabs.find(candidate => candidate.id === document.id)
+        return tab && (document.projectId || null) === projectId ? { ...document, pane: tab.pane } : document
+      })
+      const selection = (selected: string | null, previous: string | null, pane: "main" | "side") =>
+        documents.find(document => document.id === selected && document.pane === pane)?.id
+          ?? documents.find(document => document.id === previous && document.pane === pane)?.id
+          ?? documents.find(document => document.pane === pane)?.id ?? null
+      durableCommit({ documents, layout: structuredClone(snapshot.layout), mainId: selection(snapshot.mainId, state.mainId, "main"),
+        sideId: selection(snapshot.sideId, state.sideId, "side"), selectedSkills: [...snapshot.selectedSkills] })
+    },
+    removeSnapshot: id => durableCommit({ snapshots: get().snapshots.filter(snapshot => snapshot.id !== id) }),
     selectSkill: (id, selected) => commit({ selectedSkills: selected ? [...new Set([...get().selectedSkills, id])] : get().selectedSkills.filter(s => s !== id) }),
   }
 })

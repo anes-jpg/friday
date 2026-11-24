@@ -1,0 +1,181 @@
+.light-conversation {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: var(--light-text, #282d37);
+  font-family: "Segoe UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  container: light-conversation / inline-size;
+}
+
+.light-conversation button { font: inherit; cursor: pointer; transition: transform 180ms cubic-bezier(.22, 1, .36, 1), opacity 180ms cubic-bezier(.22, 1, .36, 1); }
+.light-conversation button:disabled { opacity: .42; cursor: default; }
+.light-conversation button:focus-visible,
+.light-conversation textarea:focus-visible,
+.light-conversation input:focus-visible { outline: 2px solid var(--light-accent, #7058ca); outline-offset: 3px; }
+.light-conversation button:active:not(:disabled) { transform: translateY(1px); }
+.light-conversation .light-conversation-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 40px 32px 32px; scrollbar-width: thin; }
+.light-conversation .light-conversation-welcome { width: min(100%, 720px); margin: 0 auto; }
+.light-conversation .light-welcome-greeting { text-align: center; margin: 8px 0 32px; }
+.light-conversation .light-friday-dots { display: block; width: 48px; height: 48px; color: var(--light-muted, #626b78); flex-shrink: 0; }
+.light-conversation .light-welcome-greeting .light-friday-dots { margin: 0 auto 20px; }
+.light-conversation .light-friday-dots.is-active { color: var(--light-accent, #7058ca); }
+.light-conversation .light-welcome-greeting h1 { margin: 0; font-family: Manrope, "Segoe UI", sans-serif; font-size: 36px; line-height: 1.2; letter-spacing: -.035em; font-weight: 400; }
+.light-conversation .light-welcome-greeting > p { margin: 12px 0 0; color: var(--light-muted, #626b78); font-size: 17px; }
+.light-conversation .light-composer-group { width: 100%; }
+.light-conversation .light-composer { padding: 18px 18px 12px; border: 1px solid var(--light-border, #e4e7ec); border-radius: 16px; background: var(--light-surface, #fff); box-shadow: 0 8px 24px -16px rgb(32 40 55 / .2); }
+.light-conversation .light-composer:focus-within { border-color: var(--light-accent, #7058ca); }
+.light-conversation .light-composer textarea { display: block; width: 100%; min-height: 70px; max-height: 160px; padding: 0 2px 12px; resize: vertical; border: 0; border-radius: 0; background: transparent; color: var(--light-text, #282d37); font: 15px/1.6 "Segoe UI", sans-serif; outline: none; }
+.light-conversation .light-composer textarea:focus-visible { outline: none; }
+.light-conversation .light-composer textarea::placeholder { color: var(--light-muted, #626b78); opacity: 1; }
+.light-conversation .light-composer-actions,
+.light-conversation .light-composer-actions > div { display: flex; align-items: center; gap: 8px; }
+.light-conversation .light-composer-actions { justify-content: space-between; }
+.light-conversation .light-icon-control { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 8px; border: 0; border-radius: 8px; background: transparent; color: var(--light-muted, #626b78); }
+.light-conversation .light-icon-control:hover { background: var(--light-bg, #f6f7f9); color: var(--light-text, #282d37); }
+.light-conversation .light-voice-control { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 8px; color: var(--light-muted, #626b78); background: transparent; font-size: 13px; }
+.light-conversation .light-voice-control:hover { background: var(--light-bg, #f6f7f9); }
+.light-conversation .light-send-control { display: grid; place-items: center; width: 40px; height: 40px; padding: 8px; border: 0; border-radius: 8px; color: #fff; background: var(--light-accent, #7058ca); }
+.light-conversation .light-demo-note { margin: 10px 0 0; color: var(--light-muted, #626b78); text-align: center; font-size: 12px; line-height: 1.5; }
+.light-conversation .light-context-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.light-conversation .light-context-chips > span,
+.light-conversation .light-context-chips > button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid var(--light-border, #e4e7ec); border-radius: 8px; background: var(--light-bg, #f6f7f9); color: var(--light-muted, #626b78); font-size: 12px; }
+.light-conversation .light-practical-starts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 24px 0 36px; }
+.light-conversation .light-practical-starts > button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 48px; padding: 12px; border: 1px solid var(--light-border, #e4e7ec); border-radius: 8px; color: var(--light-text, #282d37); background: var(--light-surface, #fff); font-size: 14px; white-space: nowrap; }
+.light-conversation .light-practical-starts > button:hover { background: var(--light-bg, #f6f7f9); }
+.light-conversation .light-practical-starts svg { color: var(--light-muted, #626b78); }
+.light-conversation .light-recent-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.light-conversation .light-recent-heading h2 { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 600; }
+.light-conversation .light-recent-heading > button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 0; border: 0; border-radius: 8px; background: transparent; color: var(--light-muted, #626b78); font-size: 13px; }
+.light-conversation .light-recent-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 4px; border: 0; border-bottom: 1px solid var(--light-border, #e4e7ec); background: transparent; text-align: left; color: var(--light-text, #282d37); }
+.light-conversation .light-recent-row:hover { background: var(--light-surface, #fff); }
+.light-conversation .light-recent-icon { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border: 1px solid var(--light-border, #e4e7ec); border-radius: 8px; background: var(--light-surface, #fff); color: var(--light-muted, #626b78); }
+.light-conversation .light-recent-row > span:nth-child(2),
+.light-conversation .light-result-file > span:nth-child(2) { flex: 1; min-width: 0; }
+.light-conversation .light-recent-row strong,
+.light-conversation .light-result-file strong { display: block; font-size: 14px; font-weight: 500; }
+.light-conversation .light-recent-row small,
+.light-conversation .light-result-file small { display: block; color: var(--light-muted, #626b78); font-size: 12px; margin-top: 3px; }
+.light-conversation .light-recent-row > svg { color: var(--light-muted, #626b78); }
+
+.light-conversation .light-turns { width: min(100%, 760px); margin: 0 auto; }
+.light-conversation .light-turn + .light-turn { margin-top: 36px; }
+.light-conversation .light-heard { width: fit-content; max-width: 88%; padding: 16px 20px; margin: 0 0 24px auto; border: 1px solid var(--light-border, #e4e7ec); border-radius: 16px; background: var(--light-surface, #fff); }
+.light-conversation .light-heard > div { display: flex; align-items: center; gap: 10px; color: var(--light-muted, #626b78); font-size: 12px; }
+.light-conversation .light-heard small { font-size: 12px; }
+.light-conversation .light-heard p { margin: 6px 0 0; font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.light-conversation .light-heard-files { display: flex; align-items: center; gap: 6px; color: var(--light-muted, #626b78); margin-top: 10px; }
+.light-conversation .light-reply-heading { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; }
+.light-conversation .light-reply-heading .light-friday-dots { width: 26px; height: 26px; }
+.light-conversation .light-reply-heading strong { font-weight: 600; font-size: 14px; }
+.light-conversation .light-reply-heading > span { margin-left: 3px; color: var(--light-muted, #626b78); font-size: 12px; }
+.light-conversation .light-task-plan { padding: 18px 20px; border: 1px solid var(--light-border, #e4e7ec); border-radius: 16px; background: var(--light-surface, #fff); }
+.light-conversation .light-task-plan-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.light-conversation .light-task-plan-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
+.light-conversation .light-task-plan-heading > span { font-size: 12px; color: var(--light-muted, #626b78); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.light-conversation .light-task-plan ol { display: flex; flex-direction: column; gap: 13px; list-style: none; padding: 0; margin: 18px 0 0; }
+.light-conversation .light-task-plan li { display: flex; align-items: flex-start; gap: 9px; color: var(--light-muted, #626b78); font-size: 14px; line-height: 1.6; }
+.light-conversation .light-step-mark { display: grid; place-items: center; flex-shrink: 0; width: 17px; height: 20px; margin-top: 1px; }
+.light-conversation .light-step-mark > span { display: block; width: 5px; height: 5px; border-radius: 50%; background: #a1a7b1; }
+.light-conversation .light-task-plan li.is-doing { color: var(--light-text, #282d37); }
+.light-conversation .light-task-plan li.is-doing .light-step-mark > span { width: 7px; height: 7px; background: var(--light-accent, #7058ca); }
+.light-conversation .light-task-plan li.is-complete .light-step-mark { color: var(--light-text, #282d37); }
+.light-conversation .light-task-plan li > small { margin-left: auto; color: var(--light-accent, #7058ca); font-size: 12px; padding-top: 2px; }
+.light-conversation .light-text-control { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 0; border: 0; border-radius: 8px; background: transparent; color: var(--light-muted, #626b78); font-size: 13px; }
+.light-conversation .light-text-control:hover { color: var(--light-text, #282d37); }
+.light-conversation .light-task-plan > .light-text-control { margin-top: 16px; }
+.light-conversation .light-task-result,
+.light-conversation .light-cancelled-result { margin-top: 24px; }
+.light-conversation .light-task-result > h2,
+.light-conversation .light-cancelled-result > h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.light-conversation .light-task-result > p,
+.light-conversation .light-cancelled-result > p { margin: 0 0 14px; color: var(--light-muted, #626b78); font-size: 14px; line-height: 1.7; }
+.light-conversation .light-result-file { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; margin-bottom: 10px; border: 1px solid var(--light-border, #e4e7ec); border-radius: 16px; background: var(--light-surface, #fff); color: var(--light-text, #282d37); text-align: left; }
+.light-conversation .light-result-file:hover { border-color: #bac1cc; }
+.light-conversation .light-conversation-footer { flex-shrink: 0; width: min(100%, 824px); margin: 0 auto; padding: 12px 32px 20px; }
+
+.light-conversation .light-conversation-dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 24px; color: var(--light-text, #282d37); background: var(--light-surface, #fff); border: 1px solid var(--light-border, #e4e7ec); border-radius: 16px; box-shadow: 0 20px 40px -15px rgb(0 0 0 / .35); overflow-y: auto; }
+.light-conversation .light-conversation-dialog::backdrop { background: rgb(35 41 52 / .36); }
+.light-conversation .light-dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.light-conversation .light-dialog-heading h2 { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; }
+.light-conversation .light-dialog-description { margin: 12px 0 20px; color: var(--light-muted, #626b78); font-size: 14px; line-height: 1.7; }
+.light-conversation .light-demo-files { display: flex; flex-direction: column; gap: 8px; }
+.light-conversation .light-demo-files label { display: flex; align-items: center; gap: 12px; padding: 14px 12px; border: 1px solid var(--light-border, #e4e7ec); border-radius: 8px; cursor: pointer; }
+.light-conversation .light-demo-files input { accent-color: var(--light-accent, #7058ca); width: 16px; height: 16px; margin: 0; }
+.light-conversation .light-demo-files label > svg { color: var(--light-muted, #626b78); flex-shrink: 0; }
+.light-conversation .light-demo-files strong { display: block; font-size: 14px; font-weight: 500; }
+.light-conversation .light-demo-files small { display: block; margin-top: 3px; font-size: 12px; color: var(--light-muted, #626b78); }
+.light-conversation .light-dialog-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.light-conversation .light-primary-control,
+.light-conversation .light-secondary-control { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 14px; border: 1px solid var(--light-border, #e4e7ec); border-radius: 8px; font-size: 14px; }
+.light-conversation .light-primary-control { color: #fff; background: var(--light-accent, #7058ca); border-color: var(--light-accent, #7058ca); }
+.light-conversation .light-secondary-control { color: var(--light-text, #282d37); background: var(--light-surface, #fff); }
+.light-conversation .light-draft-items { padding-left: 22px; margin: 0; }
+.light-conversation .light-draft-items li { padding-left: 6px; margin-bottom: 18px; font-size: 15px; line-height: 1.75; }
+.light-conversation .light-draft-disclaimer { margin: 24px 0 0; padding-top: 16px; border-top: 1px solid var(--light-border, #e4e7ec); color: var(--light-muted, #626b78); font-size: 12px; line-height: 1.6; }
+.light-conversation .light-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+@media (max-width: 1100px) {
+  .light-conversation .light-conversation-scroll { padding: 32px 24px; }
+  .light-conversation .light-practical-starts { gap: 8px; }
+  .light-conversation .light-practical-starts > button { gap: 7px; padding: 10px 8px; font-size: 13px; }
+  .light-conversation .light-conversation-footer { padding-inline: 24px; }
+}
+
+@media (max-width: 600px) {
+  .light-conversation .light-conversation-scroll { padding: 24px 16px; }
+  .light-conversation .light-welcome-greeting { margin: 0 0 24px; }
+  .light-conversation .light-welcome-greeting .light-friday-dots { margin-bottom: 16px; width: 40px; height: 40px; }
+  .light-conversation .light-welcome-greeting h1 { font-size: 32px; }
+  .light-conversation .light-welcome-greeting > p { font-size: 16px; }
+  .light-conversation .light-composer { padding: 14px 14px 10px; }
+  .light-conversation .light-practical-starts { grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 20px 0 28px; }
+  .light-conversation .light-practical-starts > button { justify-content: flex-start; min-height: 44px; padding: 10px 14px; font-size: 14px; }
+  .light-conversation .light-demo-note { font-size: 11px; }
+  .light-conversation .light-heard { max-width: 95%; padding: 14px 16px; }
+  .light-conversation .light-task-plan { padding: 16px; }
+  .light-conversation .light-task-plan li { font-size: 13px; }
+  .light-conversation .light-task-plan li > small { font-size: 11px; }
+  .light-conversation .light-conversation-footer { padding: 8px 16px 16px; }
+  .light-conversation .light-conversation-dialog { padding: 20px; }
+}
+
+@container light-conversation (max-width: 520px) {
+  .light-conversation .light-conversation-scroll { padding: 24px 16px; }
+  .light-conversation .light-welcome-greeting { margin: 0 0 24px; }
+  .light-conversation .light-welcome-greeting .light-friday-dots { margin: 0 auto 16px; width: 40px; height: 40px; }
+  .light-conversation .light-welcome-greeting h1 { font-size: 32px; }
+  .light-conversation .light-welcome-greeting > p { font-size: 16px; }
+  .light-conversation .light-composer { padding: 14px 14px 10px; }
+  .light-conversation .light-practical-starts { grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 20px 0 28px; }
+  .light-conversation .light-practical-starts > button { justify-content: flex-start; min-height: 44px; padding: 10px 14px; font-size: 14px; }
+  .light-conversation .light-demo-note { font-size: 11px; }
+  .light-conversation .light-heard { max-width: 95%; padding: 14px 16px; }
+  .light-conversation .light-task-plan { padding: 16px; }
+  .light-conversation .light-task-plan li { font-size: 13px; }
+  .light-conversation .light-task-plan li > small { font-size: 11px; }
+  .light-conversation .light-conversation-footer { padding: 8px 16px 16px; }
+}
+
+@media (max-height: 740px) {
+  .light-conversation .light-conversation-scroll { padding-top: 20px; padding-bottom: 20px; }
+  .light-conversation .light-welcome-greeting { margin-top: 0; }
+  @container light-conversation (max-width: 520px) {
+    .light-conversation .light-conversation-scroll { padding: 16px; }
+    .light-conversation .light-welcome-greeting { position: relative; padding-left: 48px; text-align: left; margin-bottom: 20px; }
+    .light-conversation .light-welcome-greeting .light-friday-dots { position: absolute; left: 0; top: 7px; width: 32px; height: 32px; margin: 0; }
+    .light-conversation .light-welcome-greeting > p { margin-top: 6px; font-size: 15px; }
+    .light-conversation .light-composer textarea { min-height: 54px; padding-bottom: 8px; }
+    .light-conversation .light-practical-starts { margin: 16px 0 20px; }
+    .light-conversation .light-recent-heading { margin-bottom: 8px; }
+    .light-conversation .light-recent-row { padding-block: 8px; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .light-conversation button { transition: none; }
+  .light-conversation button:active:not(:disabled) { transform: none; }
+}

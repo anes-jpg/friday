@@ -1,7 +1,9 @@
 .assistant-composer { position:relative; }
 .slash-picker { position:absolute; bottom:calc(100% + 8px); left:0; right:0; z-index:60; border:1px solid hsl(var(--line)); border-radius:16px; background:hsl(var(--surface-raised)); color:hsl(var(--ink)); box-shadow:0 20px 40px -15px rgba(0,0,0,.6); padding:8px; }
 .slash-picker-caption { display:flex; justify-content:space-between; gap:16px; padding:8px; font:10px Consolas,monospace; color:hsl(var(--muted)); }
-.slash-picker [role=listbox] { overflow:auto; max-height:min(320px,40vh); }
+.slash-picker [role=listbox] { overflow:auto; max-height:min(320px,38vh); overscroll-behavior:contain; }
+.talk-composer-wrap { position:relative; z-index:20; }
+@container chat-pane (max-height: 540px) { .slash-picker [role=listbox] { max-height:120px; } }
 .slash-group { display:block; padding:8px; font-size:10px; color:hsl(var(--muted)); }
 .slash-picker [role=option] { display:flex; align-items:center; gap:16px; width:100%; padding:8px; text-align:left; border-radius:8px; background:transparent; border:1px solid transparent; }
 .slash-picker [role=option][aria-selected=true] { background:hsl(var(--surface)); border-color:hsl(var(--line)); }

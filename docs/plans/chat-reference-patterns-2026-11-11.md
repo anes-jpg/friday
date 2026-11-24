@@ -1,0 +1,14 @@
+# Chat reference implementation â€” 11 November 2026
+
+Goal: place the supplied conversation, work-status, tool-history and outbound-draft patterns in FRIDAY's real workflows.
+
+1. Normalize native tool results and restore history by exact saved assistant message and thread. Check mixed failures, missing metadata and delayed hydration ownership.
+2. Add message navigation, factual inline work status and a collapsible tool timeline. Keep the utterance contract, stop control and readable approval diffs. Check both themes, narrow panes and reduced motion.
+3. Adapt the supplied EmailDraft tray to the actual retained client outreach draft. Recipient, subject and body edits use the existing lead draft; copy/download remain local. Check draft preservation and old subjectless text.
+4. Run typecheck, focused tests and a rendered fixture. Parent owns combined production/native checks and final continuity.
+
+Reference lock: user screenshots; DESIGN.md; existing FRIDAY primitives. Parent searched 21st and found MessageScroller (syeddhasnainn,36527), ToolCallCard (affectUI,43126), EmailDraft (affectUI,44435), PermissionGrant (syeddhasnainn,36529). EmailDraft source was retrieved into scratch/connected-apps-2026-11-11/email-draft.upstream.tsx. Further retrieval hit quota; local adaptations use the observed references and existing components. No invented service results, default contacts, send simulation or new dependency. Refero craft guidance supplies focus/form checks; the supplied references dominate the layout.
+
+Risks: history must not overwrite a newer live response; pending plans remain immutable; missing duration/result stays missing; navigation must not restart auto-follow while browsing old messages.
+
+Final reference decisions: MessageScroller supplies the message minimap; FRIDAY retains its existing scroll container and adds a compact selector in narrow panes. The slash loader is static and uses the actual request label. ToolUsed supplies a four-mark source-aware stack and connected rows; provider marks require a matching configured endpoint, otherwise local category icons remain. MCP text content appears in the row with unchanged raw payload behind expansion. PermissionGrant supplies the compact decision heading/consequence and right-aligned confirm/cancel group; Red typed confirmation, Amber expiry and full steps/diff remain. EmailDraft supplies the layered tray and recipient/body editor; subject stays in the existing durable outreach text, and Copy/Download remain truthful local actions. Simulated send/undo, demo recipients/attachments and automatic tone rewrites were omitted. No retrieved ToolUsed/MessageScroller/PermissionGrant source is claimed: catalog metadata and supplied screenshots guide the existing-primitives fallback after the parent’s retrieval quota was exhausted.

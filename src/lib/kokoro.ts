@@ -6,7 +6,7 @@
  * - Web Audio API Studio Broadcast DSP (220Hz chest resonance, 3.2kHz presence, de-essing, dynamic compression)
  * - Conversational human prosody shaping (breath pauses, pitch modulation, contraction normalization)
  * - Real-time audio RMS analyzer driving the 40px reactive Orb
- * - Sub-200ms barge-in cutoff
+ * - Request-owned playback cleanup after barge-in
  */
 
 import type { Emotion, KokoroVoiceId } from "./types"
@@ -179,7 +179,7 @@ export function isAudioActive(): boolean {
   return isAudioPlaying
 }
 
-/** Barge-In: immediately halts ongoing audio buffer playback in <= 50ms */
+/** Stops the current audio source and its level updates. */
 export function stopKokoroAudio() {
   isAudioPlaying = false
   if (animationFrameId !== null) {
@@ -233,6 +233,7 @@ export function playKokoroBuffer(
     // Real-time RMS extraction for Orb level
     const pcmData = new Uint8Array(dsp.analyser.frequencyBinCount)
     const updateLevel = () => {
+      if (currentSourceNode !== source) return
       if (!isAudioPlaying) {
         options.onLevel?.(0)
         return
@@ -250,6 +251,11 @@ export function playKokoroBuffer(
     updateLevel()
 
     source.onended = () => {
+      if (currentSourceNode !== source) {
+        resolve()
+        return
+      }
+      currentSourceNode = null
       isAudioPlaying = false
       if (animationFrameId !== null) {
         cancelAnimationFrame(animationFrameId)

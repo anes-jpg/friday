@@ -6,6 +6,7 @@
 
 import React, { useState, useEffect } from "react"
 import { Play, Pause, RotateCcw } from "lucide-react"
+import { Button } from "@/components/ui/button"
 
 export interface SliderProps {
   label: string
@@ -52,7 +53,7 @@ export const SliderPrimitive: React.FC<SliderProps> = ({
           value={safeVal}
           onChange={(e) => onChange(Number(e.target.value))}
           aria-label={label}
-          className="w-full h-1.5 bg-black/40 dark:bg-white/10 rounded-lg appearance-none cursor-pointer accent-[hsl(var(--signal))]"
+          className="friday-range w-full"
         />
       </div>
 
@@ -68,27 +69,23 @@ export const SliderPrimitive: React.FC<SliderProps> = ({
 export const ButtonPrimitive: React.FC<{
   label: string
   onClick?: () => void
+  disabled?: boolean
+  title?: string
   variant?: "primary" | "secondary" | "ghost" | "danger"
   icon?: React.ReactNode
-}> = ({ label, onClick, variant = "primary", icon }) => {
-  const cls =
-    variant === "secondary"
-      ? "bg-black/20 dark:bg-white/10 text-[hsl(var(--ink))] border-black/10 dark:border-white/10 hover:bg-black/30 dark:hover:bg-white/15"
-      : variant === "danger"
-      ? "bg-rose-500/15 text-rose-400 border-rose-500/30 hover:bg-rose-500/25"
-      : variant === "ghost"
-      ? "bg-transparent text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-white/5 border-transparent"
-      : "bg-white text-black hover:bg-white/90 dark:bg-white dark:text-black dark:hover:bg-white/90 shadow-sm border-transparent"
-
+}> = ({ label, onClick, disabled, title, variant = "primary", icon }) => {
   return (
-    <button
+    <Button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono font-medium border transition-colors cursor-pointer ${cls}`}
+      disabled={disabled}
+      title={title}
+      variant={variant}
+      size="sm"
     >
       {icon}
       <span>{label}</span>
-    </button>
+    </Button>
   )
 }
 
@@ -105,15 +102,16 @@ export const SegmentedControlPrimitive: React.FC<{
           {label}
         </span>
       )}
-      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-black/20 dark:bg-black/40 border border-black/10 dark:border-white/5">
+      <div role="group" aria-label={label || "Options"} className="flex flex-wrap items-center gap-1.5 p-1 rounded-lg bg-black/20 dark:bg-black/40 border border-black/10 dark:border-white/5">
         {options.map((opt) => {
           const isSelected = opt === value
           return (
             <button
               key={opt}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => onChange(opt)}
-              className={`flex-1 min-w-[70px] py-1 px-2.5 rounded-lg text-xs font-mono transition-all text-center cursor-pointer select-none ${
+              className={`flex-1 min-w-[70px] py-1 px-2.5 rounded-lg text-xs font-mono text-center cursor-pointer select-none ${
                 isSelected
                   ? "bg-white text-black dark:bg-white/90 dark:text-black font-semibold shadow-xs"
                   : "text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-white/5"
@@ -152,6 +150,7 @@ export const TimerPrimitive: React.FC<{
 }> = ({ seconds: initialSeconds, label = "Countdown Timer" }) => {
   const [timeLeft, setTimeLeft] = useState(initialSeconds)
   const [isRunning, setIsRunning] = useState(false)
+  const running = isRunning && timeLeft > 0
 
   useEffect(() => {
     if (!isRunning || timeLeft <= 0) return
@@ -179,14 +178,15 @@ export const TimerPrimitive: React.FC<{
         <button
           type="button"
           onClick={() => setIsRunning(!isRunning)}
-          aria-label={isRunning ? "Pause timer" : "Start timer"}
-          className={`p-2 rounded-lg border text-xs font-mono cursor-pointer transition-colors ${
-            isRunning
-              ? "bg-amber-400/10 text-amber-400 border-amber-400/20"
-              : "bg-[hsl(var(--signal))]/10 text-[hsl(var(--signal))] border-[hsl(var(--signal))]/20 hover:bg-[hsl(var(--signal))]/20"
+          aria-label={running ? "Pause timer" : "Start timer"}
+          disabled={timeLeft <= 0}
+          className={`p-2 rounded-lg border text-xs font-mono cursor-pointer ${
+            running
+              ? "bg-[hsl(var(--signal))]/10 text-[hsl(var(--signal))] border-[hsl(var(--signal))]/20"
+              : "bg-[hsl(var(--surface-raised))] text-[hsl(var(--ink))] border-[hsl(var(--line))]"
           }`}
         >
-          {isRunning ? <Pause className="size-4" /> : <Play className="size-4" />}
+          {running ? <Pause className="size-4" /> : <Play className="size-4" />}
         </button>
         <button
           type="button"

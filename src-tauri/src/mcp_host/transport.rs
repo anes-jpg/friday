@@ -4,9 +4,61 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 
 const LIMIT: usize = 2_000_000;
+#[path = "stdio_child.rs"]
+pub(super) mod stdio_child;
+
+#[cfg(all(windows, not(test)))]
+pub(super) fn bootstrap_program() -> Result<std::path::PathBuf, String> {
+    std::env::current_exe().map_err(|_| "MCP launch helper is unavailable".into())
+}
+#[cfg(all(windows, test))]
+pub(super) fn bootstrap_program() -> Result<std::path::PathBuf, String> {
+    static HELPER: std::sync::OnceLock<Result<std::path::PathBuf, String>> =
+        std::sync::OnceLock::new();
+    HELPER
+        .get_or_init(|| {
+            let folder =
+                std::env::temp_dir().join(format!("friday-mcp-gate-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir(&folder).map_err(|e| e.to_string())?;
+            let executable = folder.join("mcp-gate.exe");
+            let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../tests/fixtures/mcp-stdio-gate.rs");
+            let result = std::process::Command::new("rustc")
+                .arg(source)
+                .arg("-o")
+                .arg(&executable)
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !result.status.success() {
+                return Err(format!(
+                    "MCP test gate could not compile: {}",
+                    String::from_utf8_lossy(&result.stderr)
+                ));
+            }
+            Ok(executable)
+        })
+        .clone()
+}
+
+#[cfg(windows)]
+pub struct OwnedTree(pub crate::better_tstack::ProcessTree);
+#[cfg(windows)]
+impl std::fmt::Debug for OwnedTree {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Owned MCP process tree")
+    }
+}
+#[cfg(windows)]
+impl Drop for OwnedTree {
+    fn drop(&mut self) {
+        let _ = self.0.terminate();
+    }
+}
 
 #[derive(Debug)]
 pub struct ChildTransport {
+    #[cfg(windows)]
+    pub tree: OwnedTree,
     pub child: Child,
     pub input: ChildStdin,
     pub output: ChildStdout,
@@ -56,6 +108,12 @@ impl Transport for ChildTransport {
         }
     }
     async fn close(&mut self) -> pmcp::Result<()> {
+        #[cfg(windows)]
+        self.tree
+            .0
+            .terminate_and_wait()
+            .await
+            .map_err(pmcp::Error::Internal)?;
         self.child
             .kill()
             .await

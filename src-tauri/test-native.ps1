@@ -1,6 +1,7 @@
 param(
     [string]$Filter = 'workspace',
-    [string]$ManifestTool = ''
+    [string]$ManifestTool = '',
+    [switch]$IncludeIgnored
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,5 +54,9 @@ Write-Host "Embedding Common Controls v6 into test runner: $testExecutable"
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
-& $testExecutable $Filter --nocapture
+if ($IncludeIgnored) {
+    & $testExecutable $Filter --nocapture --ignored
+} else {
+    & $testExecutable $Filter --nocapture
+}
 exit $LASTEXITCODE

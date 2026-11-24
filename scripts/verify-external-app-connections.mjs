@@ -1,0 +1,88 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { mkdir,writeFile } from "node:fs/promises"
+import { resolve } from "node:path"
+const {chromium}=createRequire(resolve(process.argv[2],"../package.json"))("playwright")
+const browser=await chromium.launch({headless:true,executablePath:process.argv[3]})
+const origin=process.argv[4]
+const output=resolve(process.argv[5] || "scratch/external-app-connections-2026-11-13/rendered")
+const checks=[],errors=[]
+await mkdir(output,{recursive:true})
+const forbidden=["mcp_save","mcp_remove","mcp_connect","mcp_disconnect","mcp_oauth_start","mcp_oauth_open","mcp_oauth_signout","submit_utterance"]
+try {
+  for(const theme of ["bright","dark"])for(const width of [1280,415]){
+    const page=await browser.newPage({viewport:{width,height:900},reducedMotion:"reduce"})
+    page.setDefaultTimeout(15000);page.on("pageerror",error=>errors.push(error.message))
+    await page.goto(`${origin}/tests/fixtures/external-app-connections.html?theme=${theme}`,{waitUntil:"domcontentloaded",timeout:90000})
+    const categories=page.getByRole("group",{name:"Extension category"})
+    const openApps=async()=>{await categories.getByRole("button",{name:"Windows apps",exact:true}).click();await page.getByRole("heading",{name:"Fixture Editor",exact:true}).waitFor()}
+    await openApps()
+    const section=page.getByRole("region",{name:"External app connections",exact:true})
+    await section.getByText("5 saved · 2 connected · 1 connecting · 2 need attention",{exact:true}).waitFor()
+    const accounts=section.getByRole("list",{name:"Saved external connections"})
+    assert.equal(await accounts.getByRole("listitem").count(),5)
+    assert.equal(await accounts.getByText("2 tools · 1 resource · 1 template · 1 prompt",{exact:true}).count(),1)
+    assert.equal(await accounts.getByText("1 tool · 1 resource · 1 template · 1 prompt",{exact:true}).count(),1)
+    const signalColors=await section.evaluate(element=>({connected:Array.from(element.querySelectorAll('.market-status[data-state="connected"]')).map(label=>getComputedStyle(label).color),activity:getComputedStyle(element.querySelector('.market-status[data-state="connecting"]')).color}))
+    assert.ok(signalColors.connected.every(color=>color!==signalColors.activity))
+    const offline=accounts.getByRole("listitem").filter({has:page.getByRole("heading",{name:"Saved documents",exact:true})})
+    assert.equal(await offline.getByText("Saved",{exact:true}).count(),1)
+    assert.equal((await offline.innerText()).includes("7 tools"),false)
+    await page.evaluate(()=>window.externalAppsFixture.setBusy(true))
+    assert.equal(await accounts.getByRole("button").first().isDisabled(),true)
+    await page.evaluate(()=>window.externalAppsFixture.setBusy(false))
+    await accounts.getByRole("listitem").filter({has:page.getByRole("heading",{name:"Shared account",exact:true})}).nth(1).getByRole("button",{name:"Manage Shared account",exact:true}).click()
+    const dialog=page.getByRole("dialog")
+    await dialog.getByText("connected-second tool 0",{exact:true}).waitFor()
+    assert.match(await page.locator('.market-toolbar button[aria-current="page"]').innerText(),/Installed/)
+    assert.equal(await page.getByLabel("Search marketplace",{exact:true}).inputValue(),"")
+    await page.keyboard.press("Escape")
+    await openApps()
+    await accounts.getByRole("listitem").filter({has:page.getByRole("heading",{name:"Shared account",exact:true})}).nth(1).getByRole("button",{name:"Manage Shared account",exact:true}).click()
+    await dialog.getByText("connected-second tool 0",{exact:true}).waitFor()
+    await page.keyboard.press("Escape")
+    await openApps()
+    await page.getByLabel("Search marketplace",{exact:true}).fill("Shared")
+    assert.equal(await accounts.getByRole("listitem").count(),2)
+    await accounts.getByRole("listitem").first().getByRole("button",{name:"Manage Shared account",exact:true}).click()
+    await dialog.getByText("connected-first tool 0",{exact:true}).waitFor()
+    assert.equal(await dialog.getByText("connected-first tool 1",{exact:true}).count(),1)
+    assert.equal(await page.getByLabel("Search marketplace",{exact:true}).inputValue(),"")
+    await page.evaluate(()=>window.externalAppsFixture.remove("connected-first"))
+    await page.getByText("This connection is no longer saved. Choose a connection from the current list.",{exact:true}).waitFor()
+    assert.equal(await page.getByRole("dialog").count(),0)
+    await openApps()
+    await page.getByLabel("Search marketplace",{exact:true}).fill("not available")
+    await section.getByText("No saved connections match this search. Browse connectors to choose another service.",{exact:true}).waitFor()
+    await section.getByRole("button",{name:"Browse connectors",exact:true}).click()
+    assert.equal(await categories.getByRole("button",{name:"Connectors",exact:true}).getAttribute("aria-pressed"),"true")
+    assert.equal(await page.getByLabel("Search marketplace",{exact:true}).inputValue(),"")
+    await page.getByRole("heading",{name:"Connect the services you use",exact:true}).waitFor()
+    await openApps()
+    const bounds=await page.locator(".marketplace-workspace").evaluate(element=>({width:element.clientWidth,scroll:element.scrollWidth}))
+    assert.ok(bounds.scroll<=bounds.width+1,JSON.stringify(bounds))
+    for(const button of await section.getByRole("button").all()){await button.scrollIntoViewIfNeeded();const box=await button.boundingBox();assert.ok(box && box.x>=0 && box.x+box.width<=width+1 && box.y>=0 && box.y+box.height<=900+1)}
+    await section.screenshot({path:resolve(output,`accounts-${theme}-${width}.png`)})
+    const sideEffects=await page.evaluate(names=>window.externalAppsFixture.calls.filter(call=>names.includes(call.command)),forbidden)
+    assert.deepEqual(sideEffects,[])
+    checks.push({theme,width,exactSameNameAccount:true,repeatedManage:true,searchCleared:true,removedConnection:true,offlineCapabilitiesHidden:true,busyGuard:true,browseNavigation:true,noAccountMutation:true,bounds})
+    await page.close()
+  }
+  for(const scenario of ["empty","failed"]){
+    const page=await browser.newPage({viewport:{width:415,height:900}});page.on("pageerror",error=>errors.push(error.message))
+    await page.goto(`${origin}/tests/fixtures/external-app-connections.html?theme=bright&scenario=${scenario}`,{waitUntil:"domcontentloaded",timeout:90000})
+    await page.getByRole("group",{name:"Extension category"}).getByRole("button",{name:"Windows apps",exact:true}).click()
+    await page.getByRole("heading",{name:"Fixture Editor",exact:true}).waitFor()
+    const section=page.getByRole("region",{name:"External app connections",exact:true})
+    if(scenario === "empty")await section.getByText("No accounts connected yet. Choose a connector, review its setup, then sign in or add your service token.",{exact:true}).waitFor()
+    else {await section.getByText("Error: Synthetic connection discovery failure",{exact:true}).waitFor();assert.equal(await section.getByRole("button",{name:"Retry connections",exact:true}).isEnabled(),true)}
+    assert.equal(await page.getByRole("button",{name:"Review open",exact:true}).isEnabled(),true)
+    await section.getByRole("button",{name:"Browse connectors",exact:true}).click()
+    await page.getByRole("heading",{name:"Connect the services you use",exact:true}).waitFor()
+    checks.push({scenario,width:415,independentWindowsInventory:true,browseReachable:true})
+    await page.close()
+  }
+  assert.deepEqual(errors,[])
+  await writeFile(resolve(output,"report.json"),JSON.stringify({checks,errors,evidence:"Actual components with synthetic native IPC; no real account connection, sign-in, tool call or Windows app launch."},null,2))
+  console.log(`${checks.length} external app connection scenario groups passed; no runtime exceptions`)
+}finally{await browser.close()}

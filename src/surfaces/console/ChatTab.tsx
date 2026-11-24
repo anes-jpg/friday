@@ -1,10 +1,10 @@
 import React, { useState, useRef, useEffect, useMemo } from "react"
 import { useFriday, useActiveThread, sendChatMessage, cancelActiveExecution } from "@/lib/store"
-import { ToolCallCard } from "./ToolCallCard"
-import { ContourCore } from "@/components/orb/ContourCore"
-import { AsciiLoader } from "@/components/ui/ascii-loader"
+import { ChatToolTimeline } from "@/components/chat/ChatToolTimeline"
+import { ChatResearchSources } from "@/components/chat/ChatResearchSources"
+import { ChatWorkingStatus } from "@/components/chat/ChatWorkingStatus"
+import { ConversationNavigator } from "@/components/chat/ConversationNavigator"
 import { VoiceContract } from "@/components/voice/VoiceContract"
-import { FridayOrb } from "@/components/orb"
 import { Button } from "@/components/ui/button"
 import { FridayComposer } from "@/components/chat/FridayComposer"
 import { slashCommands, exactSlash, pluginRequest, type SlashCommand } from "@/lib/slash-commands"
@@ -19,9 +19,11 @@ import {
 } from "lucide-react"
 import { cn, ms } from "@/lib/utils"
 import ReactMarkdown from "react-markdown"
-import { openSavedSource } from "@/lib/work-navigation"
+import { openSavedSource, openWorkRecord } from "@/lib/work-navigation"
+import { useProjects } from "@/lib/projects"
 import remarkGfm from "remark-gfm"
-import { parseMessageDisplay } from "@/lib/message-display"
+import { chatApprovalDisplay, isCurrentWebsiteApproval, isToolArgumentPreview, websiteActionForMessage, websiteActionPlan } from "@/lib/chat-approval"
+import { useWebsiteActions, type WebsiteAction } from "@/lib/website-actions"
 import type { Message, PendingPlanBackend, ToolCall } from "@/lib/types"
 import { IntelligentUIRenderer, isOpenUICode, extractOpenUIFromMarkdown } from "@/components/intelligent-ui"
 import { SmoothScroll, type SmoothScrollHandle } from "@/components/providers/SmoothScroll"
@@ -31,7 +33,7 @@ import { isDesktop } from "@/lib/ipc"
 import { SourceChips } from "@/components/work/SourceChips"
 import { AnswerActions } from "@/components/work/AnswerActions"
 import { useDailyWork } from "@/lib/daily-work"
-import { attachDroppedFile } from "@/lib/workbench-files"
+import { attachDroppedFile, captureAttachmentOwner } from "@/lib/workbench-files"
 import { useExtensions } from "@/lib/extensions"
 import { useWorkbench } from "@/lib/workbench"
 import { WorkspaceCard, WorkspaceCardHeader, WorkspaceCardContent } from "@/components/workbench/WorkspaceCard"
@@ -59,109 +61,51 @@ function formatMessageTime(msg: { timestamp?: unknown; created_at?: unknown; tim
 }
 
 
-function CollapsibleToolCalls({ calls }: { calls: ToolCall[] }) {
-  const [expanded, setExpanded] = useState(false)
-  const totalDuration = calls.reduce((acc, c) => acc + (c.duration_ms || 0), 0)
-  const toolNames = Array.from(new Set(calls.map((c) => c.name))).join(", ")
-
-  return (
-    <div className="mt-2.5">
-      <button
-        type="button"
-        onClick={() => setExpanded((prev) => !prev)}
-        aria-expanded={expanded}
-        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/[0.04] text-[11px] font-mono text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-black/10 dark:hover:bg-white/[0.08] transition-colors cursor-pointer select-none hover:border-[hsl(var(--signal))]/30"
-      >
-        <Check className="size-3 text-[hsl(var(--signal))]" />
-        <span className="font-medium text-[hsl(var(--ink))]">
-          {calls.length} tool{calls.length > 1 ? "s" : ""} executed
-        </span>
-        <span className="text-black/20 dark:text-white/20">·</span>
-        <span className="text-[10.5px] text-[hsl(var(--muted))] truncate max-w-[240px]">
-          {toolNames}
-        </span>
-        {totalDuration > 0 && (
-          <>
-            <span className="text-black/20 dark:text-white/20">·</span>
-            <span className="text-[10px] tabular-nums">{ms(totalDuration)}</span>
-          </>
-        )}
-        <ChevronDown
-          className={cn(
-            "size-3 text-[hsl(var(--muted))] transition-transform duration-150 ml-0.5",
-            expanded && "rotate-180"
-          )}
-        />
-      </button>
-
-      {expanded && (
-        <div className="mt-2.5 space-y-2 animate-in fade-in duration-150">
-          {calls.map((tc) => (
-            <ToolCallCard key={tc.id} call={tc} />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 interface InteractivePlanCardProps {
   plan: PendingPlanBackend
   onConfirm: (planId: string) => void
   onCancel: (planId: string) => void
+  busy?: boolean
 }
 
-export function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePlanCardProps) {
+export function InteractivePlanCard({ plan, onConfirm, onCancel, busy = false }: InteractivePlanCardProps) {
   const isRed = String(plan.tier).toLowerCase() === "red"
   const [confirmation, setConfirmation] = useState("")
+  const planRevision = JSON.stringify({ id: plan.id, heard: plan.heard, tier: plan.tier, steps: plan.steps, diff: plan.diff })
+  const [expired, setExpired] = useState(() => Boolean(plan.expires_at && plan.expires_at <= Date.now()))
+  useEffect(() => {
+    setConfirmation("")
+    setExpired(Boolean(plan.expires_at && plan.expires_at <= Date.now()))
+    if (!plan.expires_at) return
+    const timer = setTimeout(() => setExpired(true), Math.max(0, plan.expires_at - Date.now()))
+    return () => clearTimeout(timer)
+  }, [planRevision, plan.expires_at])
 
   return (
     <div className="mt-3 rounded-2xl border border-black/10 dark:border-white/10 bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] space-y-3.5">
-      {/* Tier Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span
-            className={`size-2.5 rounded-full ${
-              isRed ? "bg-rose-500 animate-pulse" : "bg-amber-400"
-            }`}
-          />
-          <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[hsl(var(--ink))]">
-            {isRed ? "Critical Confirmation Required" : "Plan Awaiting Confirmation"}
-          </span>
+      <header className="chat-approval-decision">
+        <span className="chat-approval-decision-icon" aria-hidden="true">{isRed ? <ShieldAlert size={20} /> : <ShieldCheck size={20} />}</span>
+        <div className="chat-approval-decision-copy">
+          <h3>{plan.heard || "Review this action"}</h3>
+          <p>{plan.steps[plan.current_step_index]?.description || plan.steps[0]?.description || "Review the details below before continuing."}</p>
+          <span className="chat-approval-tier">{isRed ? "Explicit confirmation required" : "Review before continuing"} · {String(plan.tier).toUpperCase()}</span>
         </div>
-        <span
-          className={`px-2 py-0.5 rounded text-[10px] font-mono font-medium uppercase ${
-            isRed
-              ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-              : "bg-amber-400/10 text-amber-400 border border-amber-400/20"
-          }`}
-        >
-          {String(plan.tier).toUpperCase()} TIER
-        </span>
-      </div>
-
-      {/* Utterance heard */}
-      {plan.heard && (
-        <div className="text-xs text-[hsl(var(--muted))] font-mono">
-          <span className="text-[hsl(var(--ink))]/50">Target: </span>
-          <span className="text-[hsl(var(--ink))] font-sans italic">"{plan.heard}"</span>
-        </div>
-      )}
+      </header>
 
       {/* Steps List */}
-      <div className="space-y-1.5 rounded-xl bg-black/20 dark:bg-black/30 border border-black/10 dark:border-white/5 p-3">
+      <div className="space-y-1.5 rounded-2xl bg-[hsl(var(--surface))] border border-[hsl(var(--line))] p-3">
         <div className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--muted))] mb-1.5 flex items-center gap-1.5">
           <Layers className="size-3" />
-          <span>Execution Steps ({plan.steps.length})</span>
+          <span>What will happen</span>
         </div>
         <div className="space-y-2">
           {plan.steps.map((step, idx) => {
             const stepTier = String(step.tier).toLowerCase()
             const tierDotColor =
               stepTier === "red"
-                ? "bg-rose-500"
+                ? "bg-[hsl(var(--danger))]"
                 : stepTier === "amber"
-                ? "bg-amber-400"
+                ? "bg-[hsl(var(--warning))]"
                 : "bg-[hsl(var(--success))]"
 
             return (
@@ -175,11 +119,11 @@ export function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePl
                   </span>
                   <span className={`size-1.5 rounded-full ${tierDotColor}`} />
                 </div>
-                <div className="flex-1 font-mono text-[11px] leading-relaxed break-all">
+                <div className="min-w-0 flex-1 text-sm leading-relaxed break-words">
                   {step.description}
                 </div>
                 {step.completed && (
-                  <span className="text-[10px] text-[hsl(var(--signal))] font-mono shrink-0">
+                  <span className="text-[10px] text-[hsl(var(--success))] font-mono shrink-0">
                     Done
                   </span>
                 )}
@@ -190,13 +134,15 @@ export function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePl
       </div>
 
       {/* Diff preview if present */}
-      {plan.diff && (
-        <div className="space-y-1">
+      {plan.diff && (isToolArgumentPreview(plan.diff) ? <details className="text-xs text-[hsl(var(--muted))]">
+        <summary className="cursor-pointer">Technical action details</summary>
+        <pre className="mt-2 max-h-48 overflow-auto rounded-lg border border-[hsl(var(--line))] bg-[hsl(var(--surface))] p-3 font-mono text-xs text-[hsl(var(--ink))]">{plan.diff}</pre>
+      </details> : <div className="space-y-1">
           <div className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--muted))] flex items-center gap-1.5">
             <FileText className="size-3" />
-            <span>Diff Preview</span>
+            <span>Changes to review</span>
           </div>
-          <pre className="max-h-36 overflow-x-auto overflow-y-auto rounded-lg bg-black/40 p-2.5 font-mono text-[11px] leading-tight text-white/90 border border-white/5">
+          <pre className="max-h-48 overflow-auto rounded-lg bg-[hsl(var(--surface))] p-3 font-mono text-xs leading-relaxed text-[hsl(var(--ink))] border border-[hsl(var(--line))]">
             {plan.diff}
           </pre>
         </div>
@@ -206,19 +152,21 @@ export function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePl
       {isRed && (
         <label className="block space-y-2 text-xs text-[hsl(var(--muted))]">
           <span>Type confirm to authorize this action.</span>
-          <input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" aria-label="Type confirm to authorize" className="w-full rounded-lg border border-red-400/30 bg-[hsl(var(--canvas))] px-3 py-2 text-sm text-[hsl(var(--ink))]" />
+          <input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} autoComplete="off" spellCheck={false} disabled={busy} aria-label="Type confirm to authorize" className="w-full rounded-lg border border-[hsl(var(--line))] bg-[hsl(var(--surface))] px-3 py-2 text-sm text-[hsl(var(--ink))]" />
         </label>
       )}
-      <div className="flex items-center justify-between pt-1 border-t border-black/10 dark:border-white/10">
+      {expired && <p role="status" className="text-xs text-[hsl(var(--warning))]">This preview expired. Request a fresh plan before continuing.</p>}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-black/10 dark:border-white/10">
         <div className="text-[11px] text-[hsl(var(--muted))] font-mono">
           {isRed ? "Spoken confirmation: 'confirm'" : "Spoken confirmation: 'go ahead'"}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="chat-approval-actions flex items-center gap-2" role="group" aria-label="Approval decision">
           <Button
             type="button"
             variant="ghost"
             size="sm"
             onClick={() => onCancel(plan.id)}
+            disabled={busy || plan.status !== "awaiting_confirm"}
             className="h-8 px-3 rounded-lg text-xs font-mono text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] cursor-pointer"
           >
             <X className="size-3.5 mr-1" />
@@ -227,23 +175,20 @@ export function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePl
           <Button
             type="button"
             size="sm"
-            onClick={() => { if (!isRed || confirmation.trim().toLowerCase() === "confirm") onConfirm(plan.id) }}
-            disabled={isRed && confirmation.trim().toLowerCase() !== "confirm"}
-            className={`h-8 px-3.5 rounded-lg text-xs font-mono font-medium cursor-pointer transition-colors ${
-              isRed
-                ? "bg-rose-600 hover:bg-rose-500 text-white shadow-sm"
-                : "bg-white text-black hover:bg-white/90 dark:bg-white dark:text-black dark:hover:bg-white/90 shadow-sm"
-            }`}
+            onClick={() => { if (!expired && (!isRed || confirmation.trim().toLowerCase() === "confirm")) onConfirm(plan.id) }}
+            disabled={busy || expired || plan.status !== "awaiting_confirm" || (isRed && confirmation.trim().toLowerCase() !== "confirm")}
+            variant="primary"
+            className="h-8 px-3.5 rounded-lg text-xs font-medium cursor-pointer"
           >
             {isRed ? (
               <>
                 <ShieldAlert className="size-3.5 mr-1.5" />
-                Confirm Action
+                {busy ? "Confirming…" : "Confirm action"}
               </>
             ) : (
               <>
                 <Check className="size-3.5 mr-1.5" />
-                Go Ahead
+                Go ahead
               </>
             )}
           </Button>
@@ -253,7 +198,24 @@ export function InteractivePlanCard({ plan, onConfirm, onCancel }: InteractivePl
   )
 }
 
-const markdownComponents = {
+function WebsiteActionConfirmation({ action }: { action: WebsiteAction }) {
+  const busy = useWebsiteActions(state => state.busy.includes(action.projectId))
+  const [error, setError] = useState<string | null>(null)
+  const plan = websiteActionPlan(action)
+  if (!plan) return null
+  const perform = async (kind: "confirm" | "cancel", planId: string) => {
+    setError(null)
+    try {
+      const store = useWebsiteActions.getState()
+      const current = store.actions.find(value => value.projectId === action.projectId)
+      if (planId !== action.preview?.id || !isCurrentWebsiteApproval(action, current)) throw new Error("The approval changed. Review the current action before continuing.")
+      await store[kind](action.projectId)
+    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
+  }
+  return <><InteractivePlanCard key={plan.id} plan={plan} busy={busy} onConfirm={planId => void perform("confirm", planId)} onCancel={planId => void perform("cancel", planId)} />{(error || action.error) && <p role="alert" className="text-sm text-[hsl(var(--danger))]">{error || action.error}</p>}</>
+}
+
+const markdownComponents = (streaming = false) => ({
                                     a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
                                       if (href?.startsWith("#source-")) {
                                         const id = href.slice(8)
@@ -373,7 +335,7 @@ const markdownComponents = {
                                       if (!inline && (isLang || isSyntax)) {
                                         return (
                                           <PerspectiveTilt maxTilt={3} scaleOnHover={1.008}>
-                                            <IntelligentUIRenderer code={codeContent} />
+                                            <IntelligentUIRenderer code={codeContent} streaming={streaming} />
                                           </PerspectiveTilt>
                                         )
                                       }
@@ -401,23 +363,23 @@ const markdownComponents = {
                                       )
                                     },
                                     hr: () => <hr className="my-3.5 border-t border-white/[0.08]" />,
-                                  }
+                                  })
 
-const MessageShow = React.memo(function MessageShow({ showContent }: { showContent: string }) {
+export const MessageShow = React.memo(function MessageShow({ showContent, streaming = false }: { showContent: string; streaming?: boolean }) {
 const extracted = extractOpenUIFromMarkdown(showContent)
                                   if (extracted.isMatch && !showContent.includes("```")) {
                                     return (
                                       <div className="space-y-3">
                                         {extracted.proseBefore && (
-                                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents(streaming)}>
                                             {extracted.proseBefore}
                                           </ReactMarkdown>
                                         )}
                                         <PerspectiveTilt maxTilt={3} scaleOnHover={1.008}>
-                                          <IntelligentUIRenderer code={extracted.code.trim()} />
+                                          <IntelligentUIRenderer code={extracted.code.trim()} streaming={streaming} />
                                         </PerspectiveTilt>
                                         {extracted.proseAfter && (
-                                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents(streaming)}>
                                             {extracted.proseAfter}
                                           </ReactMarkdown>
                                         )}
@@ -428,7 +390,7 @@ const extracted = extractOpenUIFromMarkdown(showContent)
                                   return (
                                     <ReactMarkdown
                                       remarkPlugins={[remarkGfm]}
-                                      components={markdownComponents}
+                                      components={markdownComponents(streaming)}
                                     >
                                       {showContent}
                                     </ReactMarkdown>
@@ -450,6 +412,7 @@ export const ChatTab: React.FC = () => {
   const aiModels = useFriday((s) => s.aiModels)
   const activeModelId = useFriday((s) => s.activeModelId)
   const setActiveModel = useFriday((s) => s.setActiveModel)
+  const websiteActions = useWebsiteActions(state => state.actions)
 
   const [inputText, setInputText] = useChatDraft(activeThread?.id)
   const extensionPackages=useExtensions(s=>s.packages)
@@ -465,6 +428,7 @@ export const ChatTab: React.FC = () => {
   const busy = orbState === "thinking" || orbState === "speaking"
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const smoothScrollRef = useRef<SmoothScrollHandle>(null)
+  const followLatestRef = useRef(true)
 
   useEffect(() => {
     hydrateThreadsFromBackend()
@@ -479,9 +443,18 @@ export const ChatTab: React.FC = () => {
 
   useEffect(() => {
     if (!threadMessages.length && !partialText) return
+    if (!followLatestRef.current) return
     smoothScrollRef.current?.scrollToBottom()
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [threadMessages.length, busy, partialText])
+  useEffect(() => {
+    followLatestRef.current = true
+    const container = smoothScrollRef.current?.getContainer()
+    if (!container) return
+    const track = () => { followLatestRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 80 }
+    container.addEventListener("scroll", track, { passive: true })
+    return () => container.removeEventListener("scroll", track)
+  }, [activeThread?.id])
 
   const handleNewChat = () => {
     useDailyWork.setState({ selectedSourceIds: [], selectedTaskId: undefined, contextProjectId: undefined })
@@ -546,6 +519,8 @@ export const ChatTab: React.FC = () => {
         if(!useCreative.getState().document)useCreative.getState().create()
         useCreative.setState({view:action.view});setInputText("");useFriday.getState().setTab("studio")
       } else if(action.kind === "navigate"){setInputText("");useFriday.getState().setTab(action.tab)}
+      else if(action.kind === "work"){setInputText("");openWorkRecord(useProjects.getState().activeId || "", action.view)}
+      else if(action.kind === "service"){sessionStorage.setItem("friday-service-workflow",action.workflow);setInputText("");openWorkRecord(useProjects.getState().activeId || "","services")}
       else if(action.kind === "new"){setInputText("");handleNewChat()}
       else if(action.kind === "help")setInputText(commands.map(c=>`${c.name} — ${c.description}`).join("\n"))
       else {
@@ -598,6 +573,7 @@ export const ChatTab: React.FC = () => {
             ) : <Button type="button" variant="ghost" size="icon-sm" aria-label="Delete conversation" onClick={() => setIsDeletingActive(true)}><Trash2 size={15} /></Button>)}
           </div>
         </div>
+      <ConversationNavigator messages={threadMessages} threadId={activeThread?.id} scrollRef={smoothScrollRef} onNavigate={() => { followLatestRef.current = false }} />
       {/* Messages area with editorial column layout & virtual momentum smooth scroll */}
       <SmoothScroll ref={smoothScrollRef} className="talk-scroll flex-1 min-h-0 px-6 py-2" showScrollbar>
         <div className="talk-transcript mx-auto max-w-[880px] w-full space-y-8">
@@ -605,7 +581,7 @@ export const ChatTab: React.FC = () => {
             <WorkspaceCard className="talk-welcome">
               <WorkspaceCardHeader className="talk-welcome-heading">
                 <div><span className="instrument-label">Your space to think & create</span><h1>Ready when<br />you are.</h1><p>Say the word. Turn an idea into your next piece of work.</p></div>
-                <div className="talk-welcome-core" data-active={orbState !== "idle"} aria-label={`Voice ${orbState}`}><div className="talk-voice-instrument"><ContourCore /></div><span>{orbState === "idle" ? "Standing by" : orbState}</span></div>
+                <div className="talk-welcome-status" data-active={orbState !== "idle"} aria-label={`Voice ${orbState}`}><span className="talk-welcome-status-dot"/><span>{orbState === "idle" ? "Ready to listen" : orbState}</span></div>
               </WorkspaceCardHeader>
               <WorkspaceCardContent className="talk-welcome-actions">
                 {quickPrompts.map((prompt) => <WorkspaceActionCard key={prompt.label} title={prompt.label} description={prompt.desc} icon={prompt.icon}
@@ -614,12 +590,13 @@ export const ChatTab: React.FC = () => {
             </WorkspaceCard>
           ) : (
             threadMessages.map((msg: Message) => {
+              const savedWebsiteAction = websiteActionForMessage(msg, activeThread?.id || "", websiteActions)
+              const messageDisplay = chatApprovalDisplay(msg, savedWebsiteAction)
               if (msg.role === "assistant") {
-                const { sayText, showContent } = parseMessageDisplay(msg)
+                const { sayText, showContent, plan, unboundDetails } = messageDisplay
                 const calls = msg.toolCalls || msg.tool_calls
-                const plan = msg.pendingPlan || msg.pending_plan
                 // NEVER render an empty assistant card while thinking or if blank
-                if (!sayText && !showContent && (!calls || calls.length === 0) && !plan) {
+                if (!sayText && !showContent && (!calls || calls.length === 0) && !plan && !unboundDetails) {
                   return null
                 }
               }
@@ -658,7 +635,7 @@ export const ChatTab: React.FC = () => {
                   ) : (
                     <div className="assistant-entry w-full space-y-4">
                       {(() => {
-                        const { sayText, showContent } = parseMessageDisplay(msg)
+                        const { sayText, showContent, unboundDetails } = messageDisplay
                         const calls = msg.toolCalls || msg.tool_calls
                         const hasCalls = Boolean(calls && calls.length > 0)
 
@@ -673,25 +650,29 @@ export const ChatTab: React.FC = () => {
                             )}
 
                             {showContent && (
-                              <div className="space-y-3 text-[13.5px] leading-relaxed text-[hsl(var(--ink))]/90 font-sans">
+                              <div data-message-show className="space-y-3 text-[13.5px] leading-relaxed text-[hsl(var(--ink))]/90 font-sans">
                                 <MessageShow showContent={showContent} />
                               </div>
                             )}
+                            {hasCalls && <ChatResearchSources calls={calls!} />}
+                            {unboundDetails && <><details className="text-xs text-[hsl(var(--muted))]"><summary className="cursor-pointer">Saved action details</summary><pre className="mt-2 max-h-48 overflow-auto rounded-lg border border-[hsl(var(--line))] bg-[hsl(var(--surface))] p-3 font-mono text-xs text-[hsl(var(--ink))]">{unboundDetails}</pre></details><Button variant="outline" size="sm" onClick={() => useFriday.getState().setTab("projects")}>Review in Work</Button></>}
 
                             {/* Collapsible tool execution summary */}
-                            {hasCalls && <CollapsibleToolCalls calls={calls!} />}
+                            {hasCalls && <ChatToolTimeline calls={calls!} />}
                           </>
                         )
                       })()}
 
-                    <AnswerActions message={msg} threadId={activeThread?.id || ""} />
                     {/* Interactive Plan Confirmation Card */}
                     {(() => {
-                      const plan = msg.pendingPlan || msg.pending_plan
+                      const plan = messageDisplay.plan
                       if (!plan) return null
+                      if (savedWebsiteAction) return <WebsiteActionConfirmation key={plan.id} action={savedWebsiteAction} />
                       return (
                         <InteractivePlanCard
+                          key={plan.id}
                           plan={plan}
+                          busy={busy}
                           onConfirm={(planId) => {
                             useFriday.getState().confirmPendingPlan?.(planId)
                           }}
@@ -701,17 +682,18 @@ export const ChatTab: React.FC = () => {
                         />
                       )
                     })()}
+                    {!messageDisplay.plan && <AnswerActions message={msg} threadId={activeThread?.id || ""} />}
                   </div>
                 )}
               </article>
             )})
           )}
 
-          {/* Live Hearing/Transcription Banner with Animated Waiting Orb */}
+          {/* Live hearing transcript; activity glow belongs to the composer. */}
           {(orbState === "listening" || partialText.length > 0) && (
             <div className="rounded-[14px] border border-[hsl(var(--signal))]/40 bg-[hsl(var(--surface-raised))] p-3 flex items-center justify-between text-xs font-mono shadow-xs">
               <div className="flex items-center gap-2.5 text-[hsl(var(--signal))] min-w-0">
-                <FridayOrb size={22} state="waiting" dotSize={1.25} />
+                <span className="hearing-signal" aria-hidden="true" />
                 <span className="font-semibold uppercase tracking-wider shrink-0 text-[11px]">HEARING:</span>
                 <span className="text-[hsl(var(--ink))] truncate font-sans italic">
                   "{partialText || "Listening for command..."}"
@@ -734,23 +716,7 @@ export const ChatTab: React.FC = () => {
           )}
 
           <VoiceContract />
-          {/* Current response state */}
-          {busy && (
-            <div className="rounded-[14px] border border-[hsl(var(--signal))]/40 bg-[hsl(var(--surface-raised))] p-3.5 flex items-center gap-3 text-xs font-mono shadow-xs">
-              <AsciiLoader label={orbState === "speaking" ? "Speaking" : "Working on your request"} />
-              <div className="flex flex-col min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold uppercase tracking-wider text-[hsl(var(--signal))] text-[11px]">
-                    {orbState === "speaking" ? "Speaking" : "Thinking"}
-                  </span>
-
-                </div>
-                <span className="text-[hsl(var(--muted))] text-[11px] font-sans truncate">
-                  {orbState === "speaking" ? "Press Escape to interrupt." : "Waiting for the current turn. You can stop it below."}
-                </span>
-              </div>
-            </div>
-          )}
+          <ChatWorkingStatus threadId={activeThread?.id} />
           <div ref={messagesEndRef} />
         </div>
       </SmoothScroll>
@@ -759,7 +725,8 @@ export const ChatTab: React.FC = () => {
       <div className="talk-composer-wrap" data-workbench-attachment-drop onDragOver={event => event.preventDefault()} onDrop={event => {
         event.preventDefault(); event.stopPropagation()
         const files = Array.from(event.dataTransfer.files)
-        void (async () => { try { for (const file of files) await attachDroppedFile(file) } catch (failure) { useDailyWork.setState({ error: String(failure) }) } })()
+        const owner = captureAttachmentOwner()
+        void (async () => { try { for (const file of files) await attachDroppedFile(file, owner) } catch (failure) { useDailyWork.setState({ error: String(failure) }) } })()
       }}>
         <div className="mx-auto max-w-[880px] w-full">
           <FridayComposer

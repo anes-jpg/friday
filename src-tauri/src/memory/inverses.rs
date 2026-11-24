@@ -9,6 +9,21 @@ fn bounded_read(path: &Path) -> Result<Vec<u8>,String> {
     std::fs::read(path).map_err(|e|e.to_string())
 }
 impl Database {
+    /// A download's postimage is unknown until the transfer is verified. Reserve
+    /// its create-file inverse before any bytes arrive, then bind exact bytes.
+    pub fn prepare_download_inverse(&self,run_id:&str,args:&Value,path:&Path)->Result<String,String> {
+        let encoded=serde_json::to_string(args).map_err(|e|e.to_string())?;
+        let action=self.conn.query_row("SELECT id FROM run_actions WHERE run_id=?1 AND tool_name='browser.download' AND args=?2 AND status='running'",params![run_id,encoded],|row|row.get::<_,String>(0)).map_err(|e|format!("The download has no owning reviewed action: {e}"))?;
+        self.prepare_inverse(run_id,&action,"fs.write",&serde_json::json!({"path":path,"content":""}))?.ok_or("The download inverse could not be reserved.".into())
+    }
+    pub fn bind_download_inverse(&self,id:&str,bytes:&[u8])->Result<(),String> {
+        if bytes.len()>16*1024*1024{return Err("Download exceeds the inverse receipt bound.".into());}
+        let changed=self.conn.execute("UPDATE inverse_receipts SET after_bytes=?1 WHERE id=?2 AND status='prepared'",params![bytes,id]).map_err(|e|e.to_string())?;
+        if changed!=1{return Err("The download inverse changed during verification.".into());}Ok(())
+    }
+    pub fn invalidate_download_inverse(&self,id:&str)->Result<(),String> {
+        self.conn.execute("UPDATE inverse_receipts SET status='failed' WHERE id=?1 AND status IN ('prepared','valid')",params![id]).map_err(|e|e.to_string())?;Ok(())
+    }
     /// The inverse and expected postimage are durable before a mutation starts.
     pub fn prepare_inverse(&self,run_id:&str,action_id:&str,tool:&str,args:&Value)->Result<Option<String>,String> {
         let (operation,path,source,before,after)=match tool {

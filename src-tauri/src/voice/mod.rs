@@ -6,6 +6,8 @@ pub mod normalize;
 pub mod openwakeword;
 pub mod phrasebank;
 pub mod piper;
+pub mod runtime;
+pub mod service;
 pub mod playback;
 pub mod silero_vad;
 pub mod wakeword;

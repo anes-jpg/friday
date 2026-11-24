@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from release_build_provenance import verify_build
 
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "src-tauri/windows/artwork"
@@ -37,6 +38,7 @@ def main():
     output = args.output.resolve()
     if ROOT not in output.parents:
         raise ValueError("Installer output must stay inside the FRIDAY workspace")
+    provenance = verify_build(ROOT)
     work = ROOT / "scratch/installer-build"
     work.mkdir(parents=True, exist_ok=True)
     staged = work / "packages"
@@ -84,6 +86,7 @@ SetFont "Segoe UI" 10
         "-loc", ROOT / "src-tauri/target/release/wix/x64/locale.wxl", "-out", msi, work / "main.wixobj", work / "FridayUI.wixobj")
     # A failed MSI validation must not replace just the EXE in the release bundle.
     # Only promote packages once both compilers and WiX validation succeed.
+    verify_build(ROOT, provenance)
     records = []
     for path in (exe, msi):
         destination = output / path.relative_to(staged)
@@ -92,7 +95,7 @@ SetFont "Segoe UI" 10
         records.append({"path":str(destination), "sha256":hashlib.sha256(destination.read_bytes()).hexdigest(), "size":destination.stat().st_size})
     (output / "installer-verification.json").write_text(json.dumps({"upgradeCode":UPGRADE_CODE, "branded":True, "assets":records,
         "visualInspection":"pending: inspect actual wizard before publishing", "payload":"Tauri-generated resource list and existing compiled binary",
-        "msiValidation":"passed"}, indent=2), encoding="utf-8")
+        "msiValidation":"passed", "buildProvenance": provenance}, indent=2), encoding="utf-8")
     print(json.dumps(records, indent=2))
 
 

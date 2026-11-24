@@ -1,8 +1,11 @@
+import { restoreThreadToolHistory } from "./chat-tool-history"
 import { automationFromSaved, type SavedAutomation } from "./automations"
 import { useDailyWork } from "./daily-work"
 import { useProjects } from "./projects"
 import { useWorkbench } from "./workbench"
 import { memoryFromBackend } from "./memory-record"
+import { stopBackgroundExecutions } from "./execution-stop"
+import type { NativeRecoveryRequest } from "./run-recovery"
 /** FRIDAY store — Zustand state with real AI dispatch & voice synthesis.
  *
  * Shared across Console and all surfaces, powered by Claude's clean domain model
@@ -66,14 +69,27 @@ import {
   DEFAULT_VOICE_SETTINGS,
   GOLDEN_PHRASES,
 } from "./voice"
-import { PHRASE_BANK_CATALOG, preloadPhraseBank, playInstantAcousticCue } from "./phrasebank"
+import { PHRASE_BANK_CATALOG, playInstantAcousticCue } from "./phrasebank"
 import { executeAiTurn, getAiConfig } from "./ai"
 import { useSettings } from "./settings"
 import { flushWorkspaceWrites, type RunEvent } from "./workspace-native"
+import { toast } from "sonner"
 
-interface PendingRequest { id: string; threadId: string; runId?: string; cancelled: boolean; lastSequence?:number }
+interface PendingRequest { id: string; threadId: string; runId?: string; cancelled: boolean; controller: AbortController; lastSequence?:number }
 const pendingRequests = new Map<string, PendingRequest>()
+const toolHistoryReads = new Map<string, number>()
+
+export async function refreshThreadToolHistory(threadId: string) {
+  if (!isDesktop) return
+  const sequence = (toolHistoryReads.get(threadId) || 0) + 1
+  toolHistoryReads.set(threadId, sequence)
+  const history = await invokeCommand<unknown>("get_thread_tool_history", { threadId })
+  if (toolHistoryReads.get(threadId) !== sequence) return
+  useFriday.setState(state => ({ threads: state.threads.map(thread => thread.id === threadId
+    ? { ...thread, messages: restoreThreadToolHistory(thread.messages, history) } : thread) }))
+}
 let visibleRequestId: string | undefined
+let stopGeneration = 0
 
 export function acceptRunEvent(event: RunEvent) {
   const requestId = typeof event.detail.request_id === "string" ? event.detail.request_id : undefined
@@ -87,12 +103,18 @@ export function acceptRunEvent(event: RunEvent) {
     useFriday.setState(state => ({ threads: state.threads.map(thread => ({ ...thread, messages: thread.messages.map(message => message.runId === event.run_id || message.pending_plan?.run_id === event.run_id ? { ...message, pendingPlan: null, pending_plan: null, show: summary, content: summary } : message) })) }))
   }
   if (request.cancelled) { void invokeCommand("cancel_run", { runId: event.run_id }).catch(() => {}); return }
-  if (visibleRequestId !== request.id || useFriday.getState().activeThreadId !== request.threadId) return
+  if (visibleRequestId !== request.id || useFriday.getState().activeThreadId !== request.threadId || useFriday.getState().utteranceOwner?.requestId !== request.id) return
   const store = useFriday.getState()
-  if (event.status === "running" && event.step) {
+  if (event.status === "running" && event.step && typeof event.detail.tool === "string") {
     const label = typeof event.detail.tool === "string" ? event.detail.tool : "Work through the request"
+    useFriday.setState({ chatWork: { threadId: request.threadId, label: `Using ${label}…` } })
     store.setPlan([{ id: event.step, label, tier: "green", status: "active" }])
     store.setDoing(0)
+  }
+  if (event.status === "running" && event.step && typeof event.detail.outcome === "string") {
+    useFriday.setState(state => ({ chatWork: { threadId: request.threadId, label: "Continuing your request…" },
+      utterance: { ...state.utterance, doing: null, plan: state.utterance.plan.map(step => step.id === event.step
+        ? { ...step, status: event.detail.outcome === "failed" ? "failed" : "done" } : step) } }))
   }
   if (["cancelled", "interrupted", "failed"].includes(event.status)) {
     request.cancelled = event.status !== "failed"
@@ -108,8 +130,13 @@ export async function cancelActiveExecution() {
   const request = visibleRequestId ? pendingRequests.get(visibleRequestId) : undefined
   if (request) {
     request.cancelled = true
+    request.controller.abort()
   }
-  await Promise.all([invokeCommand("barge_in").catch(() => {}),request?.runId && isDesktop ? invokeCommand("cancel_run", { runId:request.runId }).catch(()=>{}) : Promise.resolve()])
+  await Promise.all([
+    invokeCommand("barge_in").catch(() => {}),
+    request && isDesktop ? invokeCommand("cancel_request", { requestId: request.id }).catch(() => {}) : Promise.resolve(),
+    request?.runId && isDesktop ? invokeCommand("cancel_run", { runId: request.runId }).catch(() => {}) : Promise.resolve(),
+  ])
   recordLatency("barge",performance.now()-started)
 }
 
@@ -127,24 +154,8 @@ export function recordVoiceMetrics(metrics:Record<string,unknown>) {
   if (typeof metrics.recognition_tail_ms==="number") recordLatency("asr",metrics.recognition_tail_ms)
 }
 
-if (typeof window !== "undefined") {
-  const endpoint =
-    localStorage.getItem("friday_kokoro_endpoint") && !localStorage.getItem("friday_kokoro_endpoint")?.includes("localhost")
-      ? localStorage.getItem("friday_kokoro_endpoint")!
-      : "http://127.0.0.1:8880/v1"
-  const rawProfile = localStorage.getItem("friday_voice_profile")
-  const profile =
-    rawProfile === "friday-warm"
-      ? "af_heart"
-      : rawProfile === "bf_emma" || rawProfile === "af_heart" || rawProfile === "af_bella" || rawProfile === "af_nicole" || rawProfile === "af_sky"
-      ? rawProfile
-      : "bf_emma"
-  setTimeout(() => {
-    preloadPhraseBank(endpoint, profile)
-  }, 1000)
-}
-
 export type ConsoleTab =
+  | "home"
   | "studio"
   | "map"
   | "cameras"
@@ -166,6 +177,17 @@ export type ConsoleTab =
   | "analytics"
   | "history"
   | "telemetry"
+
+export interface UtteranceOwner {
+  threadId: string | null
+  runId?: string
+  messageId?: string
+  requestId?: string
+  projectId?: string
+  providerProfileId?: string
+  sourceIds?: string[]
+  taskId?: string
+}
 
 const EMPTY_UTTERANCE: Utterance = {
   heard: "",
@@ -340,11 +362,13 @@ export function speakWithNativeVoice(text: string, onEnd?: () => void) {
 }
 
 interface State {
+  chatWork: { threadId: string; label: string } | null
   /* voice + orb */
   orb: OrbState
   mode: Mode
   level: number
   utterance: Utterance
+  utteranceOwner: UtteranceOwner | null
   acknowledged: boolean
   micMuted: boolean
   conversationUntil: number | null
@@ -473,14 +497,14 @@ interface State {
   addModel: (model: AiModel) => Promise<void>
   deleteModel: (id: string) => Promise<void>
 
-  killSwitch: () => void
+  killSwitch: () => Promise<void>
 
   /* Legacy adapter properties for UI compatibility */
   activeSurface: string
   setActiveSurface: (s: string) => void
   setActiveConsoleTab: (t: ConsoleTab) => void
   setPaletteOpen: (o: boolean) => void
-  startVoiceCapture: () => Promise<void>
+  startVoiceCapture: (context?: Partial<Pick<UtteranceOwner, "threadId" | "projectId" | "providerProfileId" | "sourceIds" | "taskId">>) => Promise<void>
   stopVoiceCapture: () => Promise<void>
   bargeIn: () => Promise<unknown>
   updateAudioRms: (v: number) => void
@@ -508,10 +532,12 @@ interface State {
 }
 
 export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => ({
+  chatWork: null,
   orb: "idle",
   mode: "command",
   level: 0,
   utterance: EMPTY_UTTERANCE,
+  utteranceOwner: null,
   acknowledged: false,
   micMuted: false,
   conversationUntil: null,
@@ -520,7 +546,7 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
   paletteOpen: false,
   query: "",
 
-  tab: "chat",
+  tab: "home",
   theme: (typeof window !== "undefined" && (localStorage.getItem("friday-theme") as "dark" | "bright")) || "dark",
   threads: [],
   activeThreadId: null,
@@ -679,7 +705,7 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
   setDoing: (doing) => set((s) => ({ utterance: { ...s.utterance, doing } })),
   setResult: (result) => set((s) => ({ utterance: { ...s.utterance, result } })),
   setAwaiting: (awaiting) => set((s) => ({ utterance: { ...s.utterance, awaiting } })),
-  resetUtterance: () => set({ utterance: EMPTY_UTTERANCE, acknowledged: false }),
+  resetUtterance: () => set({ utterance: EMPTY_UTTERANCE, utteranceOwner: null, acknowledged: false }),
   acknowledge: () => set({ acknowledged: true }),
 
   openBar: () => set({ barOpen: true }),
@@ -730,22 +756,22 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
     ipcSetActiveThread(activeThreadId).catch(() => {})
     const current = useFriday.getState().threads.find((t) => t.id === activeThreadId)
     if (current && (!current.messages || current.messages.length === 0)) {
-      ipcGetMessages(activeThreadId)
-        .then((msgs) => {
+      Promise.all([ipcGetMessages(activeThreadId), isDesktop ? invokeCommand<unknown>("get_thread_tool_history", { threadId: activeThreadId }).catch(() => []) : Promise.resolve([])])
+        .then(([msgs, history]) => {
           if (Array.isArray(msgs) && msgs.length > 0) {
             set((s) => ({
               threads: s.threads.map((t) =>
-                t.id === activeThreadId
+                t.id === activeThreadId && t.messages.length === 0
                   ? {
                       ...t,
-                      messages: msgs.map((m) => ({
+                      messages: restoreThreadToolHistory(msgs.map((m) => ({
                         id: m.id,
                         role: m.role as "user" | "assistant",
                         content: m.show || m.say || "",
                         say: m.say,
                         show: m.show,
                         created_at: new Date(m.created_at * 1000).toISOString(),
-                      })),
+                      })), history),
                       message_count: msgs.length,
                     }
                   : t
@@ -887,22 +913,22 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
         if (curActive) {
           const cur = useFriday.getState().threads.find((t) => t.id === curActive)
           if (cur && (!cur.messages || cur.messages.length === 0)) {
-            ipcGetMessages(curActive)
-              .then((msgs) => {
+            Promise.all([ipcGetMessages(curActive), isDesktop ? invokeCommand<unknown>("get_thread_tool_history", { threadId: curActive }).catch(() => []) : Promise.resolve([])])
+              .then(([msgs, history]) => {
                 if (Array.isArray(msgs) && msgs.length > 0) {
                   set((s) => ({
                     threads: s.threads.map((t) =>
-                      t.id === curActive
+                      t.id === curActive && t.messages.length === 0
                         ? {
                             ...t,
-                            messages: msgs.map((m) => ({
+                            messages: restoreThreadToolHistory(msgs.map((m) => ({
                               id: m.id,
                               role: m.role as "user" | "assistant",
                               content: m.show || m.say || "",
                               say: m.say,
                               show: m.show,
                               created_at: new Date(m.created_at * 1000).toISOString(),
-                            })),
+                            })), history),
                             message_count: msgs.length,
                           }
                         : t
@@ -1285,17 +1311,52 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
     }
   },
 
-  killSwitch: () => {
-    stopNativeVoice()
-    set({
+  killSwitch: async () => {
+    const generation = ++stopGeneration
+    const backgroundStop = stopBackgroundExecutions()
+    const stoppedVisibleRequest = visibleRequestId
+    const stoppedAutomations = new Map(useFriday.getState().automations.map(auto => [auto.id, auto]))
+    const requests = [...pendingRequests.values()]
+    for (const request of requests) { request.cancelled = true; request.controller.abort() }
+    stopWebSpeechRecognition()
+    stopFridayVoice()
+    set(state => ({
       orb: "idle",
       level: 0,
-      utterance: EMPTY_UTTERANCE,
+      utterance: { ...state.utterance, partial: "", doing: null, awaiting: null, plan: state.utterance.plan.map(step => step.status === "active" || step.status === "waiting" ? { ...step, status: "skipped" } : step) },
       acknowledged: false,
       micMuted: true,
       conversationUntil: null,
       paletteOpen: false,
-    })
+    }))
+    let say = "Stopped browser requests and speech."
+    let show = "Browser requests were cancelled and speech was stopped. Desktop schedules are managed in the Windows app."
+    let failed = false
+    if (isDesktop) {
+      try {
+        const report = await invokeCommand<{ cancelled_runs: number; paused_automations: number; cancelled_automations: number; stopped_previews?: number; stopped_terminals?: number; automations_paused: boolean; errors: string[] }>("stop_all", { requestIds: requests.map(request => request.id) })
+        if (report.automations_paused) set(state => ({ automations: state.automations.map(auto => stoppedAutomations.get(auto.id) === auto ? { ...auto, enabled: false, next_run: undefined } : auto) }))
+        failed = report.errors.length > 0
+        say = failed ? "The stop request had a problem. Check the details on screen." : "Cancellation requested for active work. Scheduled automations are paused."
+        show = `Requested cancellation for ${report.cancelled_runs} active turns and ${report.cancelled_automations} automation attempts. Stopped ${report.stopped_previews ?? 0} managed website previews and ${report.stopped_terminals ?? 0} interactive terminals. Paused ${report.paused_automations} schedules. An action already executing may finish; check run history and reconcile any completed changes.`
+        if (failed) show += `\n\nCould not complete:\n${report.errors.join("\n")}`
+      } catch (error) {
+        failed = true
+        say = "I could not confirm that native work stopped. Check the details on screen."
+        show = `Local requests were cancelled, but the native stop could not be confirmed: ${String(error)}`
+      }
+    }
+    const backgroundErrors = await backgroundStop
+    if (backgroundErrors.length) {
+      failed = true
+      say = "The stop request had a problem. Check the details on screen."
+      show += `\n\nBackground workflows could not confirm cancellation:\n${backgroundErrors.join("\n")}`
+    }
+    if (generation === stopGeneration && visibleRequestId === stoppedVisibleRequest) {
+      useFriday.getState().setResult({ say, show, delivery: { emotion: failed ? "calm-concerned" : "focused", pace: 1, energy: 0.4, pause_before_ms: 0, emphasis: [] } })
+    }
+    if (failed) toast.error(say, { description: show })
+    else toast.success(say)
   },
 
   /* Legacy adapter implementations */
@@ -1303,10 +1364,18 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
   setActiveSurface: (s) => set({ tab: s as ConsoleTab }),
   setActiveConsoleTab: (t) => set({ tab: t }),
   setPaletteOpen: (o) => set({ paletteOpen: o }),
-  startVoiceCapture: () => {
+  startVoiceCapture: (context = {}) => {
     if (!isDesktop) return Promise.resolve()
     stopFridayVoice()
-    useFriday.setState({ orb: "idle", micMuted: false, utterance: EMPTY_UTTERANCE });
+    const current = useFriday.getState()
+    const daily = useDailyWork.getState()
+    const threadId = context.threadId || current.activeThreadId
+    const projectId = Object.hasOwn(context, "projectId") ? context.projectId : daily.contextProjectId ?? useProjects.getState().projects.find(record => record.threadId === threadId)?.id
+    const project = useProjects.getState().projects.find(record => record.id === projectId)
+    useFriday.setState({ orb: "idle", micMuted: false, utterance: EMPTY_UTTERANCE,
+      utteranceOwner: { threadId, projectId,
+        providerProfileId: context.providerProfileId || project?.providerId || current.activeModelId,
+        sourceIds: [...(context.sourceIds ?? daily.selectedSourceIds)], taskId: Object.hasOwn(context, "taskId") ? context.taskId : daily.selectedTaskId } });
     const acknowledged=performance.now()
     playInstantAcousticCue()
     window.dispatchEvent(new CustomEvent("friday:voice-acknowledged", { detail: { acknowledgement_ms: performance.now()-acknowledged } }))
@@ -1343,18 +1412,37 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
   },
   confirmPendingPlan: async (planId?: string) => {
     const store = useFriday.getState()
-    const currentThread = store.threads.find((t) => t.id === store.activeThreadId) || store.threads[0]
+    const currentThread = planId ? store.threads.find(thread => thread.messages.some(message => message.pending_plan?.id === planId || message.pendingPlan?.id === planId))
+      : store.threads.find((t) => t.id === store.activeThreadId)
     const threadId = currentThread?.id
-    const lastMsgWithPlan = currentThread?.messages.slice().reverse().find((m) => m.pending_plan || m.pendingPlan)
+    const requestAtApproval = visibleRequestId
+    const lastMsgWithPlan = currentThread?.messages.slice().reverse().find((m) => planId ? m.pending_plan?.id === planId || m.pendingPlan?.id === planId : m.pending_plan || m.pendingPlan)
     const targetId = planId || lastMsgWithPlan?.pending_plan?.id || lastMsgWithPlan?.pendingPlan?.id || store.utterance?.plan?.[0]?.id
+    const ownerAtApproval = store.utteranceOwner
+    const ownsApprovedContract = Boolean(ownerAtApproval && lastMsgWithPlan && ownerAtApproval.threadId === threadId && ownerAtApproval.messageId === lastMsgWithPlan.id)
+    const contractStillOwned = () => ownsApprovedContract && visibleRequestId === requestAtApproval && useFriday.getState().utteranceOwner === ownerAtApproval
 
     if (targetId) {
       try {
-        store.setOrb("thinking")
+        if (contractStillOwned()) {
+          useFriday.setState({ chatWork: { threadId: threadId!, label: "Running the approved action…" } })
+          store.setOrb("thinking")
+          set(state => ({ utterance: { ...state.utterance, awaiting: null, doing: lastMsgWithPlan?.pendingPlan?.current_step_index ?? lastMsgWithPlan?.pending_plan?.current_step_index ?? null } }))
+        }
         const confirmed = await invokeCommand<PendingPlanBackend>("confirm_plan", { planId: targetId, confirmation: "confirm" })
         if (!confirmed) throw new Error("Confirmation requires the Windows app.")
-        store.resetUtterance()
-        store.setOrb("idle")
+        const waiting = confirmed.status === "awaiting_confirm" || confirmed.status === "awaiting_confirmation"
+        const finished = confirmed.status === "done" || confirmed.status === "completed"
+        const resultShow = waiting ? confirmed.diff || confirmed.result_summary || "Review the next step." : confirmed.result_summary?.trim() || "No result summary recorded. Open Run history to inspect the outcome."
+        const resultSay = waiting ? "Review the next action before I continue." : finished ? "The approved work finished. Open the result for details." : "The approved run stopped. Check its recorded outcome."
+        if (contractStillOwned()) set(state => ({
+          orb: "idle",
+          utterance: { ...state.utterance, doing: null, awaiting: waiting ? { tier: String(confirmed.tier).toLowerCase() === "red" ? "red" : "amber", preview: resultSay } : null,
+            plan: confirmed.steps.map((step, index) => ({ id: `${confirmed.id}-step-${index}`, label: step.description,
+              tier: String(step.tier).toLowerCase() === "red" ? "red" : String(step.tier).toLowerCase() === "amber" ? "amber" : "green",
+              status: step.completed || finished ? "done" : waiting ? "waiting" : confirmed.status === "failed" ? "failed" : "skipped" })),
+            result: { say: resultSay, show: resultShow, delivery: { emotion: "focused", pace: 1, energy: .6, pause_before_ms: 0, emphasis: [] } } },
+        }))
 
         set((s) => ({
           threads: s.threads.map((t) => {
@@ -1364,15 +1452,11 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
               ...t,
               messages: t.messages.map((m) => {
                 if (m.pending_plan?.id === targetId || m.pendingPlan?.id === targetId) {
-                  const executionDetails = confirmed?.result_summary
-                    ? `\n\n${confirmed.result_summary}`
-                    : "\n\n> \u2705 **Plan Confirmed and Executed**"
                   return {
                     ...m,
-                    pending_plan: confirmed.status === "awaiting_confirm" ? confirmed : null,
-                    pendingPlan: confirmed.status === "awaiting_confirm" ? confirmed : null,
-                    show: confirmed.status === "awaiting_confirm" ? confirmed.diff || confirmed.result_summary || "Review the next step." : executionDetails.trim(),
-                    content: confirmed.status === "awaiting_confirm" ? confirmed.diff || "Review the next step." : executionDetails.trim(),
+                    pending_plan: waiting ? confirmed : null,
+                    pendingPlan: waiting ? confirmed : null,
+                    say: resultSay, show: resultShow, content: resultShow,
                   }
                 }
                 return m
@@ -1380,25 +1464,35 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
             }
           }),
         }))
+        if (threadId) await refreshThreadToolHistory(threadId).catch(() => {})
         playInstantAcousticCue()
         if (isDesktop) { await useProjects.getState().hydrate(true); await useDailyWork.getState().hydrate(true) }
       } catch (e) {
         console.warn("Failed to confirm plan:", e)
-        store.setResult({ say: String(e instanceof Error ? e.message : e), show: "The plan was not completed. Review its run history before retrying.", delivery: { emotion: "calm-concerned", pace: 1, energy: 0.6, pause_before_ms: 0, emphasis: [] } })
-        store.setOrb("idle")
+        if (contractStillOwned()) {
+          store.setDoing(null)
+          store.setAwaiting(null)
+          store.setResult({ say: "The approval could not finish. Check the details on screen.", show: `${String(e instanceof Error ? e.message : e)}\n\nThe plan was not completed. Review its run history before retrying.`, delivery: { emotion: "calm-concerned", pace: 1, energy: 0.6, pause_before_ms: 0, emphasis: [] } })
+          store.setOrb("idle")
+        }
       }
     }
   },
   cancelPendingPlan: (planId?: string) => {
     const store = useFriday.getState()
-    store.resetUtterance()
-    const currentThread = store.threads.find((t) => t.id === store.activeThreadId) || store.threads[0]
+    const currentThread = planId ? store.threads.find(thread => thread.messages.some(message => message.pending_plan?.id === planId || message.pendingPlan?.id === planId)) : store.threads.find((t) => t.id === store.activeThreadId) || store.threads[0]
     const threadId = currentThread?.id
-    const lastMsgWithPlan = currentThread?.messages.slice().reverse().find((m) => m.pending_plan || m.pendingPlan)
+    const lastMsgWithPlan = currentThread?.messages.slice().reverse().find((m) => planId ? m.pending_plan?.id === planId || m.pendingPlan?.id === planId : m.pending_plan || m.pendingPlan)
     const targetId = planId || lastMsgWithPlan?.pending_plan?.id || lastMsgWithPlan?.pendingPlan?.id
+    const ownerAtCancellation = store.utteranceOwner
+    const requestAtCancellation = visibleRequestId
+    const contractStillOwned = () => Boolean(ownerAtCancellation && lastMsgWithPlan && ownerAtCancellation.threadId === threadId && ownerAtCancellation.messageId === lastMsgWithPlan.id && useFriday.getState().utteranceOwner === ownerAtCancellation && visibleRequestId === requestAtCancellation)
 
     if (targetId) {
-      if (isDesktop) void invokeCommand("cancel_plan", { planId: targetId }).catch((error: unknown) => store.setResult({ say: String(error), delivery: { emotion: "calm-concerned", pace: 1, energy: 0.6, pause_before_ms: 0, emphasis: [] } }))
+      if (contractStillOwned()) set(state => ({ orb: "idle", utterance: { ...state.utterance, doing: null, awaiting: null,
+        plan: state.utterance.plan.map(step => step.status === "done" ? step : { ...step, status: "skipped" }),
+        result: { say: "Cancellation requested for this plan.", show: "Cancellation was requested. Started actions may already have finished; inspect this run's history before making another change.", delivery: { emotion: "focused", pace: 1, energy: .6, pause_before_ms: 0, emphasis: [] } } } }))
+      if (isDesktop) void invokeCommand("cancel_plan", { planId: targetId }).catch((error: unknown) => { if (contractStillOwned()) store.setResult({ say: "Cancellation could not be confirmed. Check the details on screen.", show: String(error), delivery: { emotion: "calm-concerned", pace: 1, energy: 0.6, pause_before_ms: 0, emphasis: [] } }) })
       set((s) => ({
         threads: s.threads.map((t) => {
           const hasMatchingMsg = t.messages.some((m) => m.pending_plan?.id === targetId || m.pendingPlan?.id === targetId)
@@ -1456,10 +1550,10 @@ export function formatAutoThreadTitle(prompt: string): string {
 }
 
 /** Dispatches a real message turn into the active thread and queries the configured provider. */
-export async function sendChatMessage(text: string, expandedMode: boolean = false, context: { projectId?: string; providerProfileId?: string; threadId?: string; sourceIds?: string[]; taskId?: string; routineId?: string; toolCall?: { name: string; args: Record<string, unknown> } } = {}) {
+export async function sendChatMessage(text: string, expandedMode: boolean = false, context: { projectId?: string; providerProfileId?: string; threadId?: string; sourceIds?: string[]; taskId?: string; routineId?: string; expectedProjectRoot?: string; nativeRecovery?: NativeRecoveryRequest; toolCall?: { name: string; args: Record<string, unknown> } } = {}) {
   const clean = text.trim()
   if (!clean) return
-  if (/^(quick capture|capture)(?:\s|$)/i.test(clean) && !context.routineId) {
+  if (/^(quick capture|capture)(?:\s|$)/i.test(clean) && !context.routineId && !context.nativeRecovery) {
     const material = clean.replace(/^(quick capture|capture)\s*/i, "")
     useDailyWork.getState().openCapture({ text: material, sourceKind: "idea" })
     try {
@@ -1471,16 +1565,16 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
     useFriday.getState().setOrb("idle")
     return
   }
-  if (/^remind me\b/i.test(clean) && !context.routineId) {
+  if (/^remind me\b/i.test(clean) && !context.routineId && !context.nativeRecovery) {
     useDailyWork.setState({ reminderDraft: { name: clean.replace(/^remind me\s*/i, "").slice(0, 160), message: clean.replace(/^remind me\s*/i, ""), phrase: clean, sourceIds: [...useDailyWork.getState().selectedSourceIds], projectId: context.projectId || useDailyWork.getState().contextProjectId } })
     useFriday.getState().setOrb("idle")
     return
   }
-  if (/^(continue|where did i leave off)/i.test(clean)) {
+  if (/^(continue|where did i leave off)/i.test(clean) && !context.nativeRecovery) {
     const resume = useDailyWork.getState().resumes.find(record => clean.toLowerCase().includes(record.name.toLowerCase()))
     if (resume) { const { resumeProject } = await import("./work-navigation"); resumeProject(resume); return }
   }
-  if (/^run\s+/i.test(clean) && !context.routineId) {
+  if (/^run\s+/i.test(clean) && !context.routineId && !context.nativeRecovery) {
     const routine = useDailyWork.getState().routines.find(record => clean.slice(4).trim().toLowerCase() === record.name.toLowerCase())
     if (routine) { sessionStorage.setItem("friday-open-routine", routine.id); useDailyWork.setState({ routineOpen: true }); useFriday.getState().setOrb("idle"); return }
   }
@@ -1494,7 +1588,7 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
   const associatedProject = useProjects.getState().projects.find(project => project.threadId === threadId)
   const projectId = Object.hasOwn(context, "projectId") ? context.projectId : associatedProject?.id || daily.contextProjectId
   const selectedTask = useProjects.getState().items.find(item => item.id === daily.selectedTaskId && item.type === "task" && (item.projectId || undefined) === projectId)
-  context = { ...context, projectId, sourceIds: [...(context.sourceIds ?? daily.selectedSourceIds)], taskId: context.taskId ?? selectedTask?.id }
+  context = { ...context, projectId, sourceIds: [...(context.sourceIds ?? daily.selectedSourceIds)], taskId: Object.hasOwn(context, "taskId") ? context.taskId : selectedTask?.id }
   for (const id of context.sourceIds || []) {
     const capture = daily.captures.find(record => record.id === id)
     if (capture?.extractionError) throw new Error(capture.extractionError)
@@ -1509,7 +1603,7 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
   const defaultConfig = getAiConfig()
   const selectedProfile = useSettings.getState().saved.profiles.find(profile => profile.id === providerProfileId)
   const providerConfig = selectedProfile && useSettings.getState().loaded ? { baseUrl: selectedProfile.baseUrl, model: selectedProfile.model, apiKey: selectedProfile.baseUrl === defaultConfig.baseUrl ? defaultConfig.apiKey : "" } : defaultConfig
-  const request: PendingRequest = { id: crypto.randomUUID(), threadId, cancelled: false }
+  const request: PendingRequest = { id: crypto.randomUUID(), threadId, cancelled: false, controller: new AbortController() }
   pendingRequests.set(request.id, request)
   visibleRequestId = request.id
 
@@ -1538,9 +1632,11 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
 
   // Every turn starts the same visible contract, including ordinary chat replies.
   store.resetUtterance()
+  useFriday.setState({ utteranceOwner: { threadId, projectId, providerProfileId, requestId: request.id, sourceIds: context.sourceIds, taskId: context.taskId } })
   store.setHeard(clean)
   store.setPlan([{ id: `${userMsgId}-respond`, label: "Work through your instruction", tier: "green", status: "active" }])
   store.setDoing(0)
+  useFriday.setState({ chatWork: { threadId, label: "Preparing your request…" } })
   store.setOrb("thinking")
 
   try {
@@ -1550,7 +1646,9 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
     }))
 
     await flushWorkspaceWrites()
-    const aiRes = await executeAiTurn(clean, recentMessages, expandedMode ? "expanded" : "command", { ...context, skillIds: context.toolCall ? [] : [...useWorkbench.getState().selectedSkills], sharedSources, providerConfig, providerProfileId, threadId, requestId: request.id })
+    if (request.cancelled) return
+    useFriday.setState({ chatWork: { threadId, label: "Working through your request…" } })
+    const aiRes = await executeAiTurn(clean, recentMessages, expandedMode ? "expanded" : "command", { ...context, skillIds: context.toolCall ? [] : [...useWorkbench.getState().selectedSkills], sharedSources, providerConfig, providerProfileId, threadId, requestId: request.id, signal: request.controller.signal })
     request.runId = aiRes.runId
     if (isDesktop) { await useProjects.getState().hydrate(true); await useDailyWork.getState().hydrate(true) }
     recordLatency("ttft",aiRes.ttftMs)
@@ -1583,7 +1681,22 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
       created_at: new Date().toISOString(),
     }, !isDesktop)
 
-    if (visibleRequestId !== request.id || useFriday.getState().activeThreadId !== threadId) return
+    if (visibleRequestId !== request.id || useFriday.getState().utteranceOwner?.requestId !== request.id) return
+
+    useFriday.setState({ utteranceOwner: { threadId, projectId, providerProfileId, requestId: request.id,
+      sourceIds: context.sourceIds, taskId: context.taskId, runId: aiRes.runId,
+      messageId: aiRes.runId ? `msg-${aiRes.runId}-assistant` : asstMsgId } })
+
+    if (useFriday.getState().activeThreadId !== threadId) {
+      store.setDoing(null); store.setOrb("idle")
+      store.setPlan(aiRes.pendingPlan ? aiRes.pendingPlan.steps.map((step, index) => ({
+        id: `${aiRes.pendingPlan!.id}-step-${index}`, label: step.description,
+        tier: String(step.tier).toLowerCase() === "red" ? "red" : String(step.tier).toLowerCase() === "amber" ? "amber" : "green",
+        status: step.completed ? "done" : "waiting",
+      })) : [{ id: `${userMsgId}-respond`, label: "Work through your instruction", tier: "green", status: aiRes.failed ? "failed" : "done" }])
+      store.setResult({ say: aiRes.say, show: aiRes.show, delivery: { emotion: aiRes.emotion, pace: 1, energy: .6, pause_before_ms: 0, emphasis: [] } })
+      return
+    }
 
     // Actuate client-side UI navigations if requested by on-device or SLM tools
     if (aiRes.toolCalls?.some((tc) => tc.name === "os.settings" || tc.name === "settings" || tc.name === "windows_settings")) {
@@ -1678,12 +1791,16 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
       show: `### Request stopped\n\n${errMsg}`,
       created_at: new Date().toISOString(),
     }, !isDesktop)
-    if (visibleRequestId !== request.id || useFriday.getState().activeThreadId !== threadId) return
+    if (visibleRequestId !== request.id || useFriday.getState().utteranceOwner?.requestId !== request.id) return
+    useFriday.setState({ utteranceOwner: { threadId, projectId, providerProfileId, requestId: request.id,
+      sourceIds: context.sourceIds, taskId: context.taskId, runId: request.runId,
+      messageId: request.runId ? `msg-${request.runId}-assistant` : asstMsgId } })
     store.setOrb("idle")
     store.setDoing(null)
     store.setPlan([{ id: `${userMsgId}-respond`, label: "Work through your instruction", tier: "green", status: "failed" }])
     store.setResult({
-      say: "The instruction could not be completed. Check the connection in Settings and try again.",
+      say: "The request stopped. The details are on your screen.",
+      show: `### Request stopped\n\n${errMsg}`,
       delivery: { emotion: "calm-concerned", pace: 1, energy: 0.6, pause_before_ms: 0, emphasis: [] },
     })
   } finally {

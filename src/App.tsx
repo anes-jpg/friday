@@ -4,18 +4,23 @@ import type { RunEvent } from "@/lib/workspace-native";
 import { invokeCommand } from "@/lib/ipc";
 import { playInstantAcousticCue } from "@/lib/phrasebank";
 import { isAudioActive } from "@/lib/kokoro";
+import { VoiceShortcut } from "@/lib/voice-shortcut";
 
 import { Palette } from "@/surfaces/palette/Palette";
 import { DailyWorkHost } from "@/components/work/DailyWorkHost";
 import { useDailyWork } from "@/lib/daily-work";
 import { Console } from "@/surfaces/console/Console";
-import { FridayOSShell } from "@/surfaces/os/FridayOSShell";
 import { HudBootSequence } from "@/components/hud/HudBootSequence";
 import { FullscreenReveal } from "@/components/hud/FullscreenReveal";
 import { useWindowMode } from "@/lib/window-mode";
 import { useSettings } from "@/lib/settings";
 import { surfaceLabel } from "@/lib/ipc";
 import { shouldShowGuide } from "@/lib/onboarding";
+import { AsciiLoader } from "@/components/ui/ascii-loader";
+
+const FridayOSShell = React.lazy(() =>
+  import("@/surfaces/os/FridayOSShell").then(module => ({ default: module.FridayOSShell }))
+);
 
 const OnboardingModal = React.lazy(() =>
   import("@/surfaces/onboarding/OnboardingModal").then((m) => ({ default: m.OnboardingModal }))
@@ -73,7 +78,7 @@ export const App: React.FC = () => {
   const [isBootingHud, setIsBootingHud] = useState<boolean>(false);
   const [fullscreenReveal, setFullscreenReveal] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(shouldShowGuide);
-  const isHoldingPttRef = useRef<number | null>(null);
+  const [voiceShortcut] = useState(() => new VoiceShortcut(getTauriWindowLabel() === "browser" ? "browser" : "native"));
 
   useEffect(() => {
     const revealFullscreen = () => setFullscreenReveal(true);
@@ -215,20 +220,11 @@ export const App: React.FC = () => {
           if (event.payload.error) window.dispatchEvent(new CustomEvent("friday:voice-error", { detail: event.payload.error }))
         }).then(register);
         const handleVoiceToggleShortcut = (state: string) => {
-          if (state === "pressed") {
-            isHoldingPttRef.current=performance.now()
-            const currentOrb = useFriday.getState().orb;
-            if (currentOrb === "listening") {
-              stopVoiceCapture();
-              isHoldingPttRef.current=null
-            } else {
-              startVoiceCapture();
-            }
-          } else if(state==="released" && isHoldingPttRef.current!=null) {
-            const duration=performance.now()-isHoldingPttRef.current
-            isHoldingPttRef.current=null
-            if(duration>300) stopVoiceCapture()
-          }
+          const action = state === "pressed"
+            ? voiceShortcut.press("native", useFriday.getState().orb === "listening")
+            : state === "released" ? voiceShortcut.release("native") : null;
+          if (action === "start") startVoiceCapture();
+          if (action === "stop") stopVoiceCapture();
         };
 
         listen<string>("global-shortcut-voice-toggle", (event) => {
@@ -316,7 +312,11 @@ export const App: React.FC = () => {
             if (cmd.length > 0) {
               store.setOrb("thinking");
               store.setPartial("");
-              sendChatMessage(cmd);
+              const owner = store.utteranceOwner;
+              void sendChatMessage(cmd, false, owner ? { ...owner, threadId: owner.threadId || undefined } : {}).catch((failure: unknown) => {
+                console.warn("[Voice] Spoken request stopped", failure);
+                if (useFriday.getState().utteranceOwner === owner) useFriday.getState().setOrb("idle");
+              });
             }
           }
         }).then(register);
@@ -335,8 +335,7 @@ export const App: React.FC = () => {
       // Panic Kill Switch: Ctrl+Alt+Shift+F
       if (e.ctrlKey && e.altKey && e.shiftKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
-        bargeIn();
-        alert("PANIC KILL SWITCH TRIGGERED: Mic released, turns cancelled, automations paused.");
+        void useFridayStore.getState().killSwitch();
         return;
       }
 
@@ -389,21 +388,15 @@ export const App: React.FC = () => {
         e.preventDefault();
         e.stopPropagation();
         if (windowLabel!=="browser") return
-        if (!isHoldingPttRef.current) {
-          isHoldingPttRef.current = Date.now();
-          const currentOrb = useFriday.getState().orb;
-          if (currentOrb === "listening") {
-            stopVoiceCapture();
-            isHoldingPttRef.current = null;
-          } else {
-            startVoiceCapture();
-          }
-        }
+        const action = voiceShortcut.press("browser", useFriday.getState().orb === "listening");
+        if (action === "start") startVoiceCapture();
+        if (action === "stop") stopVoiceCapture();
         return;
       }
     };
 
     const handleKeyUp = (e: KeyboardEvent) => {
+      if (windowLabel !== "browser") return;
       // Process keyup if it was initiated as an Alt+Shift or Alt+Space PTT
       const isAltShiftOrSpaceRelease =
         e.key === "Shift" ||
@@ -415,12 +408,8 @@ export const App: React.FC = () => {
         e.code === "Space" ||
         e.key === " ";
 
-      if (isAltShiftOrSpaceRelease && isHoldingPttRef.current !== null) {
-        const heldDurationMs = Date.now() - isHoldingPttRef.current;
-        isHoldingPttRef.current = null;
-        // If held for > 300ms, user was holding to talk (Push-to-Talk) -> release stops capture
-        // If released within 300ms, user tapped to toggle -> leave capture running
-        if (heldDurationMs > 300) {
+      if (isAltShiftOrSpaceRelease) {
+        if (voiceShortcut.release("browser") === "stop") {
           e.preventDefault();
           e.stopPropagation();
           stopVoiceCapture();
@@ -448,7 +437,9 @@ export const App: React.FC = () => {
   return (
     <div className="relative w-full h-full overflow-hidden font-sans bg-[hsl(var(--canvas))]">
       {spatialHudActive ? (
-        <FridayOSShell onExitFullscreen={handleExitHud} />
+        <React.Suspense fallback={<AsciiLoader label="Opening control room" />}>
+          <FridayOSShell onExitFullscreen={handleExitHud} />
+        </React.Suspense>
       ) : (
         <Console />
       )}

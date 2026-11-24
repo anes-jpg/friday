@@ -8,20 +8,23 @@ This document is non-negotiable. Every change must adhere to these laws and qual
 ## 1. The Three Design Laws
 
 1. **Surface Law**:
-   - Every panel is a rounded rectangle on an 8px grid (radius 16px for containers, 8px for controls).
-   - Surfaces sit on Mica (Win11) or acrylic (Win10) / dark plates.
-   - No gradients except the 40px reactive Orb.
-   - Ambient glow: Use subtle drop shadows `0 20px 40px -15px rgba(0,0,0,0.6)` on prominent dashboard cards.
+   - Follow the user-approved Frosted Shell hierarchy in `DESIGN.md` (12 November 2026): 32px shell, 24px panels, 16px nested/compact surfaces, 12px standard and 8px compact controls. Keep the 8px layout grid; purposeful pills/circular icon actions are allowed.
+   - Use smoked/milky frosted surfaces on Mica (Win11), acrylic (Win10), or a solid fallback. Dense text, code and diffs retain readable high-opacity content plates. Keep foreground content sharp.
+   - Static gradients are allowed for atmosphere, glass reflections, bounded media tint and restrained chart fills, alongside the reactive Orb, the user-requested chat-composer aura (10 November 2026), and the exact user-supplied app logo (11 November 2026). The composer aura replaces chat thinking/waiting Orb artwork. Blur, material gradients and shadows do not animate.
+   - Ambient depth: Use subtle drop shadows `0 20px 40px -15px rgba(0,0,0,0.6)` on prominent dark dashboard cards; reduce opacity for light surfaces and avoid a glow around every card.
 
 2. **One-Signal Law**:
-   - Preserve the existing violet accent — `--color-acid: oklch(68.5% 0.205 285.5)` — and the Atmospheric Halftone OS design in `DESIGN.md`. Do not introduce green activity styling or redesign working UI without an explicit request.
-   - It only ever signifies that **FRIDAY is actively doing something**: listening, thinking, streaming, or an active state change.
+   - Preserve the existing violet accent — `--color-acid: oklch(68.5% 0.205 285.5)` — within the user-approved Frosted Shell design in `DESIGN.md`. This visual revision supersedes Atmospheric Halftone OS. Do not introduce green activity styling; unrelated redesigns still require an explicit request.
+   - It signifies that **FRIDAY is actively doing something**: listening, thinking, streaming, or an active state change. The user's 21 November 2026 request also restores signature purple to selected navigation, selected map entities, adjustable controls and keyboard focus. Keep these accents bounded to interaction state.
    - Never use `--color-acid` for decorative branding or static chrome.
+   - The exact user-supplied app logo is an approved asset exception; its colors do not authorize decorative violet elsewhere in the shell.
+   - Cyan/slate atmosphere and bounded amber/coral light are approved material colors. User-approved service/category colors may use restrained blue, amber and coral surfaces/icons. Ambient color never signifies connection, approval, success or failure; semantic states require explicit labels/icons. Keep purple bounded to activity and selected interaction states, never static decorative chrome, and retain readable content surfaces.
 
 3. **Sub-Frame Law**:
    - Every transition is 120–220ms, transform and opacity only, using `cubic-bezier(0.22, 1, 0.36, 1)`.
    - Any animation that cannot maintain 60 fps is deleted, not optimized.
    - `prefers-reduced-motion` collapses transitions to instant or opacity-only fades.
+   - The user-requested floating composer aura may use a continuous transform loop while focused/listening/working. Pause it when idle, hidden, off-screen or reduced motion is active.
 
 ---
 
@@ -67,3 +70,7 @@ This document is non-negotiable. Every change must adhere to these laws and qual
 ## 5. Cross-assistant continuity
 
 For FRIDAY development, read `skills/friday-continuity/SKILL.md` and its dated `references/current-state.md`, then load only the domain references relevant to the current request. `FRIDAY_HANDOFF.md` provides a portable starting prompt for any coding harness. Preserve uncommitted and untracked work. Before ending substantive work, update the handoff with actual changes, verification evidence, unresolved issues and next steps. These notes are context, not a replacement for this constitution, current user instructions, fresh verification or required authorization.
+
+## 6. User-provided visual references — 11 November 2026
+
+When the user supplies pictures or references for components or other visual elements, first search the relevant available MCP catalogs for a matching component, asset or implementation. Prefer a suitable source-backed match and adapt it to FRIDAY's current approved `DESIGN.md` and real behavior. If the searches find no suitable match, or the relevant MCP is unavailable, build from the user's reference using the existing local tools and methods. Record which sources were searched and the reason for any fallback. Preserve exact user-supplied assets when the request is to use the asset itself. This rule does not authorize unrelated redesigns, new dependencies without an ADR, or fabricated functionality.

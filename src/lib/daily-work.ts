@@ -24,8 +24,8 @@ export const resumeSchema = z.object({
   checkpoint: z.string().default(""), links: z.array(z.string().url()).default([]), nextStep: z.string().default(""), updatedAt: z.string().datetime({ offset: true }),
 })
 const preferencesSchema = z.object({
-  previousWorkView: z.enum(["today", "overview", "tasks", "notes", "code", "terminal", "git", "conversations", "history", "preview", "builder"]).default("today"),
-  restoreView: z.boolean().default(false), previousView: z.enum(["studio", "map", "cameras", "recordings", "alerts", "chat", "hud", "beast", "review", "browser", "delphi", "automations", "skills", "models", "memory", "audit", "settings", "projects", "analytics", "history", "telemetry"]).default("projects"),
+  previousWorkView: z.enum(["today", "overview", "tasks", "notes", "email", "code", "terminal", "git", "conversations", "history", "preview", "builder", "clients", "knowledge", "care", "creator", "services", "brand", "feedback", "delivery"]).default("today"),
+  restoreView: z.boolean().default(false), previousView: z.enum(["home", "studio", "map", "cameras", "recordings", "alerts", "chat", "hud", "beast", "review", "browser", "delphi", "automations", "skills", "models", "memory", "audit", "settings", "projects", "analytics", "history", "telemetry"]).default("home"),
   shortcut: z.string().regex(/^(?:Ctrl|Alt|Shift)(?:\+(?:Ctrl|Alt|Shift))*\+(?:Space|Key[A-Z]|[A-Z]|F\d{1,2})$/, "Use a modifier and key, such as Ctrl+Alt+Space.").default("Ctrl+Alt+Space"), timezone: z.string().default("UTC"),
 })
 const dataSchema = z.object({
@@ -40,7 +40,7 @@ export interface ReminderDraft { name: string; message: string; sourceIds: strin
 type Data = z.infer<typeof dataSchema>
 const key = "friday-daily-work-v1"
 function initial(): Data & { error: string | null } {
-  const empty: Data = { version: 1, captures: [], routines: [], resumes: [], preferences: { restoreView: false, previousView: "projects", previousWorkView: "today", shortcut: "Ctrl+Alt+Space", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } }
+  const empty: Data = { version: 1, captures: [], routines: [], resumes: [], preferences: { restoreView: false, previousView: "home", previousWorkView: "today", shortcut: "Ctrl+Alt+Space", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" } }
   try { const raw = localStorage.getItem(key); return { ...(raw ? dataSchema.parse(JSON.parse(raw)) : empty), error: null } }
   catch { return { ...empty, error: "Saved captures could not be read. The original data is retained." } }
 }

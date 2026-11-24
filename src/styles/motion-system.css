@@ -1,0 +1,33 @@
+.friday-workspace :is(button,a,input,textarea,select,[role=tab],[role=switch],[role=checkbox]) {
+  transition-property:transform,opacity;
+  transition-duration:180ms;
+  transition-timing-function:cubic-bezier(.22,1,.36,1);
+}
+.friday-workspace :is(button,[role=tab],[role=switch]):not(:disabled):active { scale:.98; }
+/* Older library utility classes share the application's motion contract. */
+:is(.friday-workspace,.control-room-shell,.friday-dialog) :is(.transition-all,.transition-colors,.transition-shadow,.transition-transform) {
+  transition-property:transform,opacity!important;
+  transition-duration:180ms;
+  transition-timing-function:cubic-bezier(.22,1,.36,1);
+}
+:is(.friday-workspace,.control-room-shell) :is(.animate-spin,.animate-pulse) { animation:friday-state-arrive 180ms cubic-bezier(.22,1,.36,1); }
+.friday-accordion-content[data-state=open] { animation:friday-disclosure-in 180ms cubic-bezier(.22,1,.36,1); }
+.friday-accordion-content[data-state=closed] { animation:friday-disclosure-out 120ms cubic-bezier(.22,1,.36,1); }
+[data-slot=accordion-trigger] > svg { transform:translateY(2px) rotate(0deg); }
+[data-slot=accordion-trigger][data-state=open] > svg { transform:translateY(2px) rotate(180deg); }
+@keyframes friday-state-arrive { from { opacity:.4; } to { opacity:1; } }
+@keyframes friday-disclosure-in { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:translateY(0); } }
+@keyframes friday-disclosure-out { from { opacity:1; transform:translateY(0); } to { opacity:0; transform:translateY(-4px); } }
+.friday-motion-surface { position:relative; border-radius:16px; background:hsl(var(--surface)); border:1px solid hsl(var(--line)); }
+.friday-motion-wash { position:absolute; inset:0; pointer-events:none; border-radius:inherit; background:hsl(var(--ink)); }
+.friday-motion-chip { display:inline-flex; align-items:center; gap:8px; padding:8px 16px; border-radius:8px; border:1px solid hsl(var(--line)); background:hsl(var(--surface)); color:hsl(var(--muted)); font-size:12px; cursor:pointer; }
+.friday-motion-chip.is-active { background:hsl(var(--surface-raised)); color:hsl(var(--ink)); border-color:hsl(var(--line-strong)); }
+.friday-motion-chip:focus-visible { outline:2px solid hsl(var(--ink)); outline-offset:2px; }
+.reduce-motion .friday-workspace :is(button,a,input,textarea,select,[role=tab],[role=switch],[role=checkbox]) { transition:none; }
+.reduce-motion .friday-workspace :is(button,[role=tab],[role=switch]):active { scale:none; }
+.reduce-motion :is(.control-room-shell,.friday-dialog) *,.reduce-motion .friday-accordion-content { animation:none!important; transition:none!important; }
+@media(prefers-reduced-motion:reduce) {
+  :root:not(.full-motion) .friday-workspace :is(button,a,input,textarea,select,[role=tab],[role=switch],[role=checkbox]) { transition:none; }
+  :root:not(.full-motion) .friday-workspace :is(button,[role=tab],[role=switch]):active { scale:none; }
+  :root:not(.full-motion) :is(.control-room-shell,.friday-dialog) *,:root:not(.full-motion) .friday-accordion-content { animation:none!important; transition:none!important; }
+}

@@ -10,8 +10,9 @@
  */
 
 import type { Emotion, PhraseBankItem, PhraseCategory } from "./types"
-import { getAudioContext, getOrCreateStudioDsp, playKokoroBuffer, fetchKokoroSpeech } from "./kokoro"
+import { getAudioContext, getOrCreateStudioDsp, playKokoroBuffer, fetchKokoroSpeech, KOKORO_VOICES } from "./kokoro"
 import { type KokoroVoiceId } from "./types"
+import { isDesktop } from "./ipc"
 
 export const PHRASE_BANK_CATALOG: PhraseBankItem[] = [
   // ── Acknowledgements (≤ 150 ms acknowledgment budget)
@@ -279,6 +280,12 @@ export const PHRASE_BANK_CATALOG: PhraseBankItem[] = [
 
 // In-Memory AudioBuffer Cache for instantaneous playback
 const phraseAudioCache = new Map<string, AudioBuffer>()
+let phraseAudioScope = ""
+function selectPhraseAudioScope(endpoint: string, profile: KokoroVoiceId): string {
+  const scope = JSON.stringify([endpoint.trim().replace(/\/+$/, ""), KOKORO_VOICES[profile]?.id || profile])
+  if (phraseAudioScope !== scope) { phraseAudioCache.clear(); phraseAudioScope = scope }
+  return scope
+}
 let totalHits = 0
 let totalMsSaved = 0
 
@@ -340,40 +347,37 @@ export function playInstantAcousticCue(): void {
 
 export const CRITICAL_PHRASE_KEYS = ["on_it", "got_it", "done", "all_set", "listening"]
 
-/** Pre-caches audio buffers for instant phrase retrieval using Kokoro */
-export async function preloadPhraseBank(endpoint: string, profile: KokoroVoiceId): Promise<void> {
-  const ctx = getAudioContext()
-  if (!ctx) return
+export interface PhraseBankWarmupOptions { enabled: boolean; signal?: AbortSignal; isCurrent?: () => boolean }
+let phraseWarmup: { scope: string; promise: Promise<void> } | undefined
 
-  // 1. High-frequency micro-acknowledgements first (instant responsiveness)
-  const criticalItems = PHRASE_BANK_CATALOG.filter((p) => CRITICAL_PHRASE_KEYS.includes(p.key))
-  for (const item of criticalItems) {
-    if (!phraseAudioCache.has(item.key)) {
+/** Optional active-voice warmup. Importing a workspace never starts synthesis. */
+export async function preloadPhraseBank(endpoint: string, profile: KokoroVoiceId, options: PhraseBankWarmupOptions = { enabled: false }): Promise<void> {
+  const current = () => options.enabled && isDesktop && !options.signal?.aborted && options.isCurrent?.() !== false
+  if (!current()) return
+  let local: URL
+  try { local = new URL(endpoint) } catch { return }
+  if (!["http:", "https:"].includes(local.protocol) || !["127.0.0.1", "localhost", "[::1]"].includes(local.hostname) || local.username || local.password || local.search || local.hash) return
+  const voice = KOKORO_VOICES[profile]?.id
+  if (voice !== "en_GB-alba-medium" && voice !== "en_US-amy-medium") return
+  const localEndpoint = local.href.replace(/\/+$/, ""), scope = selectPhraseAudioScope(localEndpoint, voice)
+  if (phraseWarmup?.scope === scope) return phraseWarmup.promise
+  if (!getAudioContext()) return
+  const owns = () => current() && phraseAudioScope === scope
+  const promise = (async () => {
+    // Other phrases are cached when actually spoken. An unavailable service ends this attempt.
+    for (const item of PHRASE_BANK_CATALOG.filter(phrase => CRITICAL_PHRASE_KEYS.includes(phrase.key))) {
+      if (!owns()) return
+      if (phraseAudioCache.has(item.key)) continue
       try {
-        const buffer = await fetchKokoroSpeech(item.text, profile, endpoint)
-        if (buffer) {
-          phraseAudioCache.set(item.key, buffer)
-        }
-      } catch {}
+        const buffer = await fetchKokoroSpeech(item.text, voice, localEndpoint)
+        if (!owns() || !buffer) return
+        phraseAudioCache.set(item.key, buffer)
+      } catch { return }
     }
-  }
-
-  // 2. Deferred background fetch for remaining catalog without competing with active turns
-  if (typeof window !== "undefined") {
-    setTimeout(async () => {
-      const remainingItems = PHRASE_BANK_CATALOG.filter((p) => !CRITICAL_PHRASE_KEYS.includes(p.key))
-      for (const item of remainingItems) {
-        if (!phraseAudioCache.has(item.key)) {
-          try {
-            const buffer = await fetchKokoroSpeech(item.text, profile, endpoint)
-            if (buffer) {
-              phraseAudioCache.set(item.key, buffer)
-            }
-          } catch {}
-        }
-      }
-    }, 2000)
-  }
+  })()
+  const operation = { scope, promise }
+  phraseWarmup = operation
+  try { await promise } finally { if (phraseWarmup === operation) phraseWarmup = undefined }
 }
 
 /** Plays a Phrase Bank item with 0 ms first-sound latency. Returns true if played, false if offline/unavailable. */
@@ -382,20 +386,26 @@ export async function playPhraseInstant(
   options: {
     onLevel?: (level: number) => void
     onEnd?: () => void
+    signal?: AbortSignal
   } = {}
 ): Promise<boolean> {
+  if (options.signal?.aborted) return false
+  const endpoint = localStorage.getItem("friday_kokoro_endpoint") || "http://127.0.0.1:8880/v1"
+  const profile = (localStorage.getItem("friday_voice_profile") || "bf_emma") as KokoroVoiceId
+  const scope = selectPhraseAudioScope(endpoint, profile)
+  let buffer = phraseAudioCache.get(item.key)
+  // A cold native phrase belongs to the ticketed Piper path, not an HTTP cache fill.
+  if (!buffer && isDesktop) return false
   const ctx = getAudioContext()
   if (!ctx) {
     options.onEnd?.()
     return false
   }
 
-  let buffer = phraseAudioCache.get(item.key)
   if (!buffer) {
     try {
-      const endpoint = localStorage.getItem("friday_kokoro_endpoint") || "http://127.0.0.1:8880/v1"
-      const profile = (localStorage.getItem("friday_voice_profile") || "bf_emma") as KokoroVoiceId
       const kokoroBuffer = await fetchKokoroSpeech(item.text, profile, endpoint)
+      if (options.signal?.aborted || phraseAudioScope !== scope) return false
       if (kokoroBuffer) {
         buffer = kokoroBuffer
         phraseAudioCache.set(item.key, buffer)
@@ -405,7 +415,7 @@ export async function playPhraseInstant(
     }
   }
 
-  if (!buffer) {
+  if (options.signal?.aborted || !buffer) {
     return false
   }
 

@@ -1,0 +1,15 @@
+.website-caretaker{display:flex;flex-direction:column;gap:16px;min-width:0;padding:24px;container-type:inline-size;container-name:caretaker}
+.caretaker-heading,.caretaker-report-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.caretaker-heading h3{font-size:24px;margin:8px 0}.website-caretaker h4{margin:0;font-size:16px}.website-caretaker p{margin:8px 0;color:var(--color-mute);line-height:1.5}
+.website-caretaker .wm-card{border-radius:16px;min-width:0}.website-caretaker .wm-card-content{display:flex;flex-direction:column;gap:16px;min-width:0}
+.caretaker-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.caretaker-scope{font-size:12px}.caretaker-url{overflow-wrap:anywhere}
+.caretaker-schedule-fields{display:grid;grid-template-columns:1fr 1fr 2fr;gap:16px}.caretaker-schedule-fields [data-slot=select-trigger]{width:100%}
+.caretaker-delta{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--color-mute)}
+.caretaker-findings{margin:0;padding-left:24px;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere;font-size:13px}
+.caretaker-checks{min-width:0;border:1px solid var(--color-edge);border-radius:16px;overflow:hidden}
+.caretaker-check{display:grid;grid-template-columns:minmax(0,1fr) 64px 88px;gap:8px;padding:16px;font-size:12px;border-bottom:1px solid var(--color-edge)}.caretaker-check:last-child{border-bottom:0}.caretaker-check [role=cell]{min-width:0;overflow-wrap:anywhere}.caretaker-check small{display:block;color:var(--color-mute);margin-top:8px}
+.website-caretaker details{min-width:0}.website-caretaker summary{cursor:pointer;padding:8px 0;font-size:13px}
+.website-caretaker input,.website-caretaker button,.website-caretaker [data-slot=select-trigger]{border-radius:8px;transition-property:transform,opacity;transition-duration:160ms;transition-timing-function:cubic-bezier(.22,1,.36,1)}
+@container caretaker (max-width:560px){.caretaker-schedule-fields{grid-template-columns:1fr}.caretaker-report-heading{flex-direction:column}.caretaker-check{grid-template-columns:minmax(0,1fr) 48px 64px;padding:8px}}
+@media(max-width:600px){.website-caretaker{padding:16px}}
+@media(prefers-reduced-motion:reduce){.website-caretaker input,.website-caretaker button,.website-caretaker [data-slot=select-trigger]{transition-duration:0ms}}

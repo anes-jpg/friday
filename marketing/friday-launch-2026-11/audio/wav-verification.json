@@ -1,0 +1,15 @@
+{
+  "verification": "Independent decode of written 24-bit WAV using Python wave and NumPy",
+  "file_bytes": 10368044,
+  "channels": 2,
+  "sample_rate": 48000,
+  "sample_width_bytes": 3,
+  "frames": 1728000,
+  "duration_seconds": 36.0,
+  "sample_peak_dbfs": -1.3043474095173404,
+  "first_sample_stereo": [0.0, 0.0],
+  "last_sample_stereo": [0.0, 0.0],
+  "last_100ms_rms_dbfs": -72.81076191871807,
+  "stereo_correlation": 0.70336528483573,
+  "two_second_segment_rms_dbfs": [-20.41, -21.24, -14.31, -14.68, -13.91, -14.23, -14.29, -14.74, -14.0, -14.02, -14.56, -14.67, -13.84, -14.49, -14.37, -14.64, -18.88, -24.28]
+}

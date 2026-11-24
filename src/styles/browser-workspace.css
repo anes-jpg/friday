@@ -14,4 +14,8 @@
 .browser-control strong { display: block; font-size: 13px; overflow-wrap: anywhere; }
 .browser-control small { font-size: 11px; color: var(--color-mute); }
 .browser-page-text { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; font: inherit; font-size: 13px; user-select: text; }
+.browser-upload-files { display: flex; flex-direction: column; gap: 16px; list-style: none; padding: 0; margin: 0; }
+.browser-upload-files li { display: flex; flex-direction: column; align-items: start; gap: 8px; min-width: 0; }
+.browser-upload-files span, .browser-upload-files code { font-size: 12px; color: var(--color-mute); overflow-wrap: anywhere; max-width: 100%; }
+.browser-control:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
 @container (max-width: 680px) { .browser-grid { grid-template-columns: minmax(0, 1fr); } .browser-address { flex-direction: column; align-items: stretch; } }

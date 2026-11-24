@@ -49,6 +49,8 @@
 .memory-workspace .memory-network-map { flex: 1; min-height: 0; height: 100%; }
 .memory-workspace .memory-network > header, .memory-workspace .memory-network > footer { flex-shrink: 0; padding: 16px; font-size: 10px; }
 .memory-workspace .records-empty { margin-top: 0; padding: 32px; }
+.wb-route-host > .workspace-route { min-width: 0; width: 100%; }
+.settings-workspace { min-width: 0; width: 100%; }
 .settings-workspace .settings-index { min-height: 0; overflow-y: auto; }
 .settings-workspace .settings-scroll { display: block; overflow: auto; padding: 24px; }
 /* Providers own two bounded scroll panes; other categories scroll as a page. */
@@ -67,6 +69,40 @@
 .provider-panels [data-slot=tabs-list] { margin-bottom: 16px; }
 .provider-panels [data-slot=tabs-content] { min-height: 0; }
 .settings-workspace .settings-save-bar { padding: 16px 24px; }
+.settings-workspace .settings-search:focus-within { outline: 2px solid hsl(var(--signal)); outline-offset: 2px; }
+/* A Settings route may be a narrow pane inside a wide desktop window. */
+@container workspace-route (max-width: 1050px) {
+  .settings-workspace .provider-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 16px; }
+  .settings-workspace .provider-index { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 8px; overflow: auto; max-height: 104px; }
+  .settings-workspace .provider-index-header { display: flex; flex: 0 0 auto; width: auto; gap: 8px; padding: 8px; }
+  .settings-workspace .provider-index-header > span { display: none; }
+  .settings-workspace .provider-item { flex: 0 0 160px; width: 160px; min-width: 0; margin: 0; padding: 8px 12px; }
+  .settings-workspace .provider-index > .quiet-action { display: none; }
+  .settings-workspace .provider-detail-title { flex-wrap: wrap; gap: 8px; }
+  .settings-workspace .provider-detail-title h3 { overflow-wrap: anywhere; }
+  .settings-workspace .settings-field-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .settings-workspace .settings-row { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .settings-workspace .settings-row-control { justify-content: flex-start; min-width: 0; flex-wrap: wrap; }
+  .settings-workspace .settings-row-control .instrument-label { text-align: left; }
+  .settings-workspace .settings-save-bar { flex-wrap: wrap; gap: 8px; }
+  .settings-workspace .settings-save-bar > div { min-width: 0; overflow-wrap: anywhere; }
+  .settings-workspace .settings-save-bar > div:last-child { flex-wrap: wrap; }
+}
+@container workspace-route (max-width: 800px) {
+  .settings-workspace { flex-direction: column; }
+  .settings-workspace .settings-index { flex: 0 0 auto; width: 100%; max-height: 160px; padding: 12px 16px; border-right: 0; border-bottom: 1px solid hsl(var(--line)); }
+  .settings-workspace .settings-index-title, .settings-workspace .settings-index-note { display: none; }
+  .settings-workspace .settings-search { margin-bottom: 8px; padding-block: 8px; }
+  .settings-workspace .settings-index nav { flex-direction: row; overflow-x: auto; gap: 4px; }
+  .settings-workspace .settings-index nav button { flex: 0 0 auto; white-space: nowrap; gap: 8px; padding: 8px; font-size: 12px; }
+  .settings-workspace .settings-index nav svg { display: none; }
+  .settings-workspace .settings-scroll { padding: 16px; }
+  .settings-workspace .settings-scroll-providers { overflow: hidden; }
+  .settings-workspace .provider-detail { padding: 16px; }
+  .settings-workspace .settings-save-bar { padding: 12px 16px; }
+  .settings-workspace .settings-health-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .settings-workspace .settings-health-grid dd { margin-bottom: 8px; }
+}
 .workspace-loading.block-reveal { width: min(880px,100%); margin: 0 auto; padding: 24px; }
 @media (max-width: 1200px) { .memory-workspace .memory-composition.has-globe { grid-template-columns: 176px minmax(0,1fr) 240px; } .memory-workspace .memory-detail { padding: 16px; } }
 @media (max-width: 950px) { .memory-workspace .memory-composition.has-globe { grid-template-columns: minmax(0,1fr) 240px; } .memory-workspace .has-globe > .memory-list { display: none; } .memory-workspace .memory-stage { grid-column: 1; } .memory-workspace .has-globe > .memory-detail { grid-column: 2; } .settings-workspace .provider-layout { grid-template-columns: 1fr; } .settings-workspace .provider-index { display: flex; gap: 8px; overflow: auto; flex-shrink: 0; } .settings-workspace .provider-index-header, .settings-workspace .provider-index > .quiet-action { display: none; } .settings-workspace .provider-item { min-width: 144px; margin: 0; } }

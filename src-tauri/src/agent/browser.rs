@@ -14,6 +14,23 @@ pub struct ActionElement {
     pub disabled: bool,
 }
 
+#[cfg(test)]
+mod evidence_tests {
+    use super::*;
+
+    #[test]
+    fn browser_http_snapshot_carries_source_evidence_and_accepts_older_snapshots() {
+        let mut operator = BrowserOperator::new();
+        let snapshot = operator.parse_html_snapshot("https://example.com/product",r#"<html><head><title>Observed product</title><link rel="canonical" href="/canonical"><meta property="og:image" content="/product.jpg"></head><main><p>Actual listed price.</p><a href="/buy">Observed listing</a></main></html>"#,1);
+        assert_eq!(snapshot.url,"https://example.com/product");
+        assert_eq!(snapshot.canonical_url.as_deref(),Some("https://example.com/canonical"));
+        assert_eq!(snapshot.images[0]["url"],"https://example.com/product.jpg");
+        assert_eq!(snapshot.links[0]["url"],"https://example.com/buy");
+        let old: BrowserSnapshot = serde_json::from_value(serde_json::json!({"url":"https://example.com/old","title":"Old capture","text_content":"Actual old text","actions":[],"elapsed_ms":1})).expect("older snapshot remains readable");
+        assert!(old.images.is_empty()); assert!(old.canonical_url.is_none());
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ElementRect {
     pub x: f32,
@@ -30,6 +47,16 @@ pub struct BrowserSnapshot {
     pub text_content: String,
     pub actions: Vec<ActionElement>,
     pub elapsed_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canonical_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locations: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub products: Vec<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,16 +127,8 @@ impl BrowserOperator {
         let mut actions = Vec::new();
         let mut node_counter = 1;
 
-        // Extract title
-        let title = if let Some(start) = html.find("<title>") {
-            if let Some(end) = html[start + 7..].find("</title>") {
-                html[start + 7..start + 7 + end].trim().to_string()
-            } else {
-                "Web Page".to_string()
-            }
-        } else {
-            "Web Page".to_string()
-        };
+        let metadata = crate::tools::web_content::page_metadata(html,url);
+        let title = metadata["title"].as_str().unwrap_or("Web Page").to_string();
 
         // Fast tag scan without external regex: <button>, <input>, <a href>, <textarea>, <select>
         // 1. Process <button> tags
@@ -262,6 +281,11 @@ impl BrowserOperator {
             text_content: crate::tools::web_content::research_page_text(html),
             actions,
             elapsed_ms,
+            canonical_url: metadata["canonical_url"].as_str().map(str::to_string),
+            images: metadata["images"].as_array().cloned().unwrap_or_default(),
+            links: metadata["links"].as_array().cloned().unwrap_or_default(),
+            locations: metadata["locations"].as_array().cloned().unwrap_or_default(),
+            products: metadata["products"].as_array().cloned().unwrap_or_default(),
         }
     }
 

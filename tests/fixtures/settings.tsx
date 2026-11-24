@@ -6,7 +6,19 @@ import "../../src/styles/theme.css"
 import "../../src/styles/operator-refinement.css"
 
 // Install IPC before importing application modules that cache desktop detection.
+const speechCalls: string[] = []
+let speechRetried = false
+const speechMissing = new URLSearchParams(location.search).has("speech-missing")
+Object.assign(window, { speechSetupFixture: { calls: speechCalls } })
 mockIPC((command) => {
+  if (["get_speech_runtime_status", "get_speech_service_status", "retry_speech_service"].includes(command)) speechCalls.push(command)
+  if (command === "get_speech_runtime_status") return { available: !speechMissing, source: speechMissing ? "missing" : "bundled", error: speechMissing ? "Local speech files are missing. Repair FRIDAY using an installer containing the speech runtime." : null }
+  if (command === "get_speech_service_status") return { ready: speechRetried && !speechMissing, error: !speechRetried && !speechMissing ? "Local speech service stopped. Retry local speech." : null }
+  if (command === "retry_speech_service") {
+    if (speechMissing) throw new Error("Local speech files are missing. Repair FRIDAY using an installer containing the speech runtime.")
+    speechRetried = true
+    return { ready: true, error: null }
+  }
   if (command === "get_companion_status") return {
     running: true, address: "http://192.168.1.20:18420", localAddress: "http://192.168.1.20:18420",
     tailscaleAddress: "http://100.64.0.20:18420", tailscaleHttpsAddress: "https://desktop.tail-example.ts.net",
@@ -26,6 +38,10 @@ const [{ Console }, { useFriday }, { useSettings }, { useWorkbench }] = await Pr
 useFriday.setState({ tab: "settings" })
 useSettings.setState({ loaded: true })
 useWorkbench.getState().configure({ dock: false, explorer: false })
+if (new URLSearchParams(location.search).has("split")) {
+  useWorkbench.getState().open({ id: "settings-layout-file", title: "Layout check.md", kind: "markdown", content: "# Settings layout check", pane: "side", readOnly: false })
+  useWorkbench.getState().configure({ dock: true, ratio: 5, direction: "horizontal" })
+}
 createRoot(document.getElementById("root")!).render(
   <QueryClientProvider client={new QueryClient()}><Console /></QueryClientProvider>,
 )

@@ -59,13 +59,14 @@ try {
   await page.keyboard.press("Escape")
   await musicTrigger.click()
   await page.getByRole("article", { name: "Music player ready" }).waitFor()
-  const musicOverlay = page.getByRole("dialog", { name: "Music player", exact: true })
+  const musicOverlay = page.getByRole("region", { name: "Music player", exact: true })
   await page.screenshot({ path: `${out}/music-overlay-preview.png` })
   await page.keyboard.press("Escape")
   await musicOverlay.waitFor({ state: "detached" })
   assert(await musicTrigger.evaluate(element => document.activeElement === element), "Escape should return focus to Music")
 
   await page.goto(`${origin}/tests/fixtures/live-activities.html`, { waitUntil: "domcontentloaded" })
+  await page.getByRole("button", { name: "Music", exact: true }).click()
   const player = page.getByRole("article", { name: "Now playing", exact: true })
   await player.getByRole("heading", { name: "Night drive · Sample track" }).waitFor()
   assert(await player.getByRole("button", { name: "Previous track" }).isDisabled())
@@ -86,7 +87,7 @@ try {
     const start = performance.now()
     while (performance.now() - start < 700) {
       await new Promise(requestAnimationFrame)
-      const element = document.querySelector('.activity-popover[data-state="open"]')
+      const element = document.querySelector('.music-inline')
       if (element) frames.push(getComputedStyle(element).transform)
     }
     return frames
@@ -104,10 +105,11 @@ try {
   await page.getByRole("button", { name: "Use reduced motion in fixture" }).click()
   await toggle.click()
   await player.waitFor()
-  const reducedEvidence = await page.locator('.activity-popover[data-state="open"]').evaluate(element => ({ reduced: element.getAttribute("data-reduced"), animation: getComputedStyle(element).animationName }))
+  const reducedEvidence = await page.locator('.music-inline').evaluate(element => ({ reduced: element.getAttribute("data-reduced"), animation: getComputedStyle(element).animationName }))
   await writeFile(`${out}/live-reduced-evidence.json`, JSON.stringify(reducedEvidence, null, 2))
-  assert.equal(await page.locator('.activity-popover[data-state="open"]').evaluate(element => getComputedStyle(element).animationName), "none")
+  assert.equal(reducedEvidence.reduced, "true")
+  assert.equal(reducedEvidence.animation, "none")
   assert.deepEqual(errors, [])
   await writeFile(`${out}/live-activities.json`, JSON.stringify({ result: "passed", pausedTime, motion, calls: calls.filter(call => call.command === "control_now_playing"), errors }, null, 2))
-  console.log("Live activities: title-bar triggers, fixed workspace geometry, floating timer/music panels, countdown, completion, command routing, persistence, narrow layout, exact player controls, capabilities, Full/Reduced motion, keyboard focus and outside dismissal passed.")
+  console.log("Live activities: header triggers, floating timer panel, inline music, countdown, completion, command routing, persistence, narrow layout, exact player controls, capabilities, Full/Reduced motion and keyboard focus passed.")
 } finally { await browser.close() }

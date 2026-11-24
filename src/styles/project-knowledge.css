@@ -1,0 +1,25 @@
+.project-knowledge { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.knowledge-heading { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+.knowledge-heading > div { min-width: 0; }
+.knowledge-heading > svg { flex-shrink: 0; color: hsl(var(--muted)); }
+.knowledge-heading h3 { font-family: var(--font-display); font-size: 28px; margin: 8px 0; }
+.knowledge-heading p, .knowledge-result p { color: hsl(var(--muted)); line-height: 1.65; }
+.knowledge-search { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.knowledge-search > label:first-child { font-size: 13px; font-weight: 600; }
+.knowledge-search-row { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.knowledge-search-row > div { flex: 1 1 200px; min-width: 0; }
+.knowledge-search-row input { transition: none; border-radius: 8px; }
+.knowledge-scope { display: flex; align-items: center; gap: 8px; padding-top: 8px; font-size: 12px; line-height: 1.6; }
+.knowledge-scope input { width: 16px; height: 16px; flex-shrink: 0; accent-color: hsl(var(--ink)); }
+.knowledge-limits, .knowledge-summary { font-size: 12px; color: hsl(var(--muted)); line-height: 1.65; }
+.knowledge-notice { padding: 16px; background: hsl(var(--surface-raised)); border: 1px solid hsl(var(--line)); border-radius: 16px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.knowledge-results { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.knowledge-result { min-width: 0; overflow: hidden; }
+.knowledge-kind { display: flex; align-items: center; gap: 8px; font-size: 12px; color: hsl(var(--muted)); }
+.knowledge-result h4 { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.knowledge-citation { font-family: var(--font-mono); font-size: 11px; overflow-wrap: anywhere; }
+.knowledge-result pre { font-family: var(--font-mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; max-height: 240px; overflow-y: auto; }
+.knowledge-url { font-size: 12px; overflow-wrap: anywhere; text-decoration: underline; }
+.knowledge-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; }
+.knowledge-actions button, .knowledge-search-row button { border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) { .project-knowledge button { transition: none; } }

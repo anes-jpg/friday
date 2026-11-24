@@ -105,6 +105,79 @@ pub struct NowPlaying {
     pub session_id: String, pub title: String, pub artist: String, pub source: String,
     pub playing: bool, pub position_ms: i64, pub duration_ms: i64,
     pub can_play: bool, pub can_pause: bool, pub can_next: bool, pub can_previous: bool,
+    pub artwork: Option<String>,
+}
+
+const MAX_ARTWORK_BYTES: usize = 2 * 1024 * 1024;
+
+fn artwork_data_uri(bytes: &[u8]) -> Option<String> {
+    if bytes.is_empty() || bytes.len() > MAX_ARTWORK_BYTES { return None; }
+    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { "image/png" }
+        else if bytes.starts_with(b"\xff\xd8\xff") { "image/jpeg" }
+        else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") { "image/gif" }
+        else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" { "image/webp" }
+        else { return None; };
+    Some(format!("data:{mime};base64,{}", crate::tools::win32::base64_encode(bytes)))
+}
+
+fn artwork_dimensions_allowed(width: u32, height: u32) -> bool {
+    width > 0 && height > 0 && width <= 4096 && height <= 4096
+        && u64::from(width) * u64::from(height) <= 16_000_000
+}
+
+#[cfg(target_os = "windows")]
+fn read_media_artwork(properties: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties) -> Option<String> {
+    read_artwork_stream(properties.Thumbnail().ok()?)
+}
+
+#[cfg(target_os = "windows")]
+fn read_artwork_stream(reference: windows::Storage::Streams::IRandomAccessStreamReference) -> Option<String> {
+    use windows::Graphics::Imaging::BitmapDecoder;
+    use windows::Storage::Streams::{DataReader, IRandomAccessStreamWithContentType};
+    let stream = reference.OpenReadAsync().ok()?.get().ok()?;
+    struct CloseStream(IRandomAccessStreamWithContentType);
+    impl Drop for CloseStream { fn drop(&mut self) { let _ = self.0.Close(); } }
+    let stream = CloseStream(stream);
+    let size = stream.0.Size().ok()?;
+    if size == 0 || size > MAX_ARTWORK_BYTES as u64 { return None; }
+    let decoder = BitmapDecoder::CreateAsync(&stream.0).ok()?.get().ok()?;
+    if !artwork_dimensions_allowed(decoder.PixelWidth().ok()?, decoder.PixelHeight().ok()?) { return None; }
+    let input = stream.0.GetInputStreamAt(0).ok()?;
+    let reader = DataReader::CreateDataReader(&input).ok()?;
+    let loaded = reader.LoadAsync(size as u32).ok()?.get().ok()?;
+    if u64::from(loaded) != size { return None; }
+    let mut bytes = vec![0; loaded as usize];
+    reader.ReadBytes(&mut bytes).ok()?;
+    artwork_data_uri(&bytes)
+}
+
+#[cfg(target_os = "windows")]
+fn cached_media_artwork(key: (String, String, String, String), properties: &windows::Media::Control::GlobalSystemMediaTransportControlsSessionMediaProperties) -> Option<String> {
+    use std::time::{Duration, Instant};
+    struct ArtworkCache { key: (String, String, String, String), value: Option<String>, read_at: Instant }
+    static CACHE: Mutex<Option<ArtworkCache>> = Mutex::new(None);
+    if let Ok(cache) = CACHE.lock() {
+        if let Some(entry) = cache.as_ref() {
+            let ttl = if entry.value.is_some() { 15 } else { 2 };
+            if entry.key == key && entry.read_at.elapsed() < Duration::from_secs(ttl) { return entry.value.clone(); }
+        }
+    }
+    let artwork = read_media_artwork(properties);
+    if let Ok(mut cache) = CACHE.lock() { *cache = Some(ArtworkCache { key, value: artwork.clone(), read_at: Instant::now() }); }
+    artwork
+}
+
+#[cfg(target_os = "windows")]
+fn optional_media_session(
+    result: windows::core::Result<windows::Media::Control::GlobalSystemMediaTransportControlsSession>,
+) -> windows::core::Result<Option<windows::Media::Control::GlobalSystemMediaTransportControlsSession>> {
+    match result {
+        Ok(session) => Ok(Some(session)),
+        // GetCurrentSession is nullable. windows-core 0.58 projects a successful
+        // null COM interface into Error::empty(), whose HRESULT remains S_OK.
+        Err(error) if error.code().0 == 0 => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -122,7 +195,7 @@ fn with_media<T>(read: impl FnOnce(windows::Media::Control::GlobalSystemMediaTra
 pub async fn now_playing() -> Result<Option<NowPlaying>, String> {
     #[cfg(target_os = "windows")]
     { tokio::task::spawn_blocking(||with_media(|manager| {
-        let session = match manager.GetCurrentSession() { Ok(s)=>s, Err(e) if e.code().0 == 0x80004003u32 as i32 => return Ok(None), Err(e)=>return Err(e) };
+        let Some(session) = optional_media_session(manager.GetCurrentSession())? else { return Ok(None); };
         let properties = session.TryGetMediaPropertiesAsync()?.get()?;
         let info = session.GetPlaybackInfo()?;
         let controls = info.Controls()?;
@@ -137,7 +210,10 @@ pub async fn now_playing() -> Result<Option<NowPlaying>, String> {
             ((position + elapsed).clamp(0,(end-start).max(0)),(end-start).max(0))
         } else {(0,0)};
         let source = session.SourceAppUserModelId()?.to_string();
-        Ok(Some(NowPlaying {session_id:source.clone(),source,title:properties.Title()?.to_string(),artist:properties.Artist()?.to_string(),playing,position_ms,duration_ms,can_play:controls.IsPlayEnabled()?,can_pause:controls.IsPauseEnabled()?,can_next:controls.IsNextEnabled()?,can_previous:controls.IsPreviousEnabled()?}))
+        let title = properties.Title()?.to_string();
+        let artist = properties.Artist()?.to_string();
+        let artwork = cached_media_artwork((source.clone(), title.clone(), artist.clone(), properties.AlbumTitle().map(|value| value.to_string()).unwrap_or_default()), &properties);
+        Ok(Some(NowPlaying {session_id:source.clone(),source,title,artist,playing,position_ms,duration_ms,can_play:controls.IsPlayEnabled()?,can_pause:controls.IsPauseEnabled()?,can_next:controls.IsNextEnabled()?,can_previous:controls.IsPreviousEnabled()?,artwork}))
     })).await.map_err(|e|e.to_string())? }
     #[cfg(not(target_os = "windows"))]
     { Ok(None) }
@@ -160,6 +236,79 @@ pub async fn control_media(action: String, session_id: Option<String>) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_artwork_has_bounded_raster_payloads() {
+        for (bytes, mime) in [
+            (b"\x89PNG\r\n\x1a\n".as_slice(), "image/png"),
+            (b"\xff\xd8\xff".as_slice(), "image/jpeg"),
+            (b"GIF89a".as_slice(), "image/gif"),
+            (b"RIFF0000WEBP".as_slice(), "image/webp"),
+        ] {
+            assert!(artwork_data_uri(bytes).expect("recognized signature").starts_with(&format!("data:{mime};base64,")));
+        }
+        for bytes in [b"".as_slice(), b"<svg/>".as_slice(), b"file:///private.jpg".as_slice(), b"RIFF".as_slice()] { assert!(artwork_data_uri(bytes).is_none()); }
+        let mut oversized = vec![0; MAX_ARTWORK_BYTES + 1];
+        oversized[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        assert!(artwork_data_uri(&oversized).is_none());
+    }
+
+    #[test]
+    fn media_artwork_rejects_unbounded_decoded_images() {
+        assert!(artwork_dimensions_allowed(1024, 1024));
+        for dimensions in [(0, 100), (100, 0), (4097, 10), (10, 4097), (4096, 4096), (u32::MAX, u32::MAX)] {
+            assert!(!artwork_dimensions_allowed(dimensions.0, dimensions.1));
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn media_artwork_reads_real_winrt_stream_and_rejects_invalid_image() {
+        use windows::core::Interface;
+        use windows::Storage::Streams::{DataWriter, InMemoryRandomAccessStream, RandomAccessStreamReference};
+        let result = with_media(|_| {
+            for (bytes, valid) in [(include_bytes!("../../tests/fixtures/activity-artwork.png").as_slice(), true), (b"not an image".as_slice(), false), (b"".as_slice(), false)] {
+                let stream = InMemoryRandomAccessStream::new()?;
+                let output = stream.GetOutputStreamAt(0)?;
+                let writer = DataWriter::CreateDataWriter(&output)?;
+                writer.WriteBytes(bytes)?;
+                writer.StoreAsync()?.get()?;
+                writer.DetachStream()?;
+                let reference = RandomAccessStreamReference::CreateFromStream(&stream)?;
+                let artwork = read_artwork_stream(reference.cast()?);
+                assert_eq!(artwork.is_some(), valid);
+                if let Some(artwork) = artwork { assert_eq!(artwork, artwork_data_uri(bytes).expect("PNG fixture")); }
+            }
+            Ok(())
+        });
+        result.expect("real Windows thumbnail stream path");
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn media_null_interface_is_normal_empty_playback() {
+        let projected: windows::core::Result<windows::Media::Control::GlobalSystemMediaTransportControlsSession> =
+            unsafe { windows::core::Type::from_abi(std::ptr::null_mut()) };
+        assert_eq!(projected.as_ref().unwrap_err().code().0, 0);
+        assert!(optional_media_session(projected).unwrap().is_none());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn media_failed_hresult_remains_a_real_error() {
+        for code in [0x80004003u32, 0x80070005u32, 0x80004005u32] {
+            let error = windows::core::Error::from_hresult(windows::core::HRESULT(code as i32));
+            assert_eq!(optional_media_session(Err(error)).unwrap_err().code().0, code as i32);
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    #[ignore = "Read-only inspection of the current Windows media session; no playback or controls"]
+    async fn media_live_current_session_reads_without_false_empty_error() {
+        let playback = now_playing().await.expect("Reading live Windows playback should support an absent player");
+        println!("Windows media read succeeded; active session: {}", playback.is_some());
+    }
 
     #[test]
     fn live_timer_uses_deadline_and_paused_remaining() {

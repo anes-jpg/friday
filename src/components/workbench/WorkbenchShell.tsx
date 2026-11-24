@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react"
-import { FolderOpen, PanelLeft, PanelRight, Columns2, Rows2, Search, Puzzle } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -9,15 +8,16 @@ import { useProjects } from "@/lib/projects"
 import { useFriday } from "@/lib/store"
 import { useSettings } from "@/lib/settings"
 import { invokeCommand, isDesktop } from "@/lib/ipc"
-import { attachNativeFile, openBrowserFile, openNativeFile } from "@/lib/workbench-files"
+import { attachNativeFile, captureAttachmentOwner, openBrowserFile, openNativeFile } from "@/lib/workbench-files"
 import { FilePane } from "./FilePane"
 import { WorkDock } from "./WorkDock"
 import { ProjectExplorer, flattenFiles } from "./ProjectExplorer"
 import type { ProjectFileNode } from "@/lib/types"
 import { useExtensions } from "@/lib/extensions"
-import { WorkspaceMenu } from "./WorkspaceMenu"
+import { openConsoleApp } from "@/lib/work-navigation"
 
-export function WorkbenchShell({ children }: { children: React.ReactNode }) {
+export function WorkbenchShell({ children, mode = "work" }: { children: React.ReactNode; mode?: "home" | "work" }) {
+  const isHome = mode === "home"
   useEffect(() => { void useExtensions.getState().hydrate() }, [])
   useEffect(() => {
     const compact = window.matchMedia("(max-width: 980px)")
@@ -38,23 +38,37 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
   const [quickOpen, setQuickOpen] = useState(false)
   const [query, setQuery] = useState("")
   const fileInput = useRef<HTMLInputElement>(null)
+  const quickOpenOrigin = useRef<HTMLElement | null>(null)
   const split = useRef<HTMLDivElement>(null)
   const tree = useQuery({ queryKey: ["workbench-tree", project?.rootPath], enabled: isDesktop && quickOpen && Boolean(project?.rootPath), queryFn: () => invokeCommand<ProjectFileNode[]>("inspect_project_tree", { path: project?.rootPath, maxDepth: 5 }) })
-  const openFiles = async () => {
+  const openFiles = useCallback(async () => {
     if (!isDesktop) { fileInput.current?.click(); return }
     setError("")
-    try { for (const path of await invokeCommand<string[]>("workbench_choose_files")) await openNativeFile(path, "side", project?.id) } catch (failure) { setError(String(failure)) }
-  }
+    try {
+      const paths = await invokeCommand<string[]>("workbench_choose_files")
+      for (const path of paths) await openNativeFile(path, "side", project?.id)
+      if (paths.length && isHome && useFriday.getState().tab === "home") useFriday.getState().setTab("projects")
+    } catch (failure) { setError(String(failure)) }
+  }, [project?.id, isHome])
+  useEffect(() => {
+    const chooseFiles = () => { void openFiles() }
+    window.addEventListener("friday:choose-workspace-files", chooseFiles)
+    return () => window.removeEventListener("friday:choose-workspace-files", chooseFiles)
+  }, [openFiles])
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return
-      if (event.key.toLowerCase() === "p") { event.preventDefault(); setQuickOpen(true) }
-      if (event.shiftKey && event.key.toLowerCase() === "t") { event.preventDefault(); useWorkbench.getState().reopen() }
-      if (event.key === "\\") { event.preventDefault(); useWorkbench.getState().configure({ direction: useWorkbench.getState().layout.direction === "horizontal" ? "vertical" : "horizontal" }) }
+      if (event.key.toLowerCase() === "p") {
+        event.preventDefault()
+        if (!quickOpen) quickOpenOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        setQuickOpen(true)
+      }
+      if (event.shiftKey && event.key.toLowerCase() === "t") { event.preventDefault(); const canReopen = useWorkbench.getState().closed.length > 0; useWorkbench.getState().reopen(); if (canReopen && isHome) useFriday.getState().setTab("projects") }
+      if (event.key === "\\") { event.preventDefault(); useWorkbench.getState().configure({ direction: useWorkbench.getState().layout.direction === "horizontal" ? "vertical" : "horizontal" }); if (isHome) useFriday.getState().setTab("projects") }
     }
     window.addEventListener("keydown", handler)
     return () => window.removeEventListener("keydown", handler)
-  }, [])
+  }, [quickOpen, isHome])
   useEffect(() => {
     if (!isDesktop) return
     let disposed = false
@@ -67,42 +81,37 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
         const hit = document.elementFromPoint(event.payload.position.x / window.devicePixelRatio, event.payload.position.y / window.devicePixelRatio)
         const attach = Boolean(hit?.closest("[data-workbench-attachment-drop]"))
         const pane = hit?.closest("[data-workbench-pane]")?.getAttribute("data-workbench-pane") === "main" ? "main" : "side"
-        void (async () => { try { for (const path of paths) { if (attach) await attachNativeFile(path); else await openNativeFile(path, pane, useProjects.getState().activeId || undefined) } } catch (failure) { setError(String(failure)) } })()
+        const owner = captureAttachmentOwner(), projectId = useProjects.getState().activeId || undefined
+        void (async () => { try { for (const path of paths) { if (attach) await attachNativeFile(path, owner); else await openNativeFile(path, pane, projectId) } if (!attach && paths.length && isHome && useFriday.getState().tab === "home") useFriday.getState().setTab("projects") } catch (failure) { setError(String(failure)) } })()
       })
       if (disposed) stop(); else unlisten = stop
     }).catch(failure => setError(String(failure)))
     return () => { disposed = true; unlisten?.() }
-  }, [])
-  const hasSide = documents.some(d => d.pane === "side")
+  }, [isHome])
+  const hasSide = !isHome && documents.some(d => d.pane === "side")
   const setRatio = (ratio: number) => useWorkbench.getState().configure({ ratio: Math.max(3, Math.min(7, ratio)) })
   const actions = [
     { title: "Open files", run: () => void openFiles() },
-    { title: "Skills and plugin marketplace", run: () => useFriday.getState().setTab("skills") },
+    { title: "Skills and plugin marketplace", run: () => openConsoleApp("skills") },
     { title: "Open all workspace commands", run: () => useFriday.getState().setPalette(true) },
-    { title: "Show AI work", run: () => useWorkbench.getState().configure({ dock: true, dockTab: "activity" }) },
-    { title: "Reopen closed tab", run: () => useWorkbench.getState().reopen() },
+    { title: "Show AI work", run: () => { if (isHome) openConsoleApp("chat"); useWorkbench.getState().configure({ dock: true, dockTab: "activity" }) } },
+    { title: !isHome && layout.explorer ? "Hide project explorer" : "Show project explorer", run: () => { if (isHome) openConsoleApp("projects"); useWorkbench.getState().configure({ explorer: isHome || !layout.explorer }) } },
+    ...(!isHome ? [
+    { title: "Split side by side", run: () => useWorkbench.getState().configure({ direction: "horizontal", maximized: "none" }) },
+    { title: "Split top and bottom", run: () => useWorkbench.getState().configure({ direction: "vertical", maximized: "none" }) },
+    { title: "Save layout", run: () => useWorkbench.getState().saveLayout() },
+    { title: "Restore layout", run: () => useWorkbench.getState().restoreLayout() },
+    { title: "Named workspace snapshots", run: () => window.dispatchEvent(new Event("friday:workspace-snapshots")) },
+    ] : []),
+    { title: "Reopen closed tab", run: () => { const canReopen = useWorkbench.getState().closed.length > 0; useWorkbench.getState().reopen(); if (canReopen && isHome) useFriday.getState().setTab("projects") } },
   ]
-  return <div className="wb-shell">
-    <div className="wb-toolbar" aria-label="Workspace controls">
-      <div className="wb-tool-group" role="group" aria-label="Files and layout">
-      <Button variant="ghost" size="icon-sm" aria-label="Toggle project explorer" aria-pressed={layout.explorer} onClick={() => useWorkbench.getState().configure({ explorer: !layout.explorer })}><PanelLeft /></Button>
-      <Button variant="ghost" size="sm" onClick={() => void openFiles()}><FolderOpen />Open files</Button>
-      <Button variant="ghost" size="icon-sm" aria-label="Quick open files and commands" title="Quick open (Ctrl+P)" onClick={() => setQuickOpen(true)}><Search /></Button>
-      <Button variant="ghost" size="icon-sm" aria-label={layout.direction === "horizontal" ? "Split top and bottom" : "Split side by side"} onClick={() => useWorkbench.getState().configure({ direction: layout.direction === "horizontal" ? "vertical" : "horizontal" })}>{layout.direction === "horizontal" ? <Rows2 /> : <Columns2 />}</Button>
-      <WorkspaceMenu />
-      </div>
-      <span className="wb-toolbar-spacer" />
-      <div className="wb-tool-group" role="group" aria-label="Workspace assistance">
-      <Button variant="ghost" size="sm" onClick={() => useFriday.getState().setTab("skills")}><Puzzle />Extensions</Button>
-      <Button variant="ghost" size="sm" aria-pressed={layout.dock} onClick={() => useWorkbench.getState().configure({ dock: !layout.dock })}><PanelRight />AI work</Button>
-      </div>
-    </div>
-    <input ref={fileInput} type="file" multiple className="sr-only" aria-label="Open workspace files" onChange={event => { const files = Array.from(event.target.files || []); void (async () => { try { for (const file of files) await openBrowserFile(file) } catch (failure) { setError(String(failure)) } })(); event.target.value = "" }} />
+  return <div className="wb-shell" data-workbench-mode={mode}>
+    <input ref={fileInput} type="file" multiple className="sr-only" aria-label="Open workspace files" onChange={event => { const files = Array.from(event.target.files || []); void (async () => { try { for (const file of files) await openBrowserFile(file); if (files.length && isHome && useFriday.getState().tab === "home") useFriday.getState().setTab("projects") } catch (failure) { setError(String(failure)) } })(); event.target.value = "" }} />
     {(error || storageError) && <p role="alert" className="wb-error">{error || storageError}<Button size="sm" variant="ghost" onClick={() => setError("")}>Dismiss</Button></p>}
     <div className="wb-body">
-      {layout.explorer && <ProjectExplorer />}
+      {!isHome && layout.explorer && <ProjectExplorer />}
       <div ref={split} className="wb-split" data-direction={layout.direction} data-ratio={layout.ratio} data-maximized={hasSide ? layout.maximized : "none"}>
-        <div className="wb-main"><FilePane pane="main">{children}</FilePane></div>
+        <div className="wb-main">{isHome ? children : <FilePane pane="main">{children}</FilePane>}</div>
         {hasSide && <><div className="wb-resizer" role="separator" tabIndex={0} aria-label="Resize file split" aria-orientation={layout.direction === "horizontal" ? "vertical" : "horizontal"} aria-valuemin={30} aria-valuemax={70} aria-valuenow={layout.ratio * 10} onKeyDown={event => { if (["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown", "Home", "End"].includes(event.key)) { event.preventDefault(); setRatio(event.key === "Home" ? 3 : event.key === "End" ? 7 : layout.ratio + (["ArrowLeft", "ArrowUp"].includes(event.key) ? -1 : 1)) } }} onPointerDown={event => event.currentTarget.setPointerCapture(event.pointerId)} onPointerMove={event => {
           if (!event.currentTarget.hasPointerCapture(event.pointerId) || !split.current) return
           const bounds = split.current.getBoundingClientRect()
@@ -111,14 +120,14 @@ export function WorkbenchShell({ children }: { children: React.ReactNode }) {
           if (Math.max(3, Math.min(7, ratio)) !== layout.ratio) setRatio(ratio)
         }} onPointerUp={event => event.currentTarget.releasePointerCapture(event.pointerId)} /><div className="wb-side"><FilePane pane="side" /></div></>}
       </div>
-      {layout.dock && <WorkDock />}
+      {!isHome && layout.dock && <WorkDock />}
     </div>
-    <footer className="wb-statusbar"><span>{project?.name || "Personal workspace"}</span><span title={provider?.baseUrl}>{provider ? `${provider.name} · ${provider.model}` : "Choose a model provider in Settings"}</span><span>{isDesktop ? "Windows" : "Browser preview"} · {orb === "idle" ? "Ready" : orb}</span><span>{documents.filter(d => d.content !== d.saved).length} drafts</span></footer>
-    <Dialog open={quickOpen} onOpenChange={setQuickOpen}><DialogContent><DialogHeader><DialogTitle>Quick open</DialogTitle><DialogDescription>Files, open tabs, and workspace commands. Ctrl+P opens this menu.</DialogDescription></DialogHeader><Input aria-label="Search files and commands" value={query} onChange={event => setQuery(event.target.value)} autoFocus placeholder="Search…" /><div className="wb-quick-results">
+    {!isHome && <footer className="wb-statusbar"><span>{project?.name || "Personal workspace"}</span><span title={provider?.baseUrl}>{provider ? `${provider.name} · ${provider.model}` : "Choose a model provider in Settings"}</span><span>{isDesktop ? "Windows" : "Browser preview"} · {orb === "idle" ? "Ready" : orb}</span><span>{documents.filter(d => d.content !== d.saved).length} drafts</span></footer>}
+    <Dialog open={quickOpen} onOpenChange={setQuickOpen}><DialogContent onCloseAutoFocus={event => { if (quickOpenOrigin.current?.isConnected) { event.preventDefault(); quickOpenOrigin.current.focus() } }}><DialogHeader><DialogTitle>Quick open</DialogTitle><DialogDescription>Files, open tabs, and workspace commands. Ctrl+P opens this menu.</DialogDescription></DialogHeader><Input aria-label="Search files and commands" value={query} onChange={event => setQuery(event.target.value)} autoFocus placeholder="Search…" /><div className="wb-quick-results">
       {actions.filter(a => a.title.toLowerCase().includes(query.toLowerCase())).map(action => <Button variant="ghost" key={action.title} onClick={() => { setQuickOpen(false); action.run() }}>{action.title}</Button>)}
-      {documents.filter(d => d.title.toLowerCase().includes(query.toLowerCase())).map(d => <Button variant="ghost" key={d.id} onClick={() => { useWorkbench.getState().select(d.pane, d.id); setQuickOpen(false) }}>Open tab · {d.title}</Button>)}
+      {documents.filter(d => d.title.toLowerCase().includes(query.toLowerCase())).map(d => <Button variant="ghost" key={d.id} onClick={() => { useWorkbench.getState().select(d.pane, d.id); if (isHome) useFriday.getState().setTab("projects"); setQuickOpen(false) }}>Open tab · {d.title}</Button>)}
       {tree.isError && <p role="alert">{tree.error.message}</p>}
-      {flattenFiles(tree.data || []).filter(n => n.path.toLowerCase().includes(query.toLowerCase())).slice(0, 100).map(file => <Button variant="ghost" key={file.path} onClick={() => { setQuickOpen(false); void openNativeFile(file.path, "side", project?.id).catch(failure => setError(String(failure))) }}>{file.name}</Button>)}
+      {flattenFiles(tree.data || []).filter(n => n.path.toLowerCase().includes(query.toLowerCase())).slice(0, 100).map(file => <Button variant="ghost" key={file.path} onClick={() => { setQuickOpen(false); void openNativeFile(file.path, "side", project?.id).then(() => { if (isHome && useFriday.getState().tab === "home") useFriday.getState().setTab("projects") }).catch(failure => setError(String(failure))) }}>{file.name}</Button>)}
     </div></DialogContent></Dialog>
   </div>
 }

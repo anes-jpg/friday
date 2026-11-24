@@ -19,7 +19,11 @@ import {
   ExternalLink,
 } from "lucide-react"
 import type { MapMarkerItem } from "../types"
-import { FridayMapCanvas } from "@/components/map/FridayMapCanvas"
+import { AsciiLoader } from "@/components/ui/ascii-loader"
+
+const FridayMapCanvas = React.lazy(() =>
+  import("@/components/map/FridayMapCanvas").then(module => ({ default: module.FridayMapCanvas }))
+)
 
 // Coordinate projection math (Web Mercator / EPSG:3857)
 function lon2tile(lon: number, zoom: number): number {
@@ -269,7 +273,8 @@ export const MapViewPrimitive: React.FC<{
 
       {/* Interactive Map Viewport (Pannable & Zoomable) */}
       {mapMode === "vector" ? (
-        <FridayMapCanvas
+        <React.Suspense fallback={<AsciiLoader label="Opening map" className="h-80 justify-center" />}>
+          <FridayMapCanvas
           center={[centerCoord.lng, centerCoord.lat]}
           zoom={zoom}
           markers={filteredMarkers.map((m) => ({
@@ -295,7 +300,8 @@ export const MapViewPrimitive: React.FC<{
           }
           onMarkerClick={(m) => setSelectedId(m.id)}
           height={320}
-        />
+          />
+        </React.Suspense>
       ) : (
       <div
         ref={containerRef}

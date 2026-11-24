@@ -60,3 +60,8 @@ export async function getAsset(documentId: string, id: string, mime: string): Pr
   if (!(blob instanceof Blob)) throw new Error("Saved asset is unavailable; reimport the project package")
   return blob
 }
+/** Remove one explicitly abandoned import; native storage also checks saved references. */
+export async function removeAsset(documentId: string, id: string): Promise<void> {
+  if (isDesktop) await invokeCommand("creative_asset_remove", { documentId, assetId: id })
+  else await operation("assets", "readwrite", s => s.delete(`${documentId}:${id}`))
+}

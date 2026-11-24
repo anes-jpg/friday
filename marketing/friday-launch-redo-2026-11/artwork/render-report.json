@@ -1,0 +1,26 @@
+{
+  "errors": [],
+  "report": [
+    {
+      "pose": "ring",
+      "width": 1600,
+      "height": 1600,
+      "objects": 3,
+      "path": "C:\\Users\\anesx\\Desktop\\friday\\marketing\\friday-launch-redo-2026-11\\assets\\sculpture-ring.png"
+    },
+    {
+      "pose": "bloom",
+      "width": 1600,
+      "height": 1600,
+      "objects": 10,
+      "path": "C:\\Users\\anesx\\Desktop\\friday\\marketing\\friday-launch-redo-2026-11\\assets\\sculpture-bloom.png"
+    },
+    {
+      "pose": "petals",
+      "width": 1600,
+      "height": 1600,
+      "objects": 8,
+      "path": "C:\\Users\\anesx\\Desktop\\friday\\marketing\\friday-launch-redo-2026-11\\assets\\sculpture-petals.png"
+    }
+  ]
+}

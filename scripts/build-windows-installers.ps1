@@ -60,6 +60,8 @@ try {
     Assert-FridayBuildSpace
     if (-not $PythonPath) { $PythonPath = Join-Path $fridayRoot '.companion-venv/Scripts/python.exe' }
     if (-not (Test-Path -LiteralPath $PythonPath -PathType Leaf)) { throw 'Pass -PythonPath with an existing Python installation that has Pillow.' }
+    & $PythonPath (Join-Path $PSScriptRoot 'prepare_speech_runtime.py') verify
+    if ($LASTEXITCODE -ne 0) { throw 'The portable speech bundle is missing or changed. Prepare and verify it before building Windows installers.' }
     if ($ResumePackaging) {
         Write-Output 'Resuming packaging without rerunning verification. Use only after checks passed for unchanged app sources.'
     } else {
@@ -72,15 +74,15 @@ try {
         & $PythonPath -m unittest discover -s tests -p 'companion*_test.py' -v
         if ($LASTEXITCODE -ne 0) { throw 'Companion tests failed.' }
         foreach ($fridayFilter in @('harness_', 'tools::web_content::tests', 'memory::semantic_cache::tests', 'test_synthesize_operator_turn_', 'mixed_action_and_research_failure', 'companion')) {
-            cargo test --manifest-path src-tauri/Cargo.toml --locked --lib $fridayFilter
+            & (Join-Path $fridayRoot 'src-tauri/test-native.ps1') -Filter $fridayFilter
             if ($LASTEXITCODE -ne 0) { throw "Native regression tests failed: $fridayFilter" }
         }
     }
     Assert-FridayBuildSpace
     & $PythonPath (Join-Path $PSScriptRoot 'create-installer-artwork.py')
     if ($LASTEXITCODE -ne 0) { throw 'Installer artwork failed.' }
-    pnpm tauri build --bundles 'nsis,msi'
-    if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed.' }
+    & $PythonPath (Join-Path $PSScriptRoot 'release_build_provenance.py') build
+    if ($LASTEXITCODE -ne 0) { throw 'Verified frontend/native build failed.' }
     & $PythonPath (Join-Path $PSScriptRoot 'brand-windows-installers.py') --tauri-tools-root $TauriToolsRoot --output (Join-Path $fridayRoot 'src-tauri/target/release/bundle')
     if ($LASTEXITCODE -ne 0) { throw 'Branded installer compilation failed.' }
     Write-Output 'Compiled the current app and branded EXE/MSI packages. Inspect both setup wizards before publishing.'

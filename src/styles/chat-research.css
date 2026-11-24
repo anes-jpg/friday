@@ -1,0 +1,31 @@
+.chat-research { container-type: inline-size; min-width: 0; color: hsl(var(--ink)); }
+.chat-research-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+.chat-research-heading h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.chat-research-heading > span, .chat-research-kind, .chat-research-domain, .chat-research-note { color: hsl(var(--muted)); font-size: 11px; }
+.chat-research-sources { display: grid; gap: 8px; }
+.chat-research-source { min-width: 0; padding: 16px; border: 1px solid hsl(var(--line)); border-radius: 16px; background: hsl(var(--surface-raised)); }
+.chat-research-source > header { display: grid; gap: 4px; }
+.chat-research-kind { font-family: var(--font-instrument, Consolas, monospace); }
+.chat-research-source-link { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.chat-research a { color: hsl(var(--ink)); text-decoration: underline; text-underline-offset: 3px; }
+.chat-research a:focus-visible { outline: 2px solid hsl(var(--ink)); outline-offset: 3px; border-radius: 8px; }
+.chat-research a svg { flex-shrink: 0; }
+.chat-research-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.chat-research-gallery > div { min-width: 0; border-color: hsl(var(--line)); background: hsl(var(--surface)); }
+.chat-research-gallery button { aspect-ratio: 4 / 3; background: hsl(var(--surface)); }
+.chat-research-products, .chat-research-locations { display: grid; gap: 8px; margin-top: 16px; }
+.chat-research-product, .chat-research-location { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 8px; background: hsl(var(--surface)); }
+.chat-research-product > div, .chat-research-location > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.chat-research h4, .chat-research-product p, .chat-research-location p { margin: 0; font-size: 12px; line-height: 1.6; }
+.chat-research-price { font-weight: 600; }
+.chat-research-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px; flex-shrink: 0; border: 1px solid hsl(var(--line)); border-radius: 8px; font-size: 12px; background: hsl(var(--surface-raised)); }
+.chat-research-excerpt, .chat-research-links { margin-top: 16px; font-size: 12px; }
+.chat-research summary { cursor: pointer; color: hsl(var(--muted)); }
+.chat-research-excerpt p { margin-bottom: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.chat-research-links ul { padding-left: 16px; display: grid; gap: 8px; }
+.chat-research-links a { display: inline-flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+@container (max-width: 440px) {
+  .chat-research-gallery { grid-template-columns: minmax(0, 1fr); }
+  .chat-research-product, .chat-research-location { flex-wrap: wrap; }
+  .chat-research-action { width: 100%; }
+}

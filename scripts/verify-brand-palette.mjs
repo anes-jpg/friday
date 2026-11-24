@@ -1,0 +1,78 @@
+import { createRequire } from "node:module"
+import { mkdir, writeFile } from "node:fs/promises"
+import assert from "node:assert/strict"
+const require = createRequire(process.argv[2] || "C:/Users/anesx/package.json")
+const { chromium } = require("playwright")
+const origin = process.argv[3] || "http://127.0.0.1:1460"
+const out = "scratch/shell-elements-2026-11-11/brand"
+await mkdir(out, { recursive: true })
+const browser = await chromium.launch({ headless: true, executablePath: process.argv[4] || "C:/Users/anesx/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe" })
+const checks = [], errors = []
+const check = (name, value) => { assert.ok(value, name); checks.push(name) }
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+  page.on("pageerror", e => errors.push(e.message))
+  await page.goto(origin + "/tests/fixtures/services.html", { waitUntil: "domcontentloaded", timeout: 60000 })
+  await page.getByRole("button", { name: "Brand fixture", exact: true }).click({ timeout: 60000 })
+  const palette = page.getByLabel("Brand colors", { exact: true })
+  await page.getByLabel("Brand / business name", { exact: true }).fill("Palette verification client")
+  await palette.fill("Ink #111; paper #fff; footer #111")
+  await page.getByRole("button", { name: "Edit brand color #111", exact: true }).nth(1).click()
+  check("Edit opens the selected existing color", await page.getByRole("dialog").getAttribute("aria-label") === "Edit brand color")
+  await page.getByRole("button", { name: "red-500", exact: true }).click()
+  await page.getByRole("button", { name: "Replace color", exact: true }).click()
+  check("Only the selected color changes; role notes survive", await palette.inputValue() === "Ink #111; paper #fff; footer #fb2c36")
+  await page.getByRole("button", { name: "Add color", exact: true }).click()
+  await page.getByRole("textbox", { name: "Search color families", exact: true }).fill("blue")
+  check("Search narrows visible families", await page.locator(".color-picker-family").count() === 1)
+  await page.getByRole("button", { name: "blue-500", exact: true }).click()
+  await page.getByLabel("Opacity %", { exact: true }).fill("50")
+  await page.getByLabel("Opacity %", { exact: true }).press("Tab")
+  await page.getByRole("button", { name: "Add to palette", exact: true }).click()
+  check("Opacity is kept in the draft color", (await palette.inputValue()).endsWith("; #2b7fff80"))
+  await page.getByRole("button", { name: "Add color", exact: true }).click()
+  await page.getByLabel("Hex", { exact: true }).fill("#oops")
+  await page.getByLabel("Hex", { exact: true }).press("Tab")
+  check("Invalid hex cannot apply the previous valid color", await page.getByRole("button", { name: "Add to palette", exact: true }).isDisabled())
+  check("Invalid hex has an actionable error", await page.getByRole("alert").filter({ hasText: "Use a hex color" }).count() === 1)
+  await page.keyboard.press("Escape")
+  check("Escape restores focus to the color opener", await page.getByRole("button", { name: "Add color", exact: true }).evaluate(el => el === document.activeElement))
+  const before = await palette.inputValue()
+  await page.getByRole("button", { name: "Confirm facts & save", exact: true }).click()
+  await page.getByRole("status").filter({ hasText: "saved" }).waitFor()
+  check("Palette saved through the existing project record", await page.evaluate(value => {
+    const records = JSON.parse(localStorage.getItem("service-fixture-records") || "[]")
+    const record = records.find(item => item.tag === "client-brand-kit-v1")
+    return record && JSON.parse(record.description).palette === value
+  }, before))
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.getByRole("button", { name: "Brand fixture", exact: true }).click()
+  check("Saved palette survives reload", await palette.inputValue() === before)
+  await page.getByRole("button", { name: "Switch fixture project", exact: true }).click()
+  check("Different project starts with its own palette", await palette.inputValue() === "")
+  await page.getByRole("button", { name: "Switch fixture project", exact: true }).click()
+  check("Original project's palette is retained", await palette.inputValue() === before)
+  for (const theme of ["light", "dark"]) for (const width of [1280, 420, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.evaluate(mode => { document.documentElement.dataset.theme = mode; document.documentElement.classList.toggle("dark", mode === "dark") }, theme)
+    await page.getByRole("button", { name: "Add color", exact: true }).click()
+    const dialog = page.getByRole("dialog")
+    await dialog.waitFor()
+    const box = await dialog.boundingBox()
+    check(theme + " " + width + " picker fits window", box && box.x >= 0 && box.x + box.width <= width + 1)
+    check(theme + " " + width + " picker has 16px corners", await dialog.evaluate(el => getComputedStyle(el).borderRadius) === "16px")
+    const action = await dialog.getByRole("button", { name: "Add to palette", exact: true }).boundingBox()
+    check(theme + " " + width + " add action fits inside the popup", action && box && action.y >= box.y && action.y + action.height <= box.y + box.height + 1)
+    check(theme + " " + width + " no body overflow", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await page.screenshot({ path: out + "/" + theme + "-" + width + ".png", fullPage: false })
+    await page.keyboard.press("Escape")
+  }
+  await page.getByRole("button", { name: "Add color", exact: true }).click()
+  await page.evaluate(() => document.documentElement.classList.add("reduce-motion"))
+  check("Reduced motion removes swatch transitions", await page.locator(".color-picker-swatch").first().evaluate(el => getComputedStyle(el).transitionProperty === "none" && getComputedStyle(el).transitionDuration.split(",").every(value => parseFloat(value) <= .00001)))
+  check("No browser exceptions", errors.length === 0)
+  await writeFile(out + "/report.json", JSON.stringify({ checks, errors, count: checks.length, passed: true, origin }, null, 2))
+  console.log(JSON.stringify({ count: checks.length, errors, passed: true, report: out + "/report.json" }))
+} finally {
+  await browser.close()
+}

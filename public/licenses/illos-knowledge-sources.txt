@@ -1,0 +1,14 @@
+Illos knowledge sources — user-supplied component
+
+Source component: https://21st.dev/@navedux/components/illos-knowledge-sources
+21st catalog item 44501, by navedux. Source verified against the user's pasted reference.
+
+License
+The component code in this file (layout, props, play logic) is free to use, change and share under the MIT license.
+The illustration inside it (the SVG markup and its animation) is not covered by MIT. It belongs to Illos and is
+licensed under the Illos free license, https://illos.dev/license: you can use it in personal and commercial work,
+including client projects, with no credit needed, and you may modify it. Not allowed: redistributing or selling it
+as an asset (packs, illustration or icon sites, or other libraries), or using it to build a competing illustration
+library.
+
+FRIDAY uses the original still SVG paths in its project knowledge view, with neutral theme roles. The shader runtime is omitted.

@@ -379,7 +379,8 @@ Let me know if you would like to compare with other models.`
       )
       expect(html).toContain("Rust Systems Engineering Review")
       expect(html).toContain("What is the difference between Box&lt;T&gt; and Rc&lt;T&gt; in Rust?")
-      expect(html).toContain("Click to reveal answer")
+      expect(html).toContain("Reveal answer")
+      expect(html).toContain('aria-expanded="false"')
     })
 
     it("renders components with named props correctly", () => {

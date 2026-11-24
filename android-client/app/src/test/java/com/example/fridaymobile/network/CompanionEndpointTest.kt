@@ -18,4 +18,19 @@ class CompanionEndpointTest {
       assertThrows(IllegalArgumentException::class.java) { companionEndpoint(url) }
     }
   }
+  @Test fun rejectsPublicHostsWithPrivateNumericLabels() {
+    for (host in listOf("10.0.0.1.attacker.example", "192.168.1.2.attacker.example", "10.invalid.0.0.1", "100.64.0.1.example", "10.0.0.1.999")) {
+      assertThrows(host, IllegalArgumentException::class.java) { companionEndpoint("http://$host:18420") }
+      assertEquals(host, companionEndpoint("https://$host:18420").host)
+    }
+  }
+  @Test fun acceptsPrivateLiteralAddressesAndLoopback() {
+    for (host in listOf("10.0.0.1", "192.168.1.2", "172.16.0.1", "172.31.255.255", "127.0.0.1", "localhost")) {
+      assertEquals(host, companionEndpoint("http://$host:18420").host)
+    }
+    assertEquals("::1", companionEndpoint("http://[::1]:18420").host)
+    for (host in listOf("172.15.255.255", "172.32.0.0", "10.0.0.256", "10.0.1")) {
+      assertThrows(host, IllegalArgumentException::class.java) { companionEndpoint("http://$host:18420") }
+    }
+  }
 }

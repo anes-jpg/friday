@@ -1,0 +1,25 @@
+{
+  "name": "@friday-desktop-operator-v1-0-site/api",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "check-types": "tsc -b"
+  },
+  "dependencies": {
+    "@friday-desktop-operator-v1-0-site/auth": "workspace:*",
+    "@friday-desktop-operator-v1-0-site/db": "workspace:*",
+    "@orpc/client": "catalog:",
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:",
+    "@orpc/zod": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@friday-desktop-operator-v1-0-site/config": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

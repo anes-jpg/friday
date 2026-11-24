@@ -1,5 +1,6 @@
 import { getAsset } from "./storage"
 import type { CreativeDocument, MotionLayer } from "./schema"
+import { envelopeAt } from "../opencut/transitions"
 
 export type Pose = { x: number; y: number; scale: number; rotation: number; opacity: number }
 export function poseAt(layer: MotionLayer, time: number): Pose {
@@ -51,7 +52,7 @@ export class MotionMedia {
       const layer=layers.find(l => l.id === id && time >= l.start && time < l.end)
       if (!layer || !playing) element.pause()
       if (!layer) continue
-      element.volume=Math.min(1,layer.gain ?? 1);element.muted=(layer.gain ?? 1) === 0
+      element.volume=Math.min(1,(layer.gain ?? 1)*(layer.audioEnvelope ? envelopeAt(layer.audioEnvelope,time):1));element.muted=(layer.gain ?? 1) === 0
       const target=Math.min(Math.max(0,(layer.sourceOffset ?? 0)+time-layer.start),Math.max(0,(Number.isFinite(element.duration) ? element.duration : 120)-0.02))
       if (Math.abs(element.currentTime-target) > (playing ? 0.25 : 0.015)) element.currentTime=target
       if (playing && target < element.duration-0.03 && element.paused) void element.play().catch(() => { /* A blocked media track remains paused; the UI reports decoder support at import. */ })
@@ -89,7 +90,11 @@ export function drawMotion(canvas: HTMLCanvasElement, sequence: CreativeDocument
     const pose=poseAt(layer,time); ctx.save(); ctx.translate(pose.x+layer.width/2,pose.y+layer.height/2); ctx.rotate(pose.rotation*Math.PI/180); ctx.scale(pose.scale,pose.scale); ctx.globalAlpha=pose.opacity; ctx.translate(-layer.width/2,-layer.height/2); ctx.fillStyle=layer.color
     if (layer.kind === "rectangle") ctx.fillRect(0,0,layer.width,layer.height)
     else if (layer.kind === "circle") { ctx.beginPath(); ctx.ellipse(layer.width/2,layer.height/2,layer.width/2,layer.height/2,0,0,Math.PI*2); ctx.fill() }
-    else if (layer.kind === "text") { ctx.font=`600 ${layer.fontSize}px system-ui,sans-serif`; ctx.textBaseline="top"; layer.text.split("\n").forEach((line,i) => ctx.fillText(line,0,i*layer.fontSize*1.2,layer.width)) }
+    else if (layer.kind === "text") {
+      ctx.font=`600 ${layer.fontSize}px system-ui,sans-serif`; ctx.textBaseline="top"
+      if(layer.caption){ctx.fillStyle="rgba(0,0,0,0.78)";ctx.fillRect(-12,-8,layer.width+24,Math.min(layer.height,layer.text.split("\n").length*layer.fontSize*1.2)+16);ctx.fillStyle=layer.color}
+      layer.text.split("\n").forEach((line,i) => ctx.fillText(line,0,i*layer.fontSize*1.2,layer.width))
+    }
     else {
       const resource=layer.assetId ? media.items.get(layer.id) : undefined
       if (resource?.image) ctx.drawImage(resource.image,0,0,layer.width,layer.height)
@@ -101,7 +106,7 @@ export function drawMotion(canvas: HTMLCanvasElement, sequence: CreativeDocument
 export function recordingType(): string | null {
   return typeof VideoEncoder === "undefined" ? null : "video/webm"
 }
-export async function exportMotion(doc: CreativeDocument, canvas: HTMLCanvasElement, signal: AbortSignal, progress: (value: number) => void): Promise<Blob> {
+export async function exportMotion(doc: CreativeDocument, canvas: HTMLCanvasElement, signal: AbortSignal, progress: (value: number) => void, format: "webm" | "mp4" = "webm"): Promise<Blob> {
   const { encodeMotion } = await import("./motion-export")
-  return encodeMotion(doc, canvas, signal, progress)
+  return encodeMotion(doc, canvas, signal, progress, format)
 }

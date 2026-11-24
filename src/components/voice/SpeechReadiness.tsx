@@ -4,6 +4,46 @@ import { invokeCommand, isDesktop } from "@/lib/ipc"
 import { useFriday } from "@/lib/store"
 
 export interface SpeechState { status:string; error:string | null; rms:number; partial_available:boolean; startup_ms:number | null; metrics:Record<string,number> | null; generation:number }
+interface RuntimeStatus { available: boolean; source: "bundled" | "external" | "missing"; error: string | null }
+interface ServiceStatus { ready: boolean; error: string | null }
+
+/** Explicit service checks never open the microphone or play audio. */
+export function SpeechSetup() {
+  const [retrying, setRetrying] = useState(false)
+  const [retryError, setRetryError] = useState<string | null>(null)
+  const readiness = useQuery({
+    queryKey: ["speech-setup"], enabled: isDesktop, retry: false,
+    queryFn: async () => {
+      const [runtime, service] = await Promise.all([
+        invokeCommand<RuntimeStatus>("get_speech_runtime_status"),
+        invokeCommand<ServiceStatus>("get_speech_service_status"),
+      ])
+      return { runtime, service }
+    },
+  })
+  const retry = async () => {
+    setRetrying(true); setRetryError(null)
+    try { await invokeCommand<ServiceStatus>("retry_speech_service") }
+    catch (error) { setRetryError(String(error)) }
+    finally { await readiness.refetch(); setRetrying(false) }
+  }
+  const failure = retryError || readiness.error?.message || readiness.data?.runtime.error || readiness.data?.service.error
+  return <div className="settings-row">
+    <div><span className="settings-row-title">Local speech setup</span><p>Check speech files and voice output without opening the microphone.</p></div>
+    <div className="settings-row-control flex flex-col items-start gap-2" aria-live="polite">
+      {!isDesktop ? <p>Available in the Windows app.</p> : <>
+        {readiness.isFetching && <p role="status">Checking local speech…</p>}
+        {readiness.data && <>
+          <p>{readiness.data.runtime.available ? `Speech files available · ${readiness.data.runtime.source === "bundled" ? "included runtime" : "custom Python"}` : "Speech files unavailable"}</p>
+          <p>{readiness.data.service.ready ? "Voice output ready" : "Voice output unavailable"}</p>
+        </>}
+        {failure && <p role="alert" className="settings-notice break-words">{failure}</p>}
+        <button type="button" className="quiet-action" disabled={retrying || readiness.isFetching} onClick={() => void retry()}>{retrying ? "Starting local speech…" : "Retry local speech"}</button>
+      </>}
+    </div>
+  </div>
+}
+
 export function SpeechReadiness() {
   const [error,setError]=useState<string | null>(null)
   const state=useQuery({queryKey:["speech-readiness"],enabled:isDesktop,queryFn:()=>invokeCommand<SpeechState>("get_speech_status"),refetchInterval:2000})

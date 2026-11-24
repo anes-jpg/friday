@@ -1,0 +1,249 @@
+{
+  "layouts": [
+    {
+      "theme": "daylight",
+      "width": 1440,
+      "viewport": 1440,
+      "body": 1440,
+      "studio": {
+        "x": 216,
+        "y": 105,
+        "width": 1224,
+        "height": 866,
+        "scrollWidth": 1224,
+        "clientWidth": 1224
+      },
+      "frame": {
+        "x": 490.21875,
+        "y": 266,
+        "width": 643.546875,
+        "height": 361.984375,
+        "scrollWidth": 644,
+        "clientWidth": 644
+      },
+      "stage": {
+        "x": 457,
+        "y": 244,
+        "width": 710,
+        "height": 400,
+        "scrollWidth": 710,
+        "clientWidth": 710
+      },
+      "inspector": {
+        "x": 1167,
+        "y": 196,
+        "width": 248,
+        "height": 512,
+        "scrollWidth": 247,
+        "clientWidth": 247
+      },
+      "interactiveOverflow": []
+    },
+    {
+      "theme": "daylight",
+      "width": 390,
+      "viewport": 390,
+      "body": 390,
+      "studio": {
+        "x": 0,
+        "y": 96,
+        "width": 390,
+        "height": 1469.984375,
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "frame": {
+        "x": 25,
+        "y": 249.875,
+        "width": 340,
+        "height": 191.25,
+        "scrollWidth": 340,
+        "clientWidth": 340
+      },
+      "stage": {
+        "x": 11,
+        "y": 229,
+        "width": 368,
+        "height": 229,
+        "scrollWidth": 368,
+        "clientWidth": 368
+      },
+      "inspector": {
+        "x": 11,
+        "y": 807.703125,
+        "width": 368,
+        "height": 486.28125,
+        "scrollWidth": 368,
+        "clientWidth": 368
+      },
+      "interactiveOverflow": []
+    },
+    {
+      "theme": "nightfall",
+      "width": 1440,
+      "viewport": 1440,
+      "body": 1440,
+      "studio": {
+        "x": 86,
+        "y": 105,
+        "width": 1354,
+        "height": 866,
+        "scrollWidth": 1354,
+        "clientWidth": 1354
+      },
+      "frame": {
+        "x": 425.21875,
+        "y": 266,
+        "width": 643.546875,
+        "height": 361.984375,
+        "scrollWidth": 644,
+        "clientWidth": 644
+      },
+      "stage": {
+        "x": 327,
+        "y": 244,
+        "width": 840,
+        "height": 400,
+        "scrollWidth": 840,
+        "clientWidth": 840
+      },
+      "inspector": {
+        "x": 1167,
+        "y": 196,
+        "width": 248,
+        "height": 512,
+        "scrollWidth": 247,
+        "clientWidth": 247
+      },
+      "interactiveOverflow": []
+    },
+    {
+      "theme": "nightfall",
+      "width": 390,
+      "viewport": 390,
+      "body": 390,
+      "studio": {
+        "x": 0,
+        "y": 96,
+        "width": 390,
+        "height": 1469.984375,
+        "scrollWidth": 390,
+        "clientWidth": 390
+      },
+      "frame": {
+        "x": 25,
+        "y": 249.875,
+        "width": 340,
+        "height": 191.25,
+        "scrollWidth": 340,
+        "clientWidth": 340
+      },
+      "stage": {
+        "x": 11,
+        "y": 229,
+        "width": 368,
+        "height": 229,
+        "scrollWidth": 368,
+        "clientWidth": 368
+      },
+      "inspector": {
+        "x": 11,
+        "y": 807.703125,
+        "width": 368,
+        "height": 486.28125,
+        "scrollWidth": 368,
+        "clientWidth": 368
+      },
+      "interactiveOverflow": []
+    },
+    {
+      "theme": "bloom",
+      "width": 1440,
+      "viewport": 1440,
+      "body": 1440,
+      "studio": {
+        "x": 258,
+        "y": 129,
+        "width": 1156,
+        "height": 851,
+        "scrollWidth": 1156,
+        "clientWidth": 1156
+      },
+      "frame": {
+        "x": 523,
+        "y": 296.4375,
+        "width": 594,
+        "height": 334.125,
+        "scrollWidth": 594,
+        "clientWidth": 594
+      },
+      "stage": {
+        "x": 499,
+        "y": 268,
+        "width": 642,
+        "height": 385,
+        "scrollWidth": 642,
+        "clientWidth": 642
+      },
+      "inspector": {
+        "x": 1141,
+        "y": 220,
+        "width": 248,
+        "height": 497,
+        "scrollWidth": 247,
+        "clientWidth": 247
+      },
+      "interactiveOverflow": []
+    },
+    {
+      "theme": "bloom",
+      "width": 390,
+      "viewport": 390,
+      "body": 390,
+      "studio": {
+        "x": 12,
+        "y": 103,
+        "width": 366,
+        "height": 1462.921875,
+        "scrollWidth": 366,
+        "clientWidth": 366
+      },
+      "frame": {
+        "x": 37,
+        "y": 263.625,
+        "width": 316,
+        "height": 177.75,
+        "scrollWidth": 316,
+        "clientWidth": 316
+      },
+      "stage": {
+        "x": 23,
+        "y": 236,
+        "width": 344,
+        "height": 229,
+        "scrollWidth": 344,
+        "clientWidth": 344
+      },
+      "inspector": {
+        "x": 23,
+        "y": 807.640625,
+        "width": 344,
+        "height": 486.28125,
+        "scrollWidth": 344,
+        "clientWidth": 344
+      },
+      "interactiveOverflow": []
+    }
+  ],
+  "interactions": [
+    "Title, caption, kicker, placement, caption visibility and text presets",
+    "Landscape, portrait and square preview dimensions",
+    "Duration, split, reorder, remove, undo and adding existing media",
+    "Playback crosses scene boundary, pauses without a jump, keyboard scrub and completion selection",
+    "Export keyboard dismissal/focus, downloadable project content and valid standalone portrait SVG",
+    "Local image upload/add and explicit visual mood toggle",
+    "Reduced-motion transition collapse"
+  ],
+  "pageErrors": [],
+  "status": "passed"
+}

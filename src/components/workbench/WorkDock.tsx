@@ -1,7 +1,6 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { Activity, Files, FileDiff, Terminal, X, ArrowRight } from "lucide-react"
 import { AssistantTabList } from "./AssistantTabList"
@@ -12,7 +11,8 @@ import { useDailyWork } from "@/lib/daily-work"
 import { useProjects } from "@/lib/projects"
 import { useWorkbench, type DockTab } from "@/lib/workbench"
 import { invokeCommand, isDesktop } from "@/lib/ipc"
-import { requestFileAction, downloadDocument } from "@/lib/workbench-files"
+import { downloadDocument } from "@/lib/workbench-files"
+import { InteractiveTerminal } from "./InteractiveTerminal"
 import { InteractivePlanCard } from "@/surfaces/console/ChatTab"
 import { ToolCallCard } from "@/surfaces/console/ToolCallCard"
 import { RunHistoryView } from "@/surfaces/console/RunHistoryView"
@@ -40,30 +40,6 @@ function ContextPanel() {
 function ChangesPanel() {
   const dirty = useWorkbench(s => s.documents).filter(d => d.content !== d.saved)
   return <div className="wb-panel-stack"><h3>Draft changes</h3>{!dirty.length && <p>No unsaved file edits. Proposed AI changes appear in AI work before execution.</p>}{dirty.map(document => <article key={document.id}><header><strong>{document.title}</strong><Button size="sm" variant="ghost" onClick={() => useWorkbench.getState().select(document.pane, document.id)}>Open</Button></header><div className="wb-diff"><div><small>Saved</small><pre>{document.saved}</pre></div><div><small>Draft</small><pre>{document.content}</pre></div></div><Button size="sm" variant="outline" onClick={() => downloadDocument(document)}>Download draft</Button></article>)}</div>
-}
-
-function TerminalDock() {
-  const projects = useProjects(s => s.projects)
-  const activeId = useProjects(s => s.activeId)
-  const threads = useFriday(s => s.threads)
-  const project = projects.find(p => p.id === activeId)
-  const [command, setCommand] = useState("")
-  const [error, setError] = useState("")
-  const [pending, setPending] = useState(false)
-  const [selected, setSelected] = useState<string | null>(null)
-  const sessions = threads.filter(thread => thread.title.startsWith("Command: ") && thread.messages.some(m => m.projectId === activeId))
-  const current = sessions.find(s => s.id === selected) || sessions.at(0)
-  const run = async () => {
-    if (!command.trim() || !project) return
-    setPending(true); setError("")
-    try { await requestFileAction(`Command: ${command.trim()}`, "project.command", { command: command.trim() }, project.id); setCommand("") }
-    catch (failure) { setError(String(failure)) }
-    finally { setPending(false) }
-  }
-  return <div className="wb-panel-stack"><h3>Command sessions</h3><p className="wb-path">{project?.rootPath || "Select a project with an attached folder"}</p><p>Commands run in the project folder after review. Output and exit status stay in their run history.</p><form onSubmit={event => { event.preventDefault(); void run() }}><Input aria-label="Project command" placeholder="Enter a command…" value={command} onChange={event => setCommand(event.target.value)} /><Button type="submit" disabled={pending || !isDesktop || !project?.rootPath || !command.trim()}>{pending ? "Preparing…" : "Review command"}</Button></form>{error && <p role="alert" className="wb-error">{error}</p>}
-    <div className="wb-session-tabs">{sessions.map(session => <Button key={session.id} size="sm" variant="ghost" aria-pressed={current?.id === session.id} onClick={() => setSelected(session.id)}>{session.title.slice(9)}</Button>)}</div>
-    {current?.messages.filter(m => m.role === "assistant").map(message => <article key={message.id}><pre>{message.show || message.content}</pre>{(message.tool_calls || message.toolCalls || []).map(call => <ToolCallCard key={call.id} call={call} />)}</article>)}
-  </div>
 }
 
 const dockTabs = [
@@ -96,6 +72,7 @@ export function WorkDock() {
       <TabsContent value="activity" className="assistant-panel"><div className="wb-panel-stack"><VoiceContract />{orb !== "idle" && <Button variant="outline" onClick={() => void cancelActiveExecution()}>Stop active work</Button>}{error && <p role="alert" className="wb-error">{error}</p>}
         {pending.map(({ threadId, plan }) => <InteractivePlanCard key={plan.id} plan={plan} onConfirm={id => void act(threadId, id, true)} onCancel={id => void act(threadId, id, false)} />)}
         {(last?.tool_calls || last?.toolCalls || []).map(call => <ToolCallCard key={call.id} call={call} />)}
+        {(last?.tool_calls || last?.toolCalls || []).some(call => call.name === "project.terminal" && call.status === "ok") && <Button type="button" variant="outline" onClick={() => useWorkbench.getState().configure({ dockTab: "terminal" })}>Open interactive terminal<Terminal size={14} /></Button>}
         {orb === "idle" && !active.length && !pending.length && !history.isFetching && !history.isError && !(last?.tool_calls || last?.toolCalls)?.length && <WorkspaceCard className="assistant-idle">
           <WorkspaceCardHeader><Activity size={24} /><h3>A clear view of the work.</h3><p>FRIDAY’s plan, progress, and results appear here as you work.</p></WorkspaceCardHeader>
           <WorkspaceCardContent><ol className="assistant-contract">{["Heard", "Plan", "Doing", "Result"].map(label => <li key={label}>{label}</li>)}</ol><Button variant="outline" onClick={() => useWorkbench.getState().configure({ dockTab: "context" })}>Prepare context<ArrowRight size={14} /></Button></WorkspaceCardContent>
@@ -105,7 +82,7 @@ export function WorkDock() {
       </div></TabsContent>
       <TabsContent value="context" className="assistant-panel"><ContextPanel /></TabsContent>
       <TabsContent value="changes" className="assistant-panel"><ChangesPanel /></TabsContent>
-      <TabsContent value="terminal" className="assistant-panel" forceMount hidden={dockTab !== "terminal"}><TerminalDock /></TabsContent>
+      <TabsContent value="terminal" className="assistant-panel" forceMount hidden={dockTab !== "terminal"}><InteractiveTerminal active={dockTab === "terminal"} /></TabsContent>
     </div>
     </Tabs>
   </aside>

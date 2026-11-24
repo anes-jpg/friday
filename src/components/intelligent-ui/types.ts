@@ -6,6 +6,8 @@
 
 export type OpenUIPrimitive = string | number | boolean | null
 
+export type OpenUISourceStatus = "complete" | "incomplete" | "invalid"
+
 export type OpenUIValue =
   | OpenUIPrimitive
   | OpenUIValue[]
@@ -38,6 +40,8 @@ export interface OpenUIProgram {
   stateVariables: Map<string, OpenUIPrimitive>
   errors: string[]
   rawSource: string
+  status: OpenUISourceStatus
+  repairs: string[]
 }
 
 export type UIComponentMap = Record<

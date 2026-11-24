@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { advanceTimers, changeTimer, formatActivityTime, parseTimerRequest, timerRemaining, useLiveActivities, type LiveTimer } from "../src/lib/live-activities"
+import { advanceTimers, changeTimer, formatActivityTime, mediaArtworkSource, parseTimerRequest, timerRemaining, useLiveActivities, type LiveTimer } from "../src/lib/live-activities"
 
 const timer: LiveTimer = { id: "tea", label: "Tea", durationMs: 10000, remainingMs: 10000, endsAt: 11000, status: "running" }
 
 describe("live activities", () => {
+  it("accepts bounded embedded raster art and rejects external or active content", () => {
+    expect(mediaArtworkSource("data:image/png;base64,aGVsbG8=")).toBe("data:image/png;base64,aGVsbG8=")
+    for (const input of [null, undefined, "", "https://example.com/cover.jpg", "file:///private.jpg", "data:image/svg+xml;base64,aGVsbG8=", "data:text/html;base64,aGVsbG8=", "data:image/png;base64,evil!", `data:image/png;base64,${"A".repeat(2_800_000)}`]) expect(mediaArtworkSource(input)).toBeNull()
+  })
   beforeEach(() => {
     const saved = new Map<string, string>()
     vi.stubGlobal("localStorage", { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) })

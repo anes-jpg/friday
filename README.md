@@ -16,7 +16,7 @@ Type or dictate a request, review the plan, and follow its progress. Each projec
 
 The interface follows [Atmospheric Halftone OS](DESIGN.md): dark surfaces, halftone edges, and violet for active work and focus.
 
-**Source update — 6 November 2026:** the workspace now includes creative editors, an OpenCut-based video workspace, chat slash commands, an animated extension marketplace, native MCP connections, and title-bar timer/music overlays. The downloadable October installers below have **not** been rebuilt with these changes. A frontend build updates `dist/`; updating the Windows app requires a new Tauri build.
+**Source update — 10 November 2026:** the workspace now includes Connections Hub, client leads and proposal drafts, project knowledge search, scheduled website checks, a creator calendar with captioned MP4 export, and guided Better T Stack website setup. Read the [implementation and verification record](docs/product-workflows-verification-2026-11-10.md) for tested scope and remaining native checks. The downloadable October installers below and the local 9 November installation predate this update. A frontend build updates `dist/`; updating the Windows app requires a new Tauri build.
 
 ## Downloads
 
@@ -72,10 +72,12 @@ Start from a software, research, or everyday goal. The guide is optional and sav
 | Projects | Custom goals, optional folders and presets, per-project providers, response languages, references, tasks, notes, and checkpoints. |
 | Daily work | Quick capture, a task queue, saved sources, routines, reminders, and resuming work with its context. |
 | Developer tools | Native project file browsing and editing, terminal commands, Git views, and website previews. |
-| Creative Studio | Editable node workflows, responsive HTML, 3D objects/GLB, keyframe animation and an OpenCut-based clip timeline with local WebM export. Project saves, recovery, undo/redo and portable media packages. |
+| Creative Studio | Executable reviewed node workflows, responsive HTML, 3D objects/GLB, keyframe animation and an OpenCut-based clip timeline with captioned MP4/WebM export and PNG thumbnails. Project saves, recovery, undo/redo and portable media packages. |
+| Project workflows | Client leads, editable proposals/outreach drafts, follow-up tasks, local knowledge search with citations, scheduled HTTP website checks, and a creator content calendar. |
+| Website builder | Resumable Better T Stack setup with business, client portal, operations dashboard and content presets; reviewed generation, installation, local database setup, checks, builds and managed previews. Official generator smoke verification is still pending. |
 | Slash commands | Keyboard/IME-aware chat picker for `/nodes`, `/web`, `/3d`, `/motion`, `/video`, navigation and enabled reviewed plugin commands. |
 | Skills and plugins | Marketplace/Installed views, import and edit instructions, reviewed command packages, enable/disable, and per-request selection. |
-| MCP servers | Live official-registry search and pagination, saved HTTP/stdio connections, tool discovery, and explicitly reviewed calls. Native credentials stay in Windows Credential Manager. |
+| MCP servers | Official-registry search, saved HTTP/stdio connections, public-client OAuth sign-in, guided local runtime/package recipes, tool discovery and explicitly reviewed calls. Native credentials stay in Windows Credential Manager. |
 | Timers and music | Title-bar popovers without resizing the workspace; persistent countdown timers and Windows media-session metadata/transport controls. Play resumes an existing player; it does not search a music catalog. |
 | Motion | Finite navigation, card and overlay transitions; System, Full and Reduced motion settings in Appearance. |
 | Maps and research | Map browsing, place details, selected-business research, source links, and a business-to-website workflow. External sources can be unavailable. |
@@ -86,11 +88,11 @@ The spatial control room, multi-agent visualizer, some telemetry layers, and par
 
 ## Creative Studio
 
-Open **Work → Studio** or use a slash command in chat. Nodes keep briefs, branches and manually reviewed outputs together. Web Studio edits sections or full source with an isolated interactive preview and HTML export. 3D Studio edits shapes, transforms and materials and exchanges embedded GLB models. Motion Studio animates layers and keyframes.
+Open **Work → Studio** or use a slash command in chat. Nodes keep briefs, branches and reviewed outputs together. The Windows workflow runner executes connected steps, saves outputs, pauses for review and native approval, and supports cancellation and explicit recovery/retry. Web Studio edits sections or full source with an isolated interactive preview and HTML export. 3D Studio edits shapes, transforms and materials and exchanges embedded GLB models. Motion Studio animates layers and keyframes.
 
 **Video Studio uses OpenCut Classic as its foundation**, with a local media bin, main/overlay/audio tracks, frame snapping, source trims, splitting, clip properties and undo. It integrates OpenCut's editing core with FRIDAY's project storage and local renderer; it is an adapted core, rather than the complete upstream application. Accounts, cloud assets, effects, masks and retiming are not included.
 
-Save/reopen an editable project or export its media package. Video exports preserve source timing and audio in a WebM; they require browser WebCodecs support. Read the [creative workspace guide](docs/creative-suite.md) for limits, controls, verification and attribution.
+Save/reopen an editable project or export its media package. Video exports preserve source timing and audio in MP4 or WebM when the device supports the required WebCodecs encoders. Import SRT as editable captions and export the playhead as a PNG thumbnail. Work → Creator keeps briefs, scripts, planned dates and linked Studio documents together. Read the [creator pipeline evidence](docs/creator-pipeline-2026-11-10.md) and [creative workspace guide](docs/creative-suite.md) for limits, controls and attribution.
 
 ## Skills, plugins and MCP
 
@@ -102,7 +104,7 @@ The built-in collection includes Web Studio, Creative Direction, Cited Research,
 
 The MCP section reads the **official MCP Registry**, with publisher identity, versions, setup metadata and pagination. Review a listing, save its configuration, then explicitly connect it from Installed. Remote connections support Streamable HTTP with an optional bearer token; local connections use an installed executable and separate arguments. Discovered tools are exposed through `mcp.tools` and `mcp.call`; calls require explicit Red confirmation and stale sessions cannot reuse an older approval.
 
-Browser preview can browse the registry and manage local skills/plugins. Native MCP execution requires Windows. OAuth sign-in, custom HTTP headers, legacy SSE and automatic package installation are not included. Plugins are declarative workflows, not arbitrary scripts evaluated in the webview. Read the [setup and plugin-authoring guide](docs/extensions-marketplace.md) for examples and boundaries.
+Browser preview can browse the registry and manage local skills/plugins. Native MCP execution requires Windows. Connections Hub supports public-client OAuth with PKCE, reconnect refresh and local sign-out; compatible service registration is required and live account sign-in remains unverified. Guided setup discovers an installed Node.js/npm or uv runtime and prepares a reviewed package recipe. Connecting that recipe can download and execute the selected package. Custom HTTP headers, legacy SSE and runtime installation remain outside this flow. Plugins are declarative workflows. Read the [setup guide](docs/extensions-marketplace.md) and [OAuth compatibility boundaries](docs/adr/033-mcp-oauth.md).
 
 ## How it fits together
 
@@ -153,7 +155,7 @@ Install the Rust toolchain, Microsoft C++ Build Tools with a Windows SDK, and We
 pnpm tauri dev
 ```
 
-Model weights under `models/` are intentionally excluded from Git. Native build and packaging need the configured resources on disk. Local recognition also needs an external Python runtime with the speech packages used by [`stt_daemon.py`](core/stt_daemon.py): `needle`, `sounddevice`, and `numpy`. [`discovery.rs`](src-tauri/src/voice/discovery.rs) documents runtime discovery and the `FRIDAY_PYTHON` override. Piper requires compatible local voice files; the Python playback helper additionally uses `piper-tts`.
+Model weights and generated runtimes are intentionally excluded from Git. Native builds now need the prepared `resources/speech/` directory. [`prepare_speech_runtime.py`](scripts/prepare_speech_runtime.py) assembles and verifies a private offline Python/Whistle/Piper bundle from locked local inputs; release speech uses that bundle, while `FRIDAY_PYTHON` remains an explicit override. Settings → Voice reports file/service readiness and can retry the owned local service. See [speech preparation, evidence and release limits](docs/speech-verification-2026-11-10.md). The current local validation uses Python 3.12.0; an updated patch, redistribution materials, clean-machine and physical voice checks remain required before public release. Companion Python setup remains separate.
 
 In **Settings → Providers**, save the base URL, exact model name, API mode, and credentials for your provider. Test the connection before sending work. You can save several profiles and select a different one in each project.
 
@@ -221,7 +223,7 @@ Updated **6 November 2026**. Planned work for **November–December**; dates dep
 | --- | --- |
 | Project switching and setup | Shipped in October: fixed accumulating labels; added optional folders and presets, custom goals and languages, provider choice, and draft protection. |
 | Onboarding | Shipped in October: saved guide progress, optional setup, keyboard focus, small-window and reduced-motion checks. |
-| Extension marketplace | Implemented in November source: skills, plugins, official MCP Registry and reviewed HTTP/stdio tool calls. Next: OAuth and guided package installation. |
+| Extension marketplace | Implemented in November source: skills, plugins, official MCP Registry, reviewed HTTP/stdio calls, public-client OAuth and guided runtime/package recipes. Live service compatibility remains to be verified. |
 | Live activities and motion | Implemented in November source: title-bar timer/music overlays and configurable motion. Verify supported music players in the next Windows build. |
 | Creative Studio | Implemented in November source: node workflows, Web/3D/Motion editors, OpenCut video foundation, slash commands and local exports. Verify the rebuilt Windows app before release. |
 | Research reliability | Preserve source links, prices, excerpts, and retrieved images; explain when a source cannot be read. |

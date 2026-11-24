@@ -1,0 +1,89 @@
+{
+  "format": "friday-air-story-v1",
+  "draft": {
+    "title": "A thoughtful summer story",
+    "aspect": "landscape",
+    "captions": true,
+    "music": true,
+    "clips": [
+      {
+        "id": "354c86c2-9502-4203-b8c5-7950e3442bc1",
+        "assetId": "coast",
+        "duration": 3,
+        "caption": "Nothing to rush.",
+        "kicker": "TAKE YOUR TIME",
+        "captionPosition": "center"
+      },
+      {
+        "id": "clip-coast",
+        "assetId": "coast",
+        "duration": 3,
+        "caption": "Nothing to rush.",
+        "kicker": "TAKE YOUR TIME",
+        "captionPosition": "center"
+      },
+      {
+        "id": "clip-arches",
+        "assetId": "arches",
+        "duration": 5,
+        "caption": "Take the long way.",
+        "kicker": "CHAPTER 02",
+        "captionPosition": "bottom"
+      },
+      {
+        "id": "clip-dunes",
+        "assetId": "dunes",
+        "duration": 7,
+        "caption": "Nothing to rush.",
+        "kicker": "CHAPTER 03",
+        "captionPosition": "center"
+      },
+      {
+        "id": "clip-pool",
+        "assetId": "pool",
+        "duration": 4,
+        "caption": "Stay a little longer.",
+        "kicker": "UNTIL NEXT TIME",
+        "captionPosition": "bottom"
+      },
+      {
+        "id": "1b3e9089-106a-4661-95b5-0b5f29167d25",
+        "assetId": "pool",
+        "duration": 4,
+        "caption": "An afternoon, still",
+        "kicker": "A MOMENT WORTH KEEPING",
+        "captionPosition": "bottom"
+      }
+    ]
+  },
+  "assets": [
+    {
+      "id": "coast",
+      "name": "The quiet coast",
+      "kind": "coast",
+      "duration": 6,
+      "color": "sea"
+    },
+    {
+      "id": "arches",
+      "name": "Through the arches",
+      "kind": "arches",
+      "duration": 5,
+      "color": "clay"
+    },
+    {
+      "id": "dunes",
+      "name": "A little further",
+      "kind": "dunes",
+      "duration": 7,
+      "color": "sand"
+    },
+    {
+      "id": "pool",
+      "name": "An afternoon, still",
+      "kind": "pool",
+      "duration": 4,
+      "color": "pool"
+    }
+  ]
+}

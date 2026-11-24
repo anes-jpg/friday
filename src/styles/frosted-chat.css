@@ -1,0 +1,326 @@
+/* Frosted Shell: shared glass frames, sharp reading and editing plates.
+   Material follows the supplied Frosted/Activity references; behavior stays in
+   the existing Watermelon, composer, workbench and EditorCN components. */
+.friday-workspace .talk-surface {
+  background: transparent;
+}
+
+.friday-workspace .talk-surface:not(.is-empty) {
+  background: color-mix(in srgb, var(--content-plate) 96%, transparent);
+}
+
+.friday-workspace .talk-column .talk-toolbar {
+  border-bottom: 1px solid hsl(var(--line));
+  background: var(--glass-fill);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.friday-workspace .talk-toolbar :is(button, .talk-model, .talk-thread-title),
+.friday-workspace :is(.conversation-find, .conversation-jump) {
+  min-height: 36px;
+  border-radius: 12px;
+}
+
+.friday-workspace .talk-model,
+.friday-workspace .conversation-jump {
+  height: 36px;
+  background: var(--content-plate);
+  border-color: hsl(var(--line));
+  color: hsl(var(--ink));
+}
+
+.friday-workspace .conversation-minimap button {
+  height: 36px;
+}
+
+.friday-workspace .talk-welcome {
+  padding-block: 24px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: var(--glass-fill);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  gap: 24px;
+}
+
+.friday-workspace .talk-welcome :is(.wm-card-header, .wm-card-content) {
+  padding-inline: 24px;
+}
+
+.friday-workspace .talk-welcome h1 {
+  font: 600 clamp(28px, 4cqi, 40px) / 1.16 var(--font-sans);
+  letter-spacing: -.035em;
+  margin: 12px 0;
+}
+
+.friday-workspace .talk-welcome-heading p {
+  font-size: 14px;
+  line-height: 21px;
+  color: hsl(var(--muted));
+}
+
+.friday-workspace .talk-welcome .wm-action-card {
+  padding: 16px;
+  gap: 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--content-plate) 84%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.friday-workspace .talk-welcome .wm-action-card:hover {
+  background: hsl(var(--surface-raised));
+  border-color: hsl(var(--line-strong));
+}
+
+.friday-workspace .talk-welcome .wm-action-icon {
+  border-radius: 8px;
+  background: hsl(var(--surface-raised));
+}
+
+.friday-workspace .talk-transcript .user-entry {
+  border-radius: 16px;
+  border-color: hsl(var(--line));
+  background: hsl(var(--surface-raised));
+  color: hsl(var(--ink));
+  box-shadow: none;
+}
+
+.friday-workspace .talk-transcript .assistant-entry {
+  background: transparent;
+  box-shadow: none;
+}
+
+.friday-workspace .assistant-entry :is(pre, [data-message-show] table),
+.friday-workspace .assistant-entry .font-mono.overflow-x-auto:has(> code),
+.friday-workspace :is(.chat-tool-payload, .outreach-draft-sheet),
+.friday-workspace .chat-research :is(.chat-research-product, .chat-research-location) {
+  background: var(--content-plate);
+  border-color: hsl(var(--line));
+  color: hsl(var(--ink));
+}
+
+.friday-workspace .assistant-entry .font-mono.overflow-x-auto > code {
+  display: block;
+  white-space: pre;
+}
+
+.friday-workspace .chat-research-source,
+.friday-workspace .outreach-draft-tray {
+  border-radius: 16px;
+  border-color: var(--glass-edge);
+  background: hsl(var(--surface-raised));
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.friday-workspace .chat-research-gallery > div {
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--content-plate);
+}
+
+.friday-workspace :is(.chat-research-action, .chat-tool-filters button, .chat-tool-clear, .chat-tools-toggle, .chat-tool-toggle),
+.friday-workspace .chat-approval-actions > button {
+  min-height: 36px;
+  border-radius: 12px;
+}
+
+.friday-workspace .chat-approval-decision-icon {
+  border-radius: 12px;
+  background: var(--content-plate);
+}
+
+.friday-workspace .talk-composer.assistant-composer {
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: var(--glass-fill);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 16px 32px -24px rgb(0 0 0 / .6);
+}
+
+.friday-workspace .talk-composer.assistant-composer:focus-within {
+  border-color: hsl(var(--muted));
+}
+
+.friday-workspace .assistant-composer .composer-aura,
+.friday-workspace .assistant-composer::after {
+  border-radius: 28px;
+}
+
+.friday-workspace .assistant-composer .talk-composer-footer button {
+  min-height: 36px;
+  border-radius: 12px;
+}
+
+.friday-workspace .assistant-composer .composer-send {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.friday-workspace .talk-composer-context .friday-attachment-actions > button {
+  width: 36px;
+  height: 36px;
+}
+
+.friday-workspace .composer-modes {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--content-plate) 80%, transparent);
+}
+
+.friday-workspace .composer-mode {
+  min-height: 36px;
+  border-radius: 8px;
+}
+
+.friday-workspace .composer-mode:has(input:focus-visible),
+.friday-workspace .chat-history button:focus-visible,
+.friday-workspace :is(.commit-folder, .commit-file-row, .review-diff-viewer):focus-visible {
+  outline: 2px solid hsl(var(--ink));
+}
+
+.friday-workspace .wb-shell {
+  background: transparent;
+}
+
+.friday-workspace :is(.wb-dock, .wb-explorer) {
+  background: var(--glass-fill);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+.friday-workspace :is(.wb-file-tabs, .wb-file-actions, .friday-document-header, .friday-document-footer) {
+  background: hsl(var(--surface));
+  border-color: hsl(var(--line));
+}
+
+.friday-workspace .wb-file-tabs button,
+.friday-workspace .wb-file-actions button,
+.friday-workspace .wb-tree :is(button, summary),
+.friday-workspace :is(.commit-folder, .commit-file-row) {
+  min-height: 36px;
+  border-radius: 8px;
+}
+
+.friday-workspace .wb-file-tabs button {
+  min-width: 36px;
+}
+
+.friday-workspace .wb-file-tabs button[aria-selected="true"] {
+  background: hsl(var(--surface-raised));
+  box-shadow: inset 0 -2px hsl(var(--ink));
+}
+
+.friday-workspace :is(.wb-document, .wb-editor, .wb-preview, .wb-panel-stack pre, .wb-diff pre, .review-diff-viewer, .friday-document-paper) {
+  background: var(--content-plate);
+  color: hsl(var(--ink));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.friday-workspace :is(.wb-panel-stack article, .voice-contract, .commit-card, .friday-document-editor) {
+  border-radius: 16px;
+  border-color: hsl(var(--line));
+  background: hsl(var(--surface));
+  box-shadow: none;
+}
+
+.friday-workspace .voice-contract input {
+  min-height: 36px;
+}
+
+.friday-workspace .wb-dock .assistant-tab-list {
+  border-radius: 16px;
+  background: var(--content-plate);
+}
+
+.friday-workspace .assistant-idle {
+  background: transparent;
+}
+
+.friday-workspace .commit-heading {
+  background: hsl(var(--surface-raised));
+}
+
+.friday-workspace .friday-document-toolbar,
+.friday-workspace .friday-document-bubble,
+:root .friday-document-popover,
+:root .friday-document-select {
+  border-radius: 16px;
+  border-color: var(--glass-edge);
+  background: hsl(var(--surface-raised));
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 16px 32px -24px rgb(0 0 0 / .6);
+}
+
+.friday-workspace .friday-document-control {
+  width: 36px;
+  height: 36px;
+}
+
+.friday-workspace .friday-document-toolbar {
+  z-index: 1;
+}
+
+.friday-workspace :is(.friday-document-style-trigger, .friday-document-insert) {
+  height: 36px;
+  border-radius: 12px;
+}
+
+.friday-workspace .assistant-entry tr {
+  transition-property: transform, opacity;
+}
+
+@container chat-pane (max-width: 640px) {
+  .friday-workspace .talk-welcome {
+    padding-block: 16px;
+    gap: 16px;
+  }
+  .friday-workspace .talk-welcome :is(.wm-card-header, .wm-card-content) {
+    padding-inline: 16px;
+  }
+  .friday-workspace .talk-welcome .wm-action-card {
+    padding: 12px;
+    gap: 8px;
+  }
+}
+
+@container chat-pane (max-width: 360px) {
+  .friday-workspace .assistant-composer .composer-send {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+@container chat-pane (max-height: 400px) {
+  .friday-workspace .talk-welcome {
+    padding-block: 12px;
+    gap: 0;
+  }
+  .friday-workspace .talk-welcome h1 {
+    font-size: 20px;
+    margin: 0;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .friday-workspace :is(.talk-welcome, .talk-composer.assistant-composer, .talk-column .talk-toolbar, .wb-dock, .wb-explorer) {
+    background: var(--content-plate);
+  }
+}
+
+@media (forced-colors: active) {
+  .friday-workspace :is(.talk-surface, .talk-welcome, .talk-composer.assistant-composer, .talk-column .talk-toolbar, .wb-dock, .wb-explorer, .wb-document, .wb-editor, .wb-preview, .friday-document-paper, .friday-document-toolbar, .friday-document-bubble),
+  :root :is(.friday-document-popover, .friday-document-select) {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

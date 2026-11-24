@@ -1,0 +1,30 @@
+.launch-workflow { padding: 24px; border-bottom: 1px solid var(--color-border); color: var(--color-foreground); background: var(--color-background); }
+.launch-workflow-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 24px; }
+.launch-workflow h3 { margin: 8px 0; font-size: 20px; font-weight: 600; }
+.launch-workflow p { font-size: 12px; line-height: 1.6; color: var(--color-muted-foreground); margin: 8px 0; }
+.launch-eyebrow { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
+.launch-step { display: block; font-size: 12px; font-weight: 600; margin-bottom: 16px; }
+.launch-setup { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 24px; margin-bottom: 24px; }
+.launch-direction, .launch-sound { border: 1px solid var(--color-border); border-radius: 24px; padding: 24px; background: var(--color-card); min-width: 0; }
+.launch-workflow label { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; font-size: 11px; }
+.launch-workflow select, .launch-workflow textarea { min-height: 36px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: 12px; color: var(--color-foreground); background: var(--color-background); font: inherit; width: 100%; }
+.launch-workflow select:focus-visible, .launch-workflow textarea:focus-visible { outline: 2px solid var(--color-foreground); outline-offset: 2px; }
+.launch-workflow details { font-size: 11px; margin: 12px 0; }
+.launch-workflow details code { display: block; overflow-wrap: anywhere; padding: 8px 0; }
+.launch-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.launch-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.launch-shot { border: 1px solid var(--color-border); border-radius: 16px; background: var(--color-card); padding: 16px; min-width: 0; }
+.launch-shot legend { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; padding: 0 8px; }
+.launch-shot legend span { font-family: var(--font-mono); font-weight: 400; color: var(--color-muted-foreground); }
+.launch-shot legend small { font-size: 10px; color: var(--color-muted-foreground); font-weight: 400; }
+.launch-shot-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.launch-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 16px; }
+.launch-preview { margin-top: 24px; max-width: 960px; }
+.launch-preview .studio-canvas { max-height: 540px; }
+.launch-preview canvas { object-fit: contain; max-height: 540px; }
+.launch-preview-controls { display: flex; align-items: center; gap: 16px; margin-top: 12px; }
+.launch-preview-controls label { flex: 1; margin: 0; }
+.launch-preview-controls output { white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }
+@container (max-width: 900px) { .launch-shots { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .launch-shots { grid-template-columns: repeat(2, minmax(0, 1fr)); } .launch-setup { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 680px) { .launch-workflow { padding: 16px; } .launch-workflow-heading { align-items: flex-start; flex-direction: column; gap: 12px; } .launch-shots, .launch-fields { grid-template-columns: minmax(0, 1fr); } .launch-preview-controls { flex-wrap: wrap; } .launch-direction, .launch-sound { padding: 16px; } }

@@ -2,7 +2,7 @@ use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -60,64 +60,40 @@ struct ToolCallAccumulator {
     arguments_buffer: String,
 }
 
-/// Defensively parses and repairs potentially truncated JSON arguments from streaming tool calls
-pub fn repair_json_arguments(raw: &str) -> Value {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return json!({});
+fn successful_finish(reason: Option<&Value>) -> Result<bool, String> {
+    match reason {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::String(reason)) if matches!(reason.as_str(), "stop" | "tool_calls") => Ok(true),
+        Some(Value::String(reason)) => Err(format!("Chat completion did not finish successfully ({reason}); partial output was not accepted")),
+        Some(_) => Err("Chat completion returned an invalid finish reason".into()),
     }
-    if let Ok(val) = serde_json::from_str(trimmed) {
-        return val;
-    }
+}
 
-    // Auto-close unclosed string quote and unclosed braces
-    let mut repaired = trimmed.to_string();
-    let mut in_str = false;
-    let mut escape = false;
-    let mut open_braces = 0usize;
-    let mut close_braces = 0usize;
-    let mut open_brackets = 0usize;
-    let mut close_brackets = 0usize;
+fn completed_tool_call(index: usize, id: &str, name: &str, arguments: &Value) -> Result<Value, String> {
+    if name.trim().is_empty() {
+        return Err("Chat completion returned a tool call without a name".into());
+    }
+    let arguments = if let Some(raw) = arguments.as_str() {
+        serde_json::from_str::<Value>(raw).map_err(|error| format!("Invalid or incomplete tool arguments for {name}: {error}"))?
+    } else {
+        arguments.clone()
+    };
+    if !arguments.is_object() {
+        return Err(format!("Tool arguments for {name} must be a JSON object"));
+    }
+    let id = if id.trim().is_empty() { format!("call_{index}") } else { id.to_string() };
+    Ok(json!({"id":id,"type":"function","function":{"name":name,"arguments":arguments}}))
+}
 
-    for c in repaired.chars() {
-        if escape {
-            escape = false;
-            continue;
-        }
-        if c == '\\' {
-            escape = true;
-            continue;
-        }
-        if c == '"' {
-            in_str = !in_str;
-            continue;
-        }
-        if !in_str {
-            match c {
-                '{' => open_braces += 1,
-                '}' => close_braces += 1,
-                '[' => open_brackets += 1,
-                ']' => close_brackets += 1,
-                _ => {}
-            }
-        }
+fn emit_completed_tools<F: FnMut(StreamDelta)>(calls: &[Value], on_delta: &mut F) {
+    // Validate the entire batch before emitting any executable tool call.
+    for call in calls {
+        on_delta(StreamDelta::ToolCall {
+            id: call["id"].as_str().unwrap_or_default().to_string(),
+            name: call["function"]["name"].as_str().unwrap_or_default().to_string(),
+            arguments: call["function"]["arguments"].clone(),
+        });
     }
-
-    if in_str {
-        repaired.push('"');
-    }
-    for _ in close_brackets..open_brackets {
-        repaired.push(']');
-    }
-    for _ in close_braces..open_braces {
-        repaired.push('}');
-    }
-
-    if let Ok(val) = serde_json::from_str(&repaired) {
-        return val;
-    }
-
-    json!({})
 }
 
 /// Robust OpenAI-compatible URL normalizer.
@@ -428,60 +404,22 @@ impl GlmProvider {
             return Err(format!("API error: {}", error));
         }
 
-        let mut full_text = String::new();
+        let first = json.get("choices").and_then(Value::as_array).and_then(|choices| choices.first())
+            .ok_or("The API returned no completion choice")?;
+        successful_finish(first.get("finish_reason"))?;
+        let message = first.get("message").ok_or("The API returned no completion message")?;
+        let full_text = message.get("content").and_then(Value::as_str)
+            .or_else(|| message.get("reasoning_content").and_then(Value::as_str)).unwrap_or_default().to_string();
         let mut finalized_tools = Vec::new();
-
-        if let Some(choices) = json.get("choices").and_then(|c| c.as_array()) {
-            if let Some(first) = choices.first() {
-                if let Some(message) = first.get("message") {
-                    if let Some(content) = message.get("content").and_then(|c| c.as_str()) {
-                        full_text = content.to_string();
-                        on_delta(StreamDelta::Token(content.to_string()));
-                    }
-                    if let Some(tools) = message.get("tool_calls").and_then(|t| t.as_array()) {
-                        for tc in tools {
-                            let id = tc
-                                .get("id")
-                                .and_then(|id| id.as_str())
-                                .unwrap_or_default()
-                                .to_string();
-                            if let Some(func) = tc.get("function") {
-                                let name = func
-                                    .get("name")
-                                    .and_then(|n| n.as_str())
-                                    .unwrap_or_default()
-                                    .to_string();
-
-                                let args_val = if let Some(args_str) =
-                                    func.get("arguments").and_then(|a| a.as_str())
-                                {
-                                    repair_json_arguments(args_str)
-                                } else {
-                                    func.get("arguments").cloned().unwrap_or_else(|| json!({}))
-                                };
-
-                                let tool_json = json!({
-                                    "id": id,
-                                    "type": "function",
-                                    "function": {
-                                        "name": name.clone(),
-                                        "arguments": args_val.clone()
-                                    }
-                                });
-                                finalized_tools.push(tool_json);
-
-                                on_delta(StreamDelta::ToolCall {
-                                    id,
-                                    name,
-                                    arguments: args_val,
-                                });
-                            }
-                        }
-                    }
-                }
+        if let Some(tools) = message.get("tool_calls").filter(|tools| !tools.is_null()) {
+            let tools = tools.as_array().ok_or("Chat completion returned an invalid tool-call list")?;
+            for (index, tool) in tools.iter().enumerate() {
+                finalized_tools.push(completed_tool_call(
+                    index, tool["id"].as_str().unwrap_or_default(),
+                    tool["function"]["name"].as_str().unwrap_or_default(), &tool["function"]["arguments"],
+                )?);
             }
         }
-        on_delta(StreamDelta::Done);
 
         if finalized_tools.is_empty() {
             finalized_tools.extend(extract_embedded_tool_calls(&full_text));
@@ -490,7 +428,9 @@ impl GlmProvider {
         if full_text.trim().is_empty() && finalized_tools.is_empty() {
             return Err("The API returned an empty non-streaming response.".to_string());
         }
-
+        if !full_text.is_empty() { on_delta(StreamDelta::Token(full_text.clone())); }
+        emit_completed_tools(&finalized_tools, on_delta);
+        on_delta(StreamDelta::Done);
         Ok((full_text, finalized_tools))
     }
 
@@ -511,26 +451,19 @@ impl GlmProvider {
     {
         let mut stream = response.bytes_stream().eventsource();
         let mut full_text = String::new();
-        let mut tool_accumulators: HashMap<usize, ToolCallAccumulator> = HashMap::new();
+        let mut tool_accumulators: BTreeMap<usize, ToolCallAccumulator> = BTreeMap::new();
+        let mut completed = false;
 
         while let Some(event_res) = stream.next().await {
-            let event = match event_res {
-                Ok(ev) => ev,
-                Err(err) => {
-                    tracing::warn!("SSE stream read error: {}", err);
-                    break;
-                }
-            };
+            let event = event_res.map_err(|error| format!("Chat completion stream interrupted: {error}"))?;
 
             let data = event.data.trim();
             if data == "[DONE]" {
+                completed = true;
                 break;
             }
-
-            let parsed: Value = match serde_json::from_str(data) {
-                Ok(v) => v,
-                Err(_) => continue,
-            };
+            if data.is_empty() { continue; }
+            let parsed: Value = serde_json::from_str(data).map_err(|error| format!("Invalid chat completion event: {error}"))?;
 
             if let Some(error) = parsed.get("error") {
                 return Err(format!("Stream error: {}", error));
@@ -538,6 +471,7 @@ impl GlmProvider {
 
             if let Some(choices) = parsed.get("choices").and_then(|c| c.as_array()) {
                 if let Some(first_choice) = choices.first() {
+                    completed |= successful_finish(first_choice.get("finish_reason"))?;
                     let delta = first_choice.get("delta");
 
                     // 1. Text token delta (supports both standard content and deepseek-reasoner reasoning_content)
@@ -588,34 +522,15 @@ impl GlmProvider {
             }
         }
 
-        // Assemble finalized tool calls
-        let mut finalized_tools: Vec<Value> = Vec::new();
-        for (idx, acc) in tool_accumulators.into_iter() {
-            let call_id = if acc.id.trim().is_empty() {
-                format!("call_{}", idx)
-            } else {
-                acc.id
-            };
-            let args_value: Value = repair_json_arguments(&acc.arguments_buffer);
-            let tool_json = json!({
-                "id": call_id.clone(),
-                "type": "function",
-                "function": {
-                    "name": acc.name.clone(),
-                    "arguments": args_value.clone()
-                }
-            });
-
-            on_delta(StreamDelta::ToolCall {
-                id: call_id,
-                name: acc.name,
-                arguments: args_value,
-            });
-
-            finalized_tools.push(tool_json);
+        if !completed {
+            return Err("Chat completion stream ended before completion; partial output was not accepted".into());
         }
 
-        on_delta(StreamDelta::Done);
+        // Assemble and validate every tool before emitting any of them.
+        let mut finalized_tools: Vec<Value> = Vec::new();
+        for (idx, acc) in tool_accumulators.into_iter() {
+            finalized_tools.push(completed_tool_call(idx, &acc.id, &acc.name, &Value::String(acc.arguments_buffer))?);
+        }
 
         if finalized_tools.is_empty() {
             finalized_tools.extend(extract_embedded_tool_calls(&full_text));
@@ -631,87 +546,21 @@ impl GlmProvider {
             if let Some(map) = fallback_payload.as_object_mut() {
                 map.insert("stream".to_string(), json!(false));
             }
-            if let Ok(resp) = self
+            let response = self
                 .http
                 .post(url)
                 .bearer_auth(api_key)
                 .json(&fallback_payload)
                 .send()
                 .await
-            {
-                if resp.status().is_success() {
-                    if let Ok(json) = resp.json::<Value>().await {
-                        if let Some(choices) = json.get("choices").and_then(|c| c.as_array()) {
-                            if let Some(first) = choices.first() {
-                                if let Some(message) = first.get("message") {
-                                    let mut fallback_tools = Vec::new();
-                                    if let Some(tools_arr) = message.get("tool_calls").and_then(|t| t.as_array()) {
-                                        for (idx, tc) in tools_arr.iter().enumerate() {
-                                            let id = tc
-                                                .get("id")
-                                                .and_then(|s| s.as_str())
-                                                .filter(|s| !s.trim().is_empty())
-                                                .map(|s| s.to_string())
-                                                .unwrap_or_else(|| format!("call_{}", idx));
-                                            if let Some(func) = tc.get("function") {
-                                                let name = func
-                                                    .get("name")
-                                                    .and_then(|n| n.as_str())
-                                                    .unwrap_or_default()
-                                                    .to_string();
-                                                let args_val = if let Some(args_str) =
-                                                    func.get("arguments").and_then(|a| a.as_str())
-                                                {
-                                                    serde_json::from_str(args_str).unwrap_or_else(|_| json!({}))
-                                                } else {
-                                                    func.get("arguments").cloned().unwrap_or_else(|| json!({}))
-                                                };
-                                                fallback_tools.push(json!({
-                                                    "id": id.clone(),
-                                                    "type": "function",
-                                                    "function": {
-                                                        "name": name.clone(),
-                                                        "arguments": args_val.clone()
-                                                    }
-                                                }));
-                                                on_delta(StreamDelta::ToolCall {
-                                                    id,
-                                                    name,
-                                                    arguments: args_val,
-                                                });
-                                            }
-                                        }
-                                    }
-
-                                    let maybe_content = message
-                                        .get("content")
-                                        .and_then(|c| c.as_str())
-                                        .or_else(|| {
-                                            message
-                                                .get("reasoning_content")
-                                                .and_then(|c| c.as_str())
-                                        });
-
-                                    let has_content = maybe_content.map(|c| !c.trim().is_empty()).unwrap_or(false);
-                                    let has_tools = !fallback_tools.is_empty();
-
-                                    if has_content || has_tools {
-                                        let final_content = maybe_content.unwrap_or("").to_string();
-                                        if has_content {
-                                            on_delta(StreamDelta::Token(final_content.clone()));
-                                        }
-                                        on_delta(StreamDelta::Done);
-                                        return Ok((final_content, fallback_tools));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                .map_err(|error| format!("Non-streaming fallback failed: {error}"))?;
+            if !response.status().is_success() {
+                return Err(format!("Non-streaming fallback returned HTTP {}", response.status()));
             }
-            return Err("The API returned an empty stream. Please verify your API key and model in Settings (Ctrl+,).".to_string());
+            return self.handle_json_response(response, on_delta).await;
         }
-
+        emit_completed_tools(&finalized_tools, on_delta);
+        on_delta(StreamDelta::Done);
         Ok((full_text, finalized_tools))
     }
 }
@@ -917,6 +766,156 @@ pub fn extract_embedded_tool_calls(text: &str) -> Vec<Value> {
 mod tests {
     use super::*;
 
+    async fn completion_fixture(body: String, content_type: &str, missing_bytes: usize) -> (Result<(String, Vec<Value>), String>, Vec<StreamDelta>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("local fixture listener");
+        let address = listener.local_addr().expect("fixture address");
+        let content_type = content_type.to_string();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("fixture connection");
+            let mut request = Vec::new();
+            let mut buffer = [0u8; 1024];
+            let boundary = loop {
+                let count = socket.read(&mut buffer).await.expect("request headers");
+                assert!(count > 0);
+                request.extend_from_slice(&buffer[..count]);
+                if let Some(boundary) = request.windows(4).position(|bytes| bytes == b"\r\n\r\n") { break boundary + 4; }
+            };
+            let headers = String::from_utf8_lossy(&request[..boundary]).to_string();
+            let length: usize = headers.lines().find_map(|line| line.to_lowercase().strip_prefix("content-length:").map(|value| value.trim().parse().expect("request length"))).expect("content length");
+            while request.len() < boundary + length {
+                let count = socket.read(&mut buffer).await.expect("request body");
+                assert!(count > 0);
+                request.extend_from_slice(&buffer[..count]);
+            }
+            let payload: Value = serde_json::from_slice(&request[boundary..boundary + length]).expect("request JSON");
+            assert_eq!(payload["model"], "vendor/exact:model");
+            assert_eq!(payload["stream"], true);
+            assert!(headers.to_lowercase().contains("authorization: bearer isolated-test-key"));
+            let response = format!("HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len() + missing_bytes);
+            for chunk in response.as_bytes().chunks(7) {
+                // A rejecting parser may close before the fixture has finished writing.
+                if socket.write_all(chunk).await.is_err() { return; }
+                tokio::task::yield_now().await;
+            }
+            let _ = socket.shutdown().await;
+        });
+        let mut provider = GlmProvider::with_client(GlmConfig {
+            base_url: format!("http://{address}/v1"), api_key: "isolated-test-key".into(),
+            heavy_model: "vendor/exact:model".into(), light_model: "vendor/exact:model".into(),
+        }, reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build().expect("fixture client"));
+        provider.isolated_credentials = true;
+        let mut deltas = Vec::new();
+        let result = provider.stream_completion(vec![], vec![], true, |delta| deltas.push(delta)).await;
+        server.await.expect("fixture task");
+        (result, deltas)
+    }
+
+    fn sse(events: &[Value], done: bool) -> String {
+        let mut body = events.iter().map(|event| format!("data: {event}\n\n")).collect::<String>();
+        if done { body.push_str("data: [DONE]\n\n"); }
+        body
+    }
+
+    fn tool_delta(arguments: &str) -> Value {
+        json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call-write","function":{"name":"fs_write","arguments":arguments}}]},"finish_reason":null}]})
+    }
+
+    fn assert_unfinished(result: Result<(String, Vec<Value>), String>, deltas: &[StreamDelta]) {
+        assert!(result.is_err(), "Incomplete completion must be rejected: {result:?}");
+        assert!(!deltas.iter().any(|delta| matches!(delta, StreamDelta::Done | StreamDelta::ToolCall { .. })), "No completed tool or Done may be emitted: {deltas:?}");
+    }
+
+    #[tokio::test]
+    async fn chat_stream_rejects_clean_eof_without_completion() {
+        for event in [json!({"choices":[{"delta":{"content":"partial answer"}}]}), tool_delta(r#"{"path":"sample.txt","content":"partial"}"#)] {
+            let (result, deltas) = completion_fixture(sse(&[event], false), "text/event-stream", 0).await;
+            assert_unfinished(result, &deltas);
+        }
+    }
+
+    #[tokio::test]
+    async fn chat_stream_rejects_transport_failure() {
+        for finish in [Value::Null, json!("tool_calls")] {
+            let body = sse(&[tool_delta(r#"{"path":"sample.txt","content":"partial"}"#), json!({"choices":[{"delta":{},"finish_reason":finish}]})], false);
+            let (result, deltas) = completion_fixture(body, "text/event-stream", 32).await;
+            assert_unfinished(result, &deltas);
+        }
+    }
+
+    #[tokio::test]
+    async fn chat_stream_rejects_truncated_arguments_even_with_done() {
+        let (result, deltas) = completion_fixture(sse(&[tool_delta(r#"{"path":"sample.txt","content":"partial"#)], true), "text/event-stream", 0).await;
+        assert_unfinished(result, &deltas);
+    }
+
+    #[tokio::test]
+    async fn chat_stream_rejects_incomplete_finish_reasons() {
+        for reason in ["length", "content_filter", "error", "unknown"] {
+            let body = sse(&[tool_delta("{}"), json!({"choices":[{"delta":{},"finish_reason":reason}]})], true);
+            let (result, deltas) = completion_fixture(body, "text/event-stream", 0).await;
+            assert_unfinished(result, &deltas);
+        }
+    }
+
+    #[tokio::test]
+    async fn chat_stream_rejects_malformed_events() {
+        let body = format!("{}data: {{broken\n\ndata: [DONE]\n\n", sse(&[tool_delta("{}")], false));
+        let (result, deltas) = completion_fixture(body, "text/event-stream", 0).await;
+        assert_unfinished(result, &deltas);
+    }
+
+    #[tokio::test]
+    async fn chat_json_rejects_truncated_arguments_and_incomplete_finish() {
+        for (arguments, reason) in [(r#"{"content":"partial"#, "tool_calls"), ("{}", "length")] {
+            let body = json!({"choices":[{"message":{"content":"", "tool_calls":[{"id":"call-write","function":{"name":"fs_write","arguments":arguments}}]},"finish_reason":reason}]}).to_string();
+            let (result, deltas) = completion_fixture(body, "application/json", 0).await;
+            assert_unfinished(result, &deltas);
+        }
+    }
+
+    #[tokio::test]
+    async fn chat_stream_validates_all_tools_before_emitting_any() {
+        let body = sse(&[
+            tool_delta("{}"),
+            json!({"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"name":"fs_write","arguments":"{\"content\":"}}]}}]}),
+        ], true);
+        let (result, deltas) = completion_fixture(body, "text/event-stream", 0).await;
+        assert_unfinished(result, &deltas);
+    }
+
+    #[tokio::test]
+    async fn chat_json_accepts_complete_arguments_without_optional_finish_reason() {
+        let body = json!({"choices":[{"message":{"content":"Héllo 😀", "tool_calls":[{"id":"call-read","function":{"name":"fs_read","arguments":{"path":"sample.txt"}}}]}}]}).to_string();
+        let (result, deltas) = completion_fixture(body, "application/json", 0).await;
+        let (text, calls) = result.expect("complete JSON response");
+        assert_eq!(text, "Héllo 😀");
+        assert_eq!(calls[0]["id"], "call-read");
+        assert_eq!(calls[0]["function"]["arguments"], json!({"path":"sample.txt"}));
+        assert_eq!(deltas.iter().filter(|delta| matches!(delta, StreamDelta::Done)).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn chat_stream_accepts_fragmented_unicode_and_completion_markers() {
+        for done in [false, true] {
+            let body = sse(&[
+                json!({"choices":[{"delta":{"content":"Héllo 😀"}}]}),
+                tool_delta(r#"{"path":"sample.txt","content":"caf"#),
+                json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"é\"}"}}]}}]}),
+                json!({"choices":[{"delta":{},"finish_reason":"tool_calls"}]}),
+            ], done);
+            let (result, deltas) = completion_fixture(body, "text/event-stream", 0).await;
+            let (text, calls) = result.expect("valid complete stream");
+            assert_eq!(text, "Héllo 😀");
+            assert_eq!(calls[0]["id"], "call-write");
+            assert_eq!(calls[0]["function"]["arguments"]["content"], "café");
+            assert_eq!(deltas.iter().filter(|delta| matches!(delta, StreamDelta::Done)).count(), 1);
+        }
+        let (result, deltas) = completion_fixture(sse(&[json!({"choices":[{"delta":{"content":"Done-only endpoint"}}]})], true), "text/event-stream", 0).await;
+        assert_eq!(result.expect("explicit DONE is a completion marker").0, "Done-only endpoint");
+        assert!(matches!(deltas.last(), Some(StreamDelta::Done)));
+    }
+
     #[test]
     fn accepts_openai_compatible_remote_and_local_models() {
         let defaults = GlmConfig::default();
@@ -961,22 +960,16 @@ mod tests {
     }
 
     #[test]
-    fn test_repair_json_arguments() {
-        // Valid JSON
+    fn test_tool_arguments_require_complete_objects() {
         let valid = r#"{"path": "Desktop/app.html", "content": "<h1>Hello</h1>"}"#;
-        let res = repair_json_arguments(valid);
-        assert_eq!(res["path"], "Desktop/app.html");
-        assert_eq!(res["content"], "<h1>Hello</h1>");
-
-        // Truncated with unclosed quote and unclosed brace
-        let truncated = r#"{"path": "Desktop/app.html", "content": "<h1>Hello</h"#;
-        let res2 = repair_json_arguments(truncated);
-        assert_eq!(res2["path"], "Desktop/app.html");
-        assert_eq!(res2["content"], "<h1>Hello</h");
-
-        // Empty string
-        let empty = repair_json_arguments("");
-        assert_eq!(empty, json!({}));
+        let call = completed_tool_call(0, "call-1", "fs_write", &json!(valid)).expect("valid complete arguments");
+        assert_eq!(call["function"]["arguments"]["path"], "Desktop/app.html");
+        assert_eq!(call["function"]["arguments"]["content"], "<h1>Hello</h1>");
+        assert!(completed_tool_call(0, "", "read", &json!({})).is_ok());
+        for invalid in [json!(r#"{"content":"partial"#), json!(""), json!("[]"), Value::Null] {
+            assert!(completed_tool_call(0, "", "read", &invalid).is_err());
+        }
+        assert!(completed_tool_call(0, "", "", &json!({})).is_err());
     }
 
     #[test]

@@ -8,7 +8,7 @@ readline.createInterface({input:process.stdin}).on("line", line => {
   switch (request.method) {
     case "initialize": result = {protocolVersion:"2025-03-26",capabilities:{tools:{}},serverInfo:{name:"stdio-fixture",version:"1"}}; break
     case "tools/list": result = {tools:[{name:"echo",description:"Test tool",inputSchema:{type:"object",properties:{text:{type:"string"}},required:["text"],additionalProperties:false}},{name:"hang",inputSchema:{type:"object"}}]}; break
-    case "tools/call": if (request.params.name === "hang") return; result = {content:[{type:"text",text:`${request.params.arguments.text}:${process.env.FRIDAY_MCP_TEST_VALUE}`} ]}; break
+    case "tools/call": if (request.params.name === "hang") return; result = {content:[{type:"text",text:`${request.params.arguments.text}:${process.env.FRIDAY_MCP_TEST_VALUE}`} ],isError:request.params.arguments.text === "error",_meta:{hostOnly:"retained"}}; break
     case "ping": result = {}; break
     default: result = {}
   }

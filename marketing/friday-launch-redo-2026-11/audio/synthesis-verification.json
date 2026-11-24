@@ -1,0 +1,16 @@
+{
+  "file": "assets\\signal-score.wav",
+  "frames": 1152000,
+  "duration_seconds": 24,
+  "sample_rate": 48000,
+  "channels": 2,
+  "bits_per_sample": 24,
+  "bpm": 150,
+  "sample_peak_dbfs": -1.5043,
+  "true_peak_estimate_dbtp_4x": -1.5,
+  "rms_dbfs": -17.5266,
+  "clipped_samples": 0,
+  "finite": true,
+  "seed": 261107150,
+  "provenance": "Original deterministic oscillator/noise synthesis; no audio from references or third-party samples."
+}

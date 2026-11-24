@@ -66,5 +66,21 @@ class ProtocolTests(unittest.TestCase):
         self.assertFalse(self.protocol.event(self.device, self.request, {"sequence": 4, "status": "running"}))
         self.assertFalse(self.device["session"]["busy"])
 
+    def test_doing_preserves_start_across_progress_events_and_clears_at_completion(self):
+        self.protocol.begin(self.device, self.request, "Inspect the project")
+        utterance = self.device["session"]["utterance"]
+        started = utterance["doing"]["startedAtMs"]
+        self.assertEqual(0, utterance["doing"]["elapsedMs"])
+        self.now += 3
+        self.protocol.event(self.device, self.request, {"sequence": 1, "status": "running", "timestamp": 99})
+        self.assertEqual(started, utterance["doing"]["startedAtMs"])
+        self.assertEqual(3000, utterance["doing"]["elapsedMs"])
+        self.now += 2
+        self.protocol.event(self.device, self.request, {"sequence": 2, "status": "running"})
+        self.assertEqual(started, utterance["doing"]["startedAtMs"])
+        self.assertEqual(5000, utterance["doing"]["elapsedMs"])
+        self.protocol.event(self.device, self.request, {"sequence": 3, "status": "completed"})
+        self.assertIsNone(utterance["doing"])
+
 
 if __name__ == "__main__": unittest.main()

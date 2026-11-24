@@ -22,6 +22,12 @@ export interface NowPlaying {
   canPause: boolean
   canNext: boolean
   canPrevious: boolean
+  artwork?: string | null
+}
+
+export function mediaArtworkSource(value: string | null | undefined): string | null {
+  if (!value || value.length > 2_800_000) return null
+  return /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : null
 }
 
 export type TimerAction = "pause" | "resume" | "cancel"
@@ -83,6 +89,8 @@ interface ActivitiesState {
   controlMedia: (sessionId: string, action: MediaAction) => Promise<void>
 }
 
+let mediaReadGeneration = 0
+
 export const useLiveActivities = create<ActivitiesState>((set, get) => ({
   timers: [], media: null, timerError: null, mediaError: null,
   refreshTimers: async () => {
@@ -99,8 +107,13 @@ export const useLiveActivities = create<ActivitiesState>((set, get) => ({
   },
   refreshMedia: async () => {
     if (!isDesktop) return
-    try { set({ media: await invokeCommand<NowPlaying | null>("get_now_playing"), mediaError: null }) }
-    catch (error) { set({ media: null, mediaError: `Windows playback could not be read: ${String(error)}` }) }
+    const generation = ++mediaReadGeneration
+    try {
+      const media = await invokeCommand<NowPlaying | null>("get_now_playing")
+      if (generation === mediaReadGeneration) set({ media, mediaError: null })
+    } catch (error) {
+      if (generation === mediaReadGeneration) set({ media: null, mediaError: `Windows playback could not be read: ${String(error)}` })
+    }
   },
   startTimer: async (seconds, label) => {
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > 86400) throw new Error("Choose a timer between 1 second and 24 hours.")
@@ -120,6 +133,7 @@ export const useLiveActivities = create<ActivitiesState>((set, get) => ({
   },
   controlMedia: async (sessionId, action) => {
     if (!isDesktop) throw new Error("Music controls require the Windows app.")
+    ++mediaReadGeneration
     await invokeCommand("control_now_playing", { sessionId, action })
     await get().refreshMedia()
   },

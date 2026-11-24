@@ -1,15 +1,12 @@
 use crate::voice::normalize::normalize_for_speech;
-use crate::voice::playback::RodioPlaybackNode;
+use crate::voice::playback::{PlaybackGeneration, RodioPlaybackNode};
 use serde::{Deserialize, Serialize};
 use sherpa_onnx::{
     GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsModelConfig,
     OfflineTtsVitsModelConfig,
 };
 use std::path::PathBuf;
-use std::sync::{
-    atomic::{AtomicBool, Ordering},
-    Arc,
-};
+use std::sync::{Arc, Mutex};
 use tracing::{error, info};
 
 /// Companion prosody personality styles conforming to the FRIDAY Constitution
@@ -64,6 +61,8 @@ impl PiperProsodyStyle {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PiperSpeakResult {
     pub success: bool,
+    #[serde(default)]
+    pub cancelled: bool,
     pub text: String,
     pub sample_count: usize,
     pub sample_rate: u32,
@@ -83,6 +82,56 @@ pub struct PiperEngineStatus {
     pub num_speakers: i32,
 }
 
+/// Stop and request ownership remain available while the engine is synthesizing.
+#[derive(Clone, Default)]
+pub struct PiperControl {
+    playback: RodioPlaybackNode,
+    prepared: Arc<Mutex<Option<String>>>,
+}
+
+impl PiperControl {
+    /// Reserve a ticket synchronously, before an async Speak can be queued.
+    /// Preparing has no audio side effect; a late reply can be ignored safely.
+    pub fn prepare(&self) -> String {
+        let id = uuid::Uuid::now_v7().to_string();
+        *self.prepared.lock().unwrap_or_else(|error| error.into_inner()) = Some(id.clone());
+        id
+    }
+
+    pub(crate) fn begin_prepared(&self, request_id: &str) -> Option<PlaybackGeneration> {
+        let mut prepared = self.prepared.lock().unwrap_or_else(|error| error.into_inner());
+        if prepared.as_deref() != Some(request_id) { return None; }
+        *prepared = None;
+        // Hold the ticket lock through generation creation. Stop must either
+        // invalidate the ticket first or cancel this exact new generation.
+        Some(self.playback.begin())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn begin(&self) -> PlaybackGeneration {
+        self.playback.begin()
+    }
+
+    pub fn stop(&self) {
+        let mut prepared = self.prepared.lock().unwrap_or_else(|error| error.into_inner());
+        *prepared = None;
+        self.playback.stop();
+    }
+}
+
+pub(crate) async fn speak_on_worker(
+    engine: Arc<tokio::sync::Mutex<PiperEngine>>,
+    generation: PlaybackGeneration,
+    text: String,
+    style: Option<PiperProsodyStyle>,
+    speed: Option<f32>,
+) -> Result<PiperSpeakResult, String> {
+    tokio::task::spawn_blocking(move || {
+        let mut engine = engine.blocking_lock();
+        engine.speak(&text, style, speed, &generation)
+    }).await.map_err(|error| format!("Piper synthesis worker failed: {error}"))?
+}
+
 pub struct PiperEngine {
     tts: Option<OfflineTts>,
     model_path: Option<PathBuf>,
@@ -90,8 +139,7 @@ pub struct PiperEngine {
     data_dir: Option<PathBuf>,
     current_style: PiperProsodyStyle,
     speed: f32,
-    playback: RodioPlaybackNode,
-    cancel_token: Arc<AtomicBool>,
+    control: PiperControl,
 }
 
 impl Default for PiperEngine {
@@ -102,20 +150,26 @@ impl Default for PiperEngine {
 
 impl PiperEngine {
     pub fn new() -> Self {
-        let mut engine = Self {
+        let mut engine = Self::unloaded(PiperControl::default());
+        // Attempt discovery from standard model folders.
+        engine.discover_and_load(None, None, None);
+        engine
+    }
+
+    fn unloaded(control: PiperControl) -> Self {
+        Self {
             tts: None,
             model_path: None,
             tokens_path: None,
             data_dir: None,
             current_style: PiperProsodyStyle::Calm,
             speed: 1.0,
-            playback: RodioPlaybackNode::new(),
-            cancel_token: Arc::new(AtomicBool::new(false)),
-        };
+            control,
+        }
+    }
 
-        // Attempt discovery from standard model folders
-        engine.discover_and_load(None, None, None);
-        engine
+    pub fn control(&self) -> PiperControl {
+        self.control.clone()
     }
 
     /// Locate model, tokens, and espeak-ng-data directory
@@ -258,18 +312,34 @@ impl PiperEngine {
         }
     }
 
-    /// Synthesize and speak text directly into rodio audio sink with sub-80ms cancellation
-    pub fn speak(
+    fn cancelled_result(&self, text: &str) -> PiperSpeakResult {
+        PiperSpeakResult {
+            success: false,
+            cancelled: true,
+            text: text.to_string(),
+            sample_count: 0,
+            sample_rate: 22050,
+            duration_ms: 0,
+            style: self.current_style.as_str().to_string(),
+        }
+    }
+
+    /// Synthesize on the blocking worker and discard cancelled generation output.
+    pub(crate) fn speak(
         &mut self,
         text: &str,
         style: Option<PiperProsodyStyle>,
         speed: Option<f32>,
+        generation: &PlaybackGeneration,
     ) -> Result<PiperSpeakResult, String> {
+        if generation.is_cancelled() { return Ok(self.cancelled_result(text)); }
         if let Some(st) = style {
             if st != self.current_style {
                 self.set_style(st);
             }
         }
+
+        if generation.is_cancelled() { return Ok(self.cancelled_result(text)); }
 
         let tts = match self.tts.as_ref() {
             Some(t) => t,
@@ -284,6 +354,7 @@ impl PiperEngine {
         if normalized.trim().is_empty() {
             return Ok(PiperSpeakResult {
                 success: true,
+                cancelled: false,
                 text: String::new(),
                 sample_count: 0,
                 sample_rate: 22050,
@@ -292,9 +363,7 @@ impl PiperEngine {
             });
         }
 
-        // Reset cancellation token
-        self.cancel_token.store(false, Ordering::SeqCst);
-        let cancel_token = self.cancel_token.clone();
+        let callback_generation = generation.clone();
 
         let (length_scale, _, _) = self.current_style.scalars();
         let target_speed = speed.unwrap_or(self.speed) / length_scale;
@@ -314,9 +383,13 @@ impl PiperEngine {
             &gen_config,
             Some(move |_samples: &[f32], _progress: f32| -> bool {
                 // Return false if barge-in was requested
-                !cancel_token.load(Ordering::SeqCst)
+                !callback_generation.is_cancelled()
             }),
         );
+
+        // VITS checks the callback only between inference batches, and can return
+        // partial audio after cancellation. Never hand that audio to playback.
+        if generation.is_cancelled() { return Ok(self.cancelled_result(&normalized)); }
 
         let audio = match audio {
             Some(a) => a,
@@ -344,10 +417,13 @@ impl PiperEngine {
         );
 
         // Send directly to Rodio playback node
-        self.playback.play_pcm_samples(samples, sample_rate, Some(self.cancel_token.clone()));
+        if !self.control.playback.play_pcm_samples(samples, sample_rate, generation.clone()) {
+            return Ok(self.cancelled_result(&normalized));
+        }
 
         Ok(PiperSpeakResult {
             success: true,
+            cancelled: false,
             text: normalized,
             sample_count,
             sample_rate,
@@ -356,11 +432,9 @@ impl PiperEngine {
         })
     }
 
-    /// Immediate barge-in cutoff: terminates ongoing synthesis and rodio audio playback in <= 50ms
-    pub fn stop(&mut self) {
-        self.cancel_token.store(true, Ordering::SeqCst);
-        self.playback.stop();
-        info!("Piper TTS: Immediate barge-in stop executed");
+    /// Prefer the independent control handle when synthesis may hold the engine.
+    pub fn stop(&self) {
+        self.control.stop();
     }
 
     /// Query engine status
@@ -373,7 +447,7 @@ impl PiperEngine {
 
         PiperEngineStatus {
             ready: self.is_ready(),
-            is_playing: self.playback.is_playing(),
+            is_playing: self.control.playback.is_playing(),
             model_path: self.model_path.as_ref().map(|p| p.to_string_lossy().to_string()),
             tokens_path: self.tokens_path.as_ref().map(|p| p.to_string_lossy().to_string()),
             data_dir: self.data_dir.as_ref().map(|p| p.to_string_lossy().to_string()),
@@ -387,6 +461,36 @@ impl PiperEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn test_piper_stop_invalidates_prepared_speak_before_its_first_poll() {
+        let control = PiperControl::default();
+        let ticket = control.prepare();
+        // Tauri queues async commands, while its Stop handler runs synchronously.
+        let queued = async { control.begin_prepared(&ticket) };
+        control.stop();
+        assert!(queued.await.is_none(), "A queued old Speak must not create a post-Stop generation");
+        let newer = control.prepare();
+        let generation = control.begin_prepared(&newer).expect("fresh request");
+        assert!(!generation.is_cancelled());
+        assert!(control.begin_prepared(&ticket).is_none());
+        control.stop();
+        assert!(generation.is_cancelled());
+    }
+
+    #[test]
+    fn test_piper_latest_ticket_is_single_use_and_prepare_has_no_audio_side_effect() {
+        let control = PiperControl::default();
+        let playing = control.begin();
+        let old = control.prepare();
+        let current = control.prepare();
+        assert!(!playing.is_cancelled(), "A late prepare alone cannot stop newer playback");
+        assert!(control.begin_prepared(&old).is_none());
+        let next = control.begin_prepared(&current).expect("latest ticket");
+        assert!(playing.is_cancelled());
+        assert!(!next.is_cancelled());
+        assert!(control.begin_prepared(&current).is_none());
+    }
 
     #[test]
     fn test_piper_prosody_style_parsing() {
@@ -424,15 +528,54 @@ mod tests {
 
     #[test]
     fn test_piper_engine_lifecycle_and_barge_in() {
-        let mut engine = PiperEngine::new();
-        // Without preloaded assets, engine enters clean deferred standby
+        let engine = PiperEngine::unloaded(PiperControl::default());
+        // This fixture never discovers models or opens an audio device.
         let status = engine.get_status();
         assert_eq!(status.active_style, "calm");
         assert!(!status.is_playing);
 
         // Immediate stop does not panic
         engine.stop();
-        assert!(!engine.playback.is_playing());
+        assert!(!engine.control.playback.is_playing());
+    }
+
+    #[tokio::test]
+    async fn test_piper_stop_is_independent_of_held_engine_lock() {
+        let engine = PiperEngine::unloaded(PiperControl::default());
+        let control = engine.control();
+        let generation = control.begin();
+        let engine = Arc::new(tokio::sync::Mutex::new(engine));
+        let held = engine.lock().await;
+        let (sent, received) = std::sync::mpsc::channel();
+        let stopper = std::thread::spawn(move || { control.stop(); sent.send(()).unwrap(); });
+        // This is a deadlock bound, not a hardware/latency claim. The engine
+        // remains locked until Stop has completed on the separate control.
+        received.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
+        assert!(generation.is_cancelled());
+        drop(held);
+        stopper.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_piper_cancelled_queued_request_never_synthesizes_or_publishes() {
+        let engine = PiperEngine::unloaded(PiperControl::default());
+        let control = engine.control();
+        let generation = control.begin();
+        let engine = Arc::new(tokio::sync::Mutex::new(engine));
+        let held = engine.lock().await;
+        let pending = tokio::spawn(speak_on_worker(engine.clone(), generation.clone(), "Must stay silent".into(), None, None));
+        tokio::task::yield_now().await;
+        control.stop();
+        let newer = control.begin();
+        assert!(generation.is_cancelled());
+        assert!(!newer.is_cancelled());
+        drop(held);
+        let result = tokio::time::timeout(std::time::Duration::from_secs(2), pending).await.unwrap().unwrap().unwrap();
+        assert!(result.cancelled);
+        assert!(!result.success);
+        assert_eq!(result.sample_count, 0);
+        assert!(!control.playback.is_playing());
+        assert!(!newer.is_cancelled());
     }
 }
 

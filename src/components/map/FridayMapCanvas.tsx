@@ -16,7 +16,8 @@ import "maplibre-gl/dist/maplibre-gl.css"
 import { getFridayMapStyle, registerPmTilesProtocol, type FridayMapPreset } from "@/lib/map-style"
 import { Compass, ZoomIn, ZoomOut, Layers, Crosshair, Satellite, Moon, Map } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { ALGERIA_CENTER, type MapPlace } from "@/lib/places"
+import { ALGERIA_CENTER, type BusinessMapCategory, type MapPlace } from "@/lib/places"
+import { clusterBusinessMarkers } from "@/lib/map-business-markers"
 
 // Vite bundles MapLibre into an application chunk, so its sibling-file worker
 // lookup resolves beside that chunk instead of beside MapLibre. Pin the worker
@@ -33,6 +34,8 @@ export interface MapMarkerData {
   color?: string
   active?: boolean
   showLabel?: boolean
+  businessCategory?: BusinessMapCategory
+  clusterSize?: number
 }
 
 export interface MapRouteData {
@@ -82,7 +85,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
-  const markerInstancesRef = useRef<maplibregl.Marker[]>([])
+  const markerInstancesRef = useRef(new globalThis.Map<string, { marker: maplibregl.Marker; element: HTMLButtonElement; data: MapMarkerData }>())
   const callbacks = useRef({ onViewportChange, onPlaceClick, onPlacesAvailable, onMarkerClick })
   const placeSignature = useRef("")
   const applyingCamera = useRef(false)
@@ -92,7 +95,11 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
   callbacks.current = { onViewportChange, onPlaceClick, onPlacesAvailable, onMarkerClick }
   const [currentZoom, setCurrentZoom] = useState(zoom)
   const [currentCenter, setCurrentCenter] = useState<[number, number]>(center)
+  const [mapLayoutVersion, setMapLayoutVersion] = useState(0)
   const [currentPitch, setCurrentPitch] = useState(pitch)
+  const [currentBearing, setCurrentBearing] = useState(bearing)
+  const compassHeading = ((Math.round(currentBearing / 90) % 4) + 4) % 4
+  const compassPoints = ["N", "E", "S", "W"] as const
   const [mapLoaded, setMapLoaded] = useState(false)
   const [mapError, setMapError] = useState<string | null>(null)
   const [activeStyle, setActiveStyle] = useState<FridayMapPreset>(stylePreset)
@@ -200,6 +207,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
       const b = map.getBearing()
       setCurrentZoom(Math.round(z * 10) / 10)
       setCurrentPitch(p)
+      setCurrentBearing(b)
       setCurrentCenter([Math.round(c.lng * 10000) / 10000, Math.round(c.lat * 10000) / 10000])
       callbacks.current.onViewportChange?.({
         center: [c.lng, c.lat],
@@ -217,9 +225,12 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
       callbacks.current.onPlaceClick?.({ id: `map-poi-${feature.id ?? `${lng}-${lat}`}`, name: String(feature.properties?.["name:fr"] || feature.properties?.name || feature.properties?.["name:ar"] || "Place"), category: String(feature.properties?.class || "Place"), lat, lng, tags: {} })
     })
     map.on("idle", () => {
-      if (!map.getSource("openfreemap") || !map.getLayer("poi-labels")) return
+      if (!map.getSource("openfreemap") || !map.getLayer("poi-labels")) {
+        if (placeSignature.current) { placeSignature.current = ""; callbacks.current.onPlacesAvailable?.([]) }
+        return
+      }
       const places = new globalThis.Map<string, MapPlace>()
-      for (const feature of map.querySourceFeatures("openfreemap", { sourceLayer: "poi" })) {
+      for (const feature of map.queryRenderedFeatures({ layers: ["poi-labels"] })) {
         if (feature.geometry.type !== "Point") continue
         const [lng, lat] = feature.geometry.coordinates
         const props = feature.properties
@@ -238,9 +249,18 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
       if (signature !== placeSignature.current) { placeSignature.current = signature; callbacks.current.onPlacesAvailable?.(found) }
     })
 
+    let resizeTimer: number | undefined
+    const resize = new ResizeObserver(() => {
+      map.resize()
+      window.clearTimeout(resizeTimer)
+      resizeTimer = window.setTimeout(() => setMapLayoutVersion(version => version + 1), 160)
+    })
+    resize.observe(containerRef.current)
     return () => {
-      markerInstancesRef.current.forEach((m) => m.remove())
-      markerInstancesRef.current = []
+      resize.disconnect()
+      window.clearTimeout(resizeTimer)
+      markerInstancesRef.current.forEach(entry => entry.marker.remove())
+      markerInstancesRef.current.clear()
       map.remove()
       mapRef.current = null
       setMapLoaded(false)
@@ -252,12 +272,14 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
     const map = mapRef.current
     if (!map || !mapLoaded || appliedStyle.current === activeStyle) return
 
+    setMapError(null)
     map.setStyle(getFridayMapStyle(activeStyle), { diff: false })
     appliedStyle.current = activeStyle
     const onStyleLoad = () => {
       syncRoutes(map, currentRoutes.current)
     }
     map.once("style.load", onStyleLoad)
+    return () => { map.off("style.load", onStyleLoad) }
   }, [activeStyle, mapLoaded, syncRoutes])
 
   // Center / Zoom updates from props
@@ -281,6 +303,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
       applyingCamera.current = false
       if (!duration) {
         setCurrentPitch(map.getPitch())
+        setCurrentBearing(map.getBearing())
         setCurrentZoom(map.getZoom())
         const position = map.getCenter()
         setCurrentCenter([position.lng, position.lat])
@@ -301,30 +324,68 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
     const map = mapRef.current
     if (!map) return
 
-    // Clean up previous markers
-    markerInstancesRef.current.forEach((m) => m.remove())
-    markerInstancesRef.current = []
-
-    markers.forEach((m) => {
+    const entries = markerInstancesRef.current
+    const bounds = map.getContainer()
+    const visibleMarkers = clusterBusinessMarkers(
+      markers,
+      currentZoom,
+      marker => { const point = map.project([marker.lng, marker.lat]); return [point.x, point.y] },
+      ([x, y]) => { const point = map.unproject([x, y]); return [point.lng, point.lat] },
+    ).filter(marker => {
+      const point = map.project([marker.lng, marker.lat])
+      return point.x >= -64 && point.y >= -64 && point.x <= bounds.clientWidth + 64 && point.y <= bounds.clientHeight + 64
+    })
+    const retained = new Set(visibleMarkers.map(marker => marker.id))
+    entries.forEach((entry, id) => { if (!retained.has(id)) { entry.marker.remove(); entries.delete(id) } })
+    visibleMarkers.forEach((m) => {
+      const existing = entries.get(m.id)
+      if (existing) {
+        if (existing.data.lat !== m.lat || existing.data.lng !== m.lng) existing.marker.setLngLat([m.lng, m.lat])
+        existing.data = m
+        existing.element.className = cn("map-place-marker", m.showLabel === false && "has-hover-label")
+        existing.element.classList.toggle("is-cluster", Boolean(m.clusterSize))
+        existing.element.setAttribute("aria-label", m.clusterSize ? `Zoom in to see ${m.clusterSize} businesses` : `View ${m.title}`)
+        existing.element.setAttribute("aria-pressed", String(m.active === true))
+        existing.element.title = m.title
+        const point = existing.element.firstElementChild
+        point?.classList.toggle("is-selected", m.active === true)
+        point?.classList.toggle("is-cluster", Boolean(m.clusterSize))
+        if (point instanceof HTMLSpanElement) {
+          if (m.businessCategory) point.dataset.category = m.businessCategory
+          else delete point.dataset.category
+          point.textContent = m.clusterSize ? String(m.clusterSize) : ""
+        }
+        if (existing.element.lastElementChild) existing.element.lastElementChild.textContent = m.clusterSize ? "Zoom in to separate" : m.title
+        return
+      }
       const el = document.createElement("button")
       el.type = "button"
-      el.className = cn("map-place-marker", m.showLabel === false && "has-hover-label")
-      el.setAttribute("aria-label", `View ${m.title}`)
+      el.className = cn("map-place-marker", m.showLabel === false && "has-hover-label", m.clusterSize && "is-cluster")
+      el.setAttribute("aria-label", m.clusterSize ? `Zoom in to see ${m.clusterSize} businesses` : `View ${m.title}`)
+      el.setAttribute("aria-pressed", String(m.active === true))
       el.title = m.title
 
-      const isSignal = m.active !== false
+      const isSignal = m.active === true
       const point = document.createElement("span")
-      point.className = isSignal ? "map-place-point is-selected" : "map-place-point"
+      point.className = cn("map-place-point", isSignal && "is-selected", m.clusterSize && "is-cluster")
+      if (m.businessCategory) point.dataset.category = m.businessCategory
+      point.textContent = m.clusterSize ? String(m.clusterSize) : ""
       const label = document.createElement("span")
       label.className = "map-place-label"
-      label.textContent = m.title
+      label.textContent = m.clusterSize ? "Zoom in to separate" : m.title
       el.append(point, label)
 
       el.addEventListener("click", (e) => {
         e.stopPropagation()
-        callbacks.current.onMarkerClick?.(m)
+        const current = entries.get(m.id)?.data
+        if (!current) return
+        if (current.clusterSize) {
+          map.flyTo({ center: [current.lng, current.lat], zoom: Math.min(map.getZoom() + 2.5, 18), duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180 })
+          return
+        }
+        if (callbacks.current.onMarkerClick) { callbacks.current.onMarkerClick(current); return }
         map.flyTo({
-          center: [m.lng, m.lat],
+          center: [current.lng, current.lat],
           zoom: Math.max(map.getZoom(), 8),
           duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180,
         })
@@ -334,9 +395,9 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
         .setLngLat([m.lng, m.lat])
         .addTo(map)
 
-      markerInstancesRef.current.push(markerInstance)
+      entries.set(m.id, { marker: markerInstance, element: el, data: m })
     })
-  }, [markers])
+  }, [markers, currentZoom, currentCenter, mapLoaded, mapLayoutVersion])
 
   const cameraDuration = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180
   const handleZoomIn = () => mapRef.current?.zoomIn({ duration: cameraDuration() })
@@ -374,6 +435,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
     <div
       data-map-style={activeStyle}
       data-map-pitch={Math.round(currentPitch)}
+      data-map-bearing={Math.round(currentBearing)}
       className={cn(
         "relative w-full overflow-hidden bg-[#000000] select-none",
         typeof height === "number" ? "h-[320px]" : "h-full",
@@ -394,7 +456,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
           <span className="size-2 border-t border-l border-white/20" />
           <div className="flex items-center gap-1.5 bg-black/60 px-2 py-0.5 rounded border border-white/[0.06] backdrop-blur-xs">
             <span className="w-1.5 h-0.5 bg-white/40" />
-            <span className="font-semibold text-zinc-300">N 000°</span>
+            <span className="font-semibold text-zinc-300">{compassPoints[compassHeading]} {((Math.round(currentBearing) % 360 + 360) % 360).toString().padStart(3, "0")}°</span>
           </div>
           <span className="size-2 border-t border-r border-white/20" />
         </div>
@@ -403,10 +465,10 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
         <div className="flex items-center justify-between text-[9px] font-mono text-zinc-500">
           <div className="flex items-center gap-1 bg-black/60 px-1.5 py-0.5 rounded border border-white/[0.06] backdrop-blur-xs -ml-1">
             <span className="h-1.5 w-0.5 bg-white/40" />
-            <span>W</span>
+            <span>{compassPoints[(compassHeading + 3) % 4]}</span>
           </div>
           <div className="flex items-center gap-1 bg-black/60 px-1.5 py-0.5 rounded border border-white/[0.06] backdrop-blur-xs -mr-1">
-            <span>E</span>
+            <span>{compassPoints[(compassHeading + 1) % 4]}</span>
             <span className="h-1.5 w-0.5 bg-white/40" />
           </div>
         </div>
@@ -416,7 +478,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
           <span className="size-2 border-b border-l border-white/20" />
           <div className="flex items-center gap-1.5 bg-black/60 px-2 py-0.5 rounded border border-white/[0.06] backdrop-blur-xs">
             <span className="w-1.5 h-0.5 bg-white/40" />
-            <span className="font-semibold text-zinc-300">S 180°</span>
+            <span className="font-semibold text-zinc-300">{compassPoints[(compassHeading + 2) % 4]} {(((Math.round(currentBearing) + 180) % 360 + 360) % 360).toString().padStart(3, "0")}°</span>
           </div>
           <span className="size-2 border-b border-r border-white/20" />
         </div>

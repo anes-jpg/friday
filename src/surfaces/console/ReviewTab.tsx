@@ -1,5 +1,8 @@
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback, useRef } from "react"
 import { Button } from "@/components/ui/button"
+import { Commit } from "@/components/ui/commit"
+import { useProjects } from "@/lib/projects"
+import { useDailyWork } from "@/lib/daily-work"
 import {
   reviewDiff,
   reviewScan,
@@ -36,35 +39,45 @@ export const ReviewTab: React.FC = () => {
   const [expandedHunks, setExpandedHunks] = useState<Record<number, boolean>>({})
   const [copied, setCopied] = useState<string | null>(null)
   const [elapsedMs, setElapsedMs] = useState<number>(0)
+  const activeProjectId = useProjects(state => state.activeId)
+  const contextProjectId = useDailyWork(state => state.contextProjectId)
+  const projectId = activeProjectId || contextProjectId
+  const requestVersion = useRef(0)
+  const diffViewer = useRef<HTMLDivElement>(null)
 
-  const fetchReviewData = async () => {
+  const fetchReviewData = useCallback(async () => {
+    const version = ++requestVersion.current
+    const current = () => version === requestVersion.current && projectId === (useProjects.getState().activeId || useDailyWork.getState().contextProjectId)
     setLoading(true)
+    setLoadError(null)
+    setFiles([]); setBundles([]); setFindings([]); setSelectedFile(null); setExpandedHunks({})
     const start = performance.now()
     try {
       const [diffRes, scanRes] = await Promise.all([
-        reviewDiff(),
-        reviewScan(),
+        reviewDiff(projectId),
+        reviewScan(projectId),
       ])
+      if (!current()) return
 
       setFiles(diffRes.files || [])
       setBundles(diffRes.bundles || [])
       setFindings(scanRes.findings || [])
 
-      if (diffRes.files && diffRes.files.length > 0) {
-        setSelectedFile(diffRes.files[0])
-      }
+      setSelectedFile(diffRes.files?.[0] ?? null)
       setElapsedMs(Math.round(performance.now() - start))
     } catch (error) {
+      if (!current()) return
       setLoadError(`Review could not load: ${String(error)}`)
       setFiles([]); setBundles([]); setFindings([]); setSelectedFile(null)
     } finally {
-      setLoading(false)
+      if (current()) setLoading(false)
     }
-  }
+  }, [projectId])
 
   useEffect(() => {
-    fetchReviewData()
-  }, [])
+    void fetchReviewData()
+    return () => { requestVersion.current++ }
+  }, [fetchReviewData])
 
   const copyText = (txt: string, id: string) => {
     navigator.clipboard.writeText(txt)
@@ -77,10 +90,10 @@ export const ReviewTab: React.FC = () => {
   }
 
   return (
-    <div className="legacy-workspace flex-1 flex flex-col h-full bg-[hsl(var(--surface))] text-[hsl(var(--ink))] p-6 overflow-hidden select-none">
+    <div className="review-code-surface legacy-workspace flex-1 flex flex-col h-full bg-[hsl(var(--surface))] text-[hsl(var(--ink))] p-6 overflow-hidden select-none">
       {loadError && <p role="alert" className="settings-notice is-error mb-4">{loadError}</p>}
       {/* Workspace heading */}
-      <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-4 mb-4 shrink-0">
+      <div className="review-code-heading flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-4 mb-4 shrink-0">
         <div>
           <div className="flex items-center gap-2">
             <FolderGit2 className="size-4 text-[hsl(var(--ink))]" />
@@ -110,7 +123,7 @@ export const ReviewTab: React.FC = () => {
       </div>
 
       {/* Subtab Navigation */}
-      <div className="flex items-center gap-2 mb-4 border-b border-black/10 dark:border-white/10 pb-2 shrink-0">
+      <div className="review-code-tabs flex items-center gap-2 mb-4 border-b border-black/10 dark:border-white/10 pb-2 shrink-0">
         {[
           { id: "diff", label: "Unified Diff", icon: GitPullRequest, count: files.length },
           { id: "bundles", label: "Smart Bundles", icon: Layers, count: bundles.length },
@@ -144,45 +157,13 @@ export const ReviewTab: React.FC = () => {
 
       {/* Unified Diff View */}
       {activeSubtab === "diff" && (
-        <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">
-          {/* File Tree Column: 240px */}
-          <div className="w-[240px] shrink-0 flex flex-col gap-1.5 overflow-y-auto pr-1">
-            <span className="font-instrument text-[10px] text-[hsl(var(--muted))] uppercase tracking-wider mb-1">
-              Changed Files ({files.length})
-            </span>
-            {files.map((file) => {
-              const isSelected = selectedFile?.new_path === file.new_path
-              return (
-                <div
-                  key={file.new_path}
-                  onClick={() => setSelectedFile(file)}
-                  className={cn(
-                    "p-2.5 rounded-[var(--radius-control)] border cursor-pointer transition-all",
-                    isSelected
-                      ? "border-[hsl(var(--signal))] bg-[hsl(var(--signal))]/5 shadow-xs"
-                      : "border-black/5 dark:border-white/5 bg-[hsl(var(--surface-raised))] hover:border-black/20"
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-1 mb-1">
-                    <span className="font-instrument text-xs font-semibold text-[hsl(var(--ink))] truncate flex items-center gap-1.5">
-                      <FileCode2 className="size-3 text-[hsl(var(--ink))] shrink-0" />
-                      {file.new_path.split("/").pop()}
-                    </span>
-                    <span className="font-instrument text-[9px] px-1 rounded bg-black/5 dark:bg-white/10 text-[hsl(var(--muted))]">
-                      {file.status}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 font-instrument text-[10px]">
-                    <span className="text-[hsl(var(--success))]">+{file.additions}</span>
-                    <span className="text-[hsl(var(--danger))]">-{file.deletions}</span>
-                  </div>
-                </div>
-              )
-            })}
+        <div className="review-diff-layout">
+          <div className="review-changes-pane">
+            <Commit files={files.map(file => ({ path: file.new_path, additions: file.additions, deletions: file.deletions, status: file.status }))} selectedPath={selectedFile?.new_path} onSelectFile={path => { setSelectedFile(files.find(file => file.new_path === path) || null); setExpandedHunks({}) }} onOpen={() => diffViewer.current?.focus()} />
           </div>
 
           {/* Diff Viewer: Full-Width Primary Column */}
-          <div className="flex-1 flex flex-col min-h-0 bg-[hsl(var(--surface-raised))] border border-black/10 dark:border-white/10 rounded-[var(--radius-panel)] p-4 overflow-y-auto font-instrument">
+          <div ref={diffViewer} tabIndex={-1} aria-label="Selected file diff" className="review-diff-viewer flex-1 flex flex-col min-h-0 bg-[hsl(var(--surface-raised))] border border-black/10 dark:border-white/10 rounded-[var(--radius-panel)] p-4 overflow-y-auto font-instrument">
             {selectedFile ? (
               <div>
                 <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-3 mb-4 sticky top-0 bg-[hsl(var(--surface-raised))] z-10">
@@ -199,6 +180,7 @@ export const ReviewTab: React.FC = () => {
                     variant="ghost"
                     size="sm"
                     onClick={() => copyText(selectedFile.new_path, "path")}
+                    aria-label="Copy file path"
                     className="text-xs text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))]"
                   >
                     {copied === "path" ? <Check className="size-3.5 text-[hsl(var(--success))]" /> : <Copy className="size-3.5" />}

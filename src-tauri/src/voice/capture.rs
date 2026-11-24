@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
@@ -47,12 +47,10 @@ impl AudioCaptureManager {
         self.emit_status();
         let resource=self.app.read().map_err(|e|e.to_string())?.as_ref().and_then(|app|app.path().resource_dir().ok());
         let setup=(|| {
-            let runtime=super::discovery::python_runtime()?;
+            let runtime=super::runtime::discover(resource.as_deref())?;
             let script=super::discovery::speech_script(resource)?;
-            let mut command=Command::new(runtime);
-            command.arg("-u").arg(&script).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-            if let Some(root)=script.parent() {command.current_dir(root);}
-            #[cfg(windows)] {use std::os::windows::process::CommandExt;command.creation_flags(0x08000000);}
+            let mut command=runtime.command(&script);
+            command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
             command.spawn().map_err(|e|format!("Could not start Whistle: {e}. Check FRIDAY_PYTHON and the speech installation."))
         })();
         let mut process=match setup {

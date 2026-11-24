@@ -51,3 +51,14 @@ scripts/companion-local.json
 # Private imported conversations and generated personal memory
 .cloud-attachments/
 memory_store/
+.vite/
+
+# Machine-local or third-party project skill installs. Keep reusable FRIDAY skills
+# in this repository; keep downloaded skill payloads outside the product commit.
+.agents/skills/taste-skill/
+.agents/skills/impeccable/
+.agents/skills/motion/
+.agents/skills/agent-watchdog/
+.codex/
+.friday-bts-*/
+SJC SFX Pack Vol 1 (Giveaway)/

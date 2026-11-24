@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest"
+import { describe, expect, it, beforeEach, vi } from "vitest"
 import { documentKind, emptyWorkbench, restoreWorkbench, useWorkbench } from "../src/lib/workbench"
 
 describe("workspace session", () => {
@@ -31,5 +31,41 @@ describe("workspace session", () => {
     expect(documentKind("photo.PNG")).toBe("image")
     expect(documentKind("report.pdf")).toBe("pdf")
     expect(documentKind("answer.openui")).toBe("openui")
+  })
+  it("restores named tab placement without overwriting newer drafts", () => {
+    const memory = new Map<string, string>()
+    vi.stubGlobal("localStorage", { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => memory.set(key, value) })
+    const store = useWorkbench.getState()
+    store.open({ id: "a", title: "a", projectId: "project-a", kind: "text", content: "disk", pane: "side", readOnly: false })
+    store.configure({ direction: "vertical", ratio: 7 }); store.selectSkill("skill-a", true)
+    const snapshot = store.saveSnapshot("Review", "project-a", "C:/fixture")
+    store.update("a", { content: "newer draft" }); store.move("a", "main"); store.configure({ direction: "horizontal" })
+    store.restoreSnapshot(snapshot.id, "project-a", "C:/fixture")
+    expect(useWorkbench.getState().documents[0]).toMatchObject({ content: "newer draft", saved: "disk", pane: "side" })
+    expect(useWorkbench.getState().layout).toMatchObject({ direction: "vertical", ratio: 7 })
+    const restored = restoreWorkbench(memory.get("friday-workbench-v1") || null)
+    expect(restored.snapshots[0].name).toBe("Review")
+    expect(restored.documents[0].content).toBe("newer draft")
+    vi.unstubAllGlobals()
+  })
+  it("rejects a snapshot from another project or changed folder and preserves current tabs", () => {
+    vi.stubGlobal("localStorage", { setItem: () => undefined })
+    const store = useWorkbench.getState(), snapshot = store.saveSnapshot("Layout", "a", "C:/old")
+    expect(() => store.restoreSnapshot(snapshot.id, "b", "C:/old")).toThrow("different project")
+    expect(() => store.restoreSnapshot(snapshot.id, "a", "C:/new")).toThrow("different project")
+    store.removeSnapshot(snapshot.id)
+    expect(useWorkbench.getState().snapshots).toHaveLength(0)
+    vi.unstubAllGlobals()
+  })
+  it("keeps snapshots and drafts unchanged when saving storage fails", () => {
+    vi.stubGlobal("localStorage", { setItem: () => { throw new Error("quota") } })
+    expect(() => useWorkbench.getState().saveSnapshot("Layout", null, null)).toThrow("could not be saved")
+    expect(useWorkbench.getState().snapshots).toHaveLength(0)
+    expect(useWorkbench.getState().storageError).toContain("kept")
+    vi.unstubAllGlobals()
+  })
+  it("migrates older sessions without named snapshots", () => {
+    const { snapshots: _snapshots, ...legacy } = emptyWorkbench()
+    expect(restoreWorkbench(JSON.stringify(legacy)).snapshots).toEqual([])
   })
 })

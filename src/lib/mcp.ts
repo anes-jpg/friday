@@ -8,14 +8,22 @@ export const mcpConfigSchema = z.object({
   args: z.array(z.string().max(4000)).max(64), source: z.string().max(2000), version: z.string().max(100),
 })
 export type McpConfig = z.infer<typeof mcpConfigSchema>
-export interface McpSecrets { bearer: string | null; env: Record<string, string> }
-const toolSchema = z.object({ name: z.string(), description: z.string().optional(), inputSchema: z.record(z.unknown()) })
-const serverSchema = z.object({ config: mcpConfigSchema, hasCredentials: z.boolean(), status: z.object({
+export interface McpSecrets { bearer: string | null; env: Record<string, string>; headers?: Record<string, string> }
+const iconSchema = z.object({ src: z.string(), mimeType: z.string().optional(), sizes: z.array(z.string()).optional(), theme: z.string().optional() }).passthrough()
+export const mcpToolSchema = z.object({ name: z.string(), title: z.string().optional(), description: z.string().optional(), inputSchema: z.record(z.unknown()), outputSchema: z.record(z.unknown()).optional(), annotations: z.record(z.unknown()).optional(), icons: z.array(iconSchema).optional(), _meta: z.record(z.unknown()).optional(), execution: z.record(z.unknown()).optional() }).passthrough()
+export type McpTool = z.infer<typeof mcpToolSchema>
+const resourceSchema = z.object({ uri: z.string(), name: z.string(), title: z.string().optional(), description: z.string().optional(), mimeType: z.string().optional(), icons: z.array(iconSchema).optional() }).passthrough()
+const templateSchema = z.object({ uriTemplate: z.string(), name: z.string(), title: z.string().optional(), description: z.string().optional() }).passthrough()
+const promptSchema = z.object({ name: z.string(), title: z.string().optional(), description: z.string().optional(), arguments: z.array(z.object({ name: z.string(), description: z.string().optional(), required: z.boolean().optional() }).passthrough()).optional() }).passthrough()
+export const mcpServerSchema = z.object({ config: mcpConfigSchema, hasCredentials: z.boolean(), status: z.object({
   state: z.enum(["disconnected", "connecting", "connected", "error"]), sessionId: z.string().nullable(),
-  tools: z.array(toolSchema), error: z.string().nullable(), serverVersion: z.string().nullable(),
-}) })
-export type McpServer = z.infer<typeof serverSchema>
-const snapshotSchema = z.object({ revision: z.number().int().nonnegative(), servers: z.array(serverSchema) })
+  tools: z.array(mcpToolSchema), error: z.string().nullable(), serverVersion: z.string().nullable(),
+  protocolVersion: z.string().nullable().optional(), capabilities: z.record(z.unknown()).nullable().optional(),
+  resources: z.array(resourceSchema).optional(), resourceTemplates: z.array(templateSchema).optional(), prompts: z.array(promptSchema).optional(),
+  discoveryErrors: z.record(z.string()).optional(),
+}).passthrough() }).passthrough()
+export type McpServer = z.infer<typeof mcpServerSchema>
+const snapshotSchema = z.object({ revision: z.number().int().nonnegative(), servers: z.array(mcpServerSchema) })
 
 interface McpStore {
   revision: number; servers: McpServer[]; ready: boolean; busy: boolean; error: string | null
@@ -91,3 +99,25 @@ export function registryConfig(server?: RegistryServer): McpConfig {
 }
 export function parseArgumentList(text: string): string[] { return z.array(z.string().max(4000)).max(64).parse(JSON.parse(text)) }
 export function parseEnvironment(text: string): Record<string, string> { return z.record(z.string().regex(/^[A-Za-z0-9_]{1,100}$/), z.string().max(16000)).parse(JSON.parse(text)) }
+export function parseMcpHeaders(text: string): Record<string, string> {
+  const headers = z.record(z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$/), z.string().max(8000)).parse(JSON.parse(text))
+  if (Object.keys(headers).length > 16) throw new Error("Use at most 16 custom headers")
+  const denied = new Set(["authorization", "host", "content-length", "accept", "content-type", "connection", "keep-alive", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "origin", "referer", "forwarded", "x-forwarded-host", "x-forwarded-proto", "x-forwarded-for"])
+  const names = new Set<string>()
+  for (const [name, value] of Object.entries(headers)) {
+    const key = name.toLowerCase()
+    if (denied.has(key) || key.startsWith("mcp-")) throw new Error(`Use the dedicated bearer field or remove the reserved ${name} header`)
+    if (names.has(key)) throw new Error("Header names must be unique regardless of case")
+    if (/[\u0000-\u001f\u007f]/.test(value)) throw new Error("Header values cannot contain control characters")
+    names.add(key)
+  }
+  return headers
+}
+export async function readMcpResource(id: string, session: string, uri: string): Promise<Record<string, unknown>> {
+  requireDesktop()
+  return z.record(z.unknown()).parse(await invokeCommand("mcp_read_resource", { id, session, uri }))
+}
+export async function readMcpPrompt(id: string, session: string, name: string, arguments_: Record<string, string>): Promise<Record<string, unknown>> {
+  requireDesktop()
+  return z.record(z.unknown()).parse(await invokeCommand("mcp_get_prompt", { id, session, name, arguments: arguments_ }))
+}

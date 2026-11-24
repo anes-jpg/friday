@@ -1,6 +1,5 @@
 import { create } from "zustand"
 import { invokeCommand, isDesktop } from "./ipc"
-import { useFriday } from "./store"
 import { DEFAULT_AI_URL, DEFAULT_HEAVY_MODEL, DEFAULT_LIGHT_MODEL, validateProviderConfig } from "./ai-config"
 import type { VoiceProfile } from "./voice"
 import type { AiModel } from "./types"
@@ -50,7 +49,11 @@ export function profilesToModels(settings: DesktopSettings): AiModel[] {
     is_active: profile.id === settings.activeProfileId, telemetry: { availability_pct: 0, ttft_p90_ms: 0, avg_latency_ms: 0, tracker_history: [] },
   }))
 }
-function applySettings(settings: DesktopSettings) {
+async function applySettings(settings: DesktopSettings) {
+  // Settings is imported by the chat store. Load the runtime only when applying
+  // a committed setting, so lazy workspace routes cannot initialize a cycle.
+  const { useFriday } = await import("./store")
+  if (useSettings.getState().saved !== settings) return
   const profile = settings.profiles.find((item) => item.id === settings.activeProfileId)
   const store = useFriday.getState()
   if (profile) store.updateGlmSettings({ baseUrl: profile.baseUrl, heavyModel: profile.model, lightModel: profile.lightModel, hasKey: profile.hasKey, dailySpendCapUsd: settings.dailySpendCapUsd })
@@ -61,6 +64,36 @@ function applySettings(settings: DesktopSettings) {
   useFriday.setState({ aiModels: profilesToModels(settings), activeModelId: settings.activeProfileId })
   applyMotionPreference(settings.appearance)
 }
+
+/** Accept committed values only where the draft still matches what was sent. */
+function mergeUnchangedFields<T extends object>(submitted: T, current: T, committed: T): T {
+  const merged = { ...committed }
+  for (const key of Object.keys({ ...submitted, ...current }) as (keyof T)[]) {
+    if (current[key] !== submitted[key]) merged[key] = current[key]
+  }
+  return merged
+}
+
+function mergeSavedDraft(submitted: DesktopSettings, current: DesktopSettings, committed: DesktopSettings): DesktopSettings {
+  return {
+    ...mergeUnchangedFields(submitted, current, committed),
+    version: committed.version,
+    revision: committed.revision,
+    // Current membership/order preserves providers added or removed while saving.
+    profiles: current.profiles.map(profile => {
+      const sent = submitted.profiles.find(item => item.id === profile.id)
+      const saved = committed.profiles.find(item => item.id === profile.id)
+      return sent && saved
+        ? { ...mergeUnchangedFields(sent, profile, saved), hasKey: saved.hasKey }
+        : { ...profile, hasKey: saved?.hasKey ?? false }
+    }),
+    voice: mergeUnchangedFields(submitted.voice, current.voice, committed.voice),
+    listening: mergeUnchangedFields(submitted.listening, current.listening, committed.listening),
+    appearance: mergeUnchangedFields(submitted.appearance, current.appearance, committed.appearance),
+    monitoring: mergeUnchangedFields(submitted.monitoring, current.monitoring, committed.monitoring),
+  }
+}
+
 interface SettingsStore {
   saved: DesktopSettings; draft: DesktopSettings; loaded: boolean; loading: boolean; saving: boolean; error: string | null; keys: Record<string, string>
   hydrate: () => Promise<void>; edit: (update: (draft: DesktopSettings) => DesktopSettings) => void
@@ -76,13 +109,14 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       if (isDesktop) settings = await invokeCommand<DesktopSettings>("get_desktop_settings")
       else {
         const raw = localStorage.getItem("friday-settings-v2")
+        const { useFriday } = await import("./store")
         const legacy = useFriday.getState().glmSettings
         settings = raw ? JSON.parse(raw) as DesktopSettings : { ...defaultSettings(), profiles: [{ ...defaultSettings().profiles[0], baseUrl: legacy.baseUrl, model: legacy.heavyModel, lightModel: legacy.lightModel, hasKey: false }] }
       }
       const error = validateSettings(settings)
       if (error) throw new Error(error)
       set({ saved: settings, draft: structuredClone(settings), loaded: true })
-      applySettings(settings)
+      await applySettings(settings)
     } catch (error) { set({ error: String(error) }) }
     finally { set({ loading: false }) }
   },
@@ -90,19 +124,30 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   setKey: (id, key) => set({ keys: { ...get().keys, [id]: key }, error: null }),
   save: async () => {
     if (get().saving) return false
-    const error = validateSettings(get().draft)
+    const submitted = structuredClone(get().draft)
+    const submittedKeys = { ...get().keys }
+    const error = validateSettings(submitted)
     if (error) { set({ error }); return false }
     set({ saving: true, error: null })
     try {
-      let settings = structuredClone(get().draft)
-      if (isDesktop) settings = await invokeCommand<DesktopSettings>("save_desktop_settings", { settings, keys: get().keys })
+      let settings = structuredClone(submitted)
+      if (isDesktop) settings = await invokeCommand<DesktopSettings>("save_desktop_settings", { settings, keys: submittedKeys })
       else {
-        if (Object.values(get().keys).some(Boolean)) throw new Error("Save API keys from the Windows app. Browser preview does not store credentials.")
+        if (Object.values(submittedKeys).some(Boolean)) throw new Error("Save API keys from the Windows app. Browser preview does not store credentials.")
         settings.revision++
         localStorage.setItem("friday-settings-v2", JSON.stringify(settings))
       }
-      set({ saved: settings, draft: structuredClone(settings), keys: {}, loaded: true })
-      applySettings(settings)
+      set(current => ({
+        // Another committed action (such as selecting a provider) can complete
+        // before this reply arrives. Never roll its revision or runtime back.
+        ...(settings.revision >= current.saved.revision
+          ? { saved: settings, draft: mergeSavedDraft(submitted, current.draft, settings) }
+          : {}),
+        keys: Object.fromEntries(Object.entries(current.keys).filter(([id, key]) =>
+          !Object.hasOwn(submittedKeys, id) || submittedKeys[id] !== key)),
+        loaded: true,
+      }))
+      if (get().saved === settings) await applySettings(settings)
       return true
     } catch (error) { set({ error: String(error) }); return false }
     finally { set({ saving: false }) }

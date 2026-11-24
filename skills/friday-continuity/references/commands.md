@@ -1,5 +1,37 @@
 # Commands and verification
 
+## Startup and local mockups — 20 November
+
+Latest package evidence is in `docs/releases/2026-11-20-boot-mockups/README.md` and `scratch/boot-mockups-2026-11-20`. Supported wrapper gates passed 930 frontend tests / 109 files, 34 selected native tests / six filters, nine installer tests, 22 companion tests and 2,605-file portable speech integrity. `windows-build-project-env.log` records those fresh gates; `windows-build-final.log` and its exit/hash record confirm successful resumed packaging. The existing project `.companion-venv/Scripts/python.exe` supplied required companion dependencies; no packages were installed. The generic cached Python lacked psutil and that failed attempt remains recorded.
+
+Production checks now include `scripts/verify-local-mockups.mjs`, `scripts/verify-boot-performance.mjs` and `scripts/verify-lazy-map.mjs`; inspect their actual arguments before reuse. Final reports are `local-template-deterministic-originals/report.json`, `local-template-deterministic-synthetic/report.json`, `opening-state-boot/report.json` and `lazy-map-final/report.json` under the evidence directory. Native diagnostics are a separate scratch harness, not a product command or installed-profile benchmark. The immutable delivery is `scratch/releases-2026-11-20-boot-mockups/delivery`; audit exit0 rehashed current sources/resources/outputs, packages, evidence, icons and 286 previous release artifacts. Do not rerun staging into that directory or replace its files. All owned previews and native diagnostic processes were closed.
+
+## EditorCN completion — 12 November
+
+Stable final source: `pnpm check`; `pnpm exec vitest run --maxWorkers 1 --configLoader runner` (**668 tests/86 files**,81.68s); `pnpm exec vite build --config scratch/editorcn-document-2026-11-12/vite.config.ts --configLoader runner` (36.93s). `scripts/verify-document-editor.mjs <existing-node_modules> <chromium.exe> <loopback-origin> [evidence-folder]` passes311checks with zero exceptions. Final reports/screenshots/logs are in `scratch/editorcn-document-2026-11-12/continued-stable-*`; fixture1465 is stopped. Focused serializer file has54tests. Earlier workspace timeouts under contention were resolved by a quiescent single-worker run without changing timeouts.
+
+Shipping-native `cargo check --manifest-path src-tauri/Cargo.toml --bin friday` passes5.45s. The reviewed scratch write/confirm/check/undo filter `daily_coding_diff_confirm_check_and_undo_on_scratch_repository` through `src-tauri/test-native.ps1` passes one test. Existing nine installer packaging regressions also pass. The supported Windows wrapper `scripts/build-windows-installers.ps1 -ResumePackaging -PythonPath <existing-python-with-Pillow>` verifies the portable speech bundle, performs the production frontend/native build and validates branded NSIS/MSI. Use ResumePackaging only after unchanged-source checks pass, and keep captured source/resources/frontend inputs frozen. Verify `release_build_provenance.py verify` and actual packages against `installer-verification.json` before delivery. Read `docs/editorcn-verification-2026-11-12.md` for current build/artifact/backup status.
+
+## Website workspace improvements — 10 November
+
+Final source: `pnpm check`; `pnpm exec vitest run --maxWorkers 1 --configLoader runner` (**472 tests /67 files**,57.39s); `pnpm build --configLoader runner` (**2,911 modules**,29.83s, existing warnings). No native source changed. Focused files: `website-page-plan`, `website-readiness`, `better-tstack`, `business-workflow`, `project-request` tests.
+
+`scripts/verify-website-builder.mjs <existing-node_modules> <chromium.exe> <origin>` now exercises **24 checks**, including nonempty French/Arabic plans, keyboard reorder, approval/source changes, history, explicit invalidation and415px pane sizing. Final compiled fixture uses `scratch/website-workspace-2026-11-10/vite.config.ts`, output `site/` in that directory and the existing website-builder HTML entry. Its final build passed in21.26s; report/logs/screenshots share this evidence folder. Final server on1437 is stopped. IPC and local website HTTP are mocked; earlier live four-preset evidence is a separate claim. See `docs/website-workspace-improvements-2026-11-10.md`.
+
+## Latest live website evidence — 10 November
+
+Fresh final frontend: `pnpm check`, `pnpm exec vitest run --maxWorkers 1 --configLoader runner` (**448 tests /65 files**,164.43s), and `pnpm build --configLoader runner` (**2,905 modules**,55.43s, existing warnings). Final focused native filters through `src-tauri/test-native.ps1`: `better_tstack` (10 passed, the live fixture deliberately ignored), `website_preview` (8 passed), `tools::daily::tests` (3 passed). Do not repeat passing checks merely because older notes have different counts.
+
+The explicitly authorized live fixture is `-Filter better_tstack_live_native_workflow -IncludeIgnored`, with `FRIDAY_WEBSITE_SMOKE_PRESET`, `FRIDAY_WEBSITE_SMOKE_MANAGER` and `FRIDAY_WEBSITE_SMOKE_PHASE` as documented in `docs/website-live-verification-2026-11-10.md`. All four existing scratch projects now passed their phases. Do not rerun generation against their occupied destinations. Preview's optional hold lets `scripts/verify-generated-websites.mjs <existing-node_modules> <chromium.exe> <loopback-url> <preset> [evidence-folder]` inspect actual pages; the saved stop marker ends the hold and verifies port closure. Every task-owned preview is stopped at closeout. `scratch/bts-live/verification-summary.json` indexes the phase/browser evidence.
+
+## Product workflow verification — 10 November
+
+Final frontend uses `pnpm check`, `pnpm exec vitest run --maxWorkers 1 --configLoader runner` and `pnpm build --configLoader runner`. The resumed typecheck and full suite passed 441 tests/65 files in 62.40 seconds. The prior production build remains current because this continuation changes only a native test assertion and documentation. No linter script is defined. Existing Vite import/chunk warnings remain.
+
+Native focused filters through `src-tauri/test-native.ps1`: `client_acquisition`, `project_knowledge`, `website_caretaker`, `caretaker_schedule_preserves_expected_site_and_refuses_redirected_or_arbitrary_actions`, `mcp_runtime`, `mcp_host`, `better_tstack`, `website_preview`, `tools::daily::tests` and `agent::runs::daily_tests`. The resumed run passed 62 distinct tests; old filesystem and TLS-store failures did not recur. Do not run concurrent Cargo builds. See `docs/product-workflows-verification-2026-11-10.md` for exact results and the separate real-generator approval-service limitation; compilation alone is not a passed test.
+
+New browser scripts: `verify-connections-hub.mjs`, `verify-client-acquisition.mjs`, `verify-project-workflows.mjs`, `verify-project-request.mjs`, `verify-website-caretaker.mjs`, `verify-creator-pipeline.mjs` and `verify-website-builder.mjs`. Pass the existing Playwright node_modules path, Chromium executable and origin as the three positional arguments, as with earlier scripts. Most use Vite fixtures; the website builder also has an isolated compiled fixture recipe in its plan. Each writes a report/screenshots to its declared `scratch` folder. The creator script decodes real synthetic MP4/WebM/audio/PNG, while native IPC and websites in browser fixtures are mocked.
+
 Run from the repository root unless stated otherwise. Check `package.json`, `src-tauri/Cargo.toml`, the script and `--help` before adapting an unfamiliar option. Paths containing another developer's username are not portable configuration.
 
 For the portable handoff itself, run the standard-library `scripts/package-friday-handoff.py` with an installed Python interpreter. It creates skill and working-source ZIPs plus SHA-256 checksums in `scratch/friday-handoff/`, validates local Markdown links and every archived file hash, and performs no upload. A bare `python` can be a nonfunctional Windows Store alias; prefer an explicit known interpreter when necessary.
@@ -96,7 +128,7 @@ It checks the frontend, Python/native regressions, generates artwork, builds Tau
 When checks already passed and packaging is being performed explicitly:
 
 ```powershell
-pnpm tauri build --bundles 'nsis,msi'
+.\.companion-venv\Scripts\python.exe scripts/release_build_provenance.py build
 .\.companion-venv\Scripts\python.exe scripts/brand-windows-installers.py --output src-tauri/target/release/bundle
 ```
 
@@ -106,6 +138,8 @@ Expected paths:
 - `src-tauri/target/release/bundle/nsis/friday_1.0.0_x64-setup.exe`
 - `src-tauri/target/release/bundle/msi/friday_1.0.0_x64_en-US.msi`
 - `src-tauri/target/release/bundle/installer-verification.json`
+
+The 9 November provenance gate builds the frontend explicitly, captures its bytes, then invokes Tauri with an override that skips the duplicate frontend hook. It records source, resource, frontend and native-payload fingerprints in `src-tauri/target/release/build-provenance.json` only after both build commands succeed and inputs remain unchanged. Branding and release preparation reject missing/stale fingerprints, including older locally built installers. `release_build_provenance.py verify` is read-only. This is local build evidence, not a signature or a claim of reproducible binaries; see `docs/releases/build-provenance.md`.
 
 Confirm current names/version from config/output rather than assuming the values above remain current. The branding script preserves Tauri payload/upgrade identity and promotes **both** packages only after NSIS, WiX and MSI validation succeed. `LGHT0217` can indicate blocked Windows Installer service access in a sandbox. Use the harness's normal approval mechanism to retry when required; do not disable MSI validation.
 

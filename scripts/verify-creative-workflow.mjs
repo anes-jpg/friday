@@ -1,0 +1,52 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+import { mkdir, writeFile } from "node:fs/promises"
+const { chromium } = createRequire(resolve(process.argv[2], "../package.json"))("playwright")
+const browser = await chromium.launch({ headless: true, executablePath: process.argv[3] })
+const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" })
+const origin = process.argv[4] || "http://127.0.0.1:1422", out = "scratch/workflow-2026-11-10", errors = []
+page.on("pageerror", error => errors.push(error.message)); page.setDefaultTimeout(20_000)
+await mkdir(out, { recursive: true })
+try {
+  await page.goto(`${origin}/tests/fixtures/creative-workflow.html`, { waitUntil: "domcontentloaded", timeout: 90_000 })
+  await page.getByRole("button", { name: "Run workflow", exact: true }).click()
+  await page.getByRole("heading", { name: "Confirmation required" }).waitFor()
+  assert.ok((await page.locator(".creative-workspace").boundingBox()).width >= 1360, "Studio must fill its desktop host")
+  assert.equal(await page.getByRole("button", { name: "Confirm action", exact: true }).isEnabled(), false)
+  assert.equal(await page.getByLabel("Creative project name", { exact: true }).isEnabled(), false)
+  await page.screenshot({ path: `${out}/native-review-desktop.png`, fullPage: true })
+  await page.getByLabel("Type confirm to approve", { exact: true }).fill("confirm")
+  await page.getByRole("button", { name: "Confirm action", exact: true }).click()
+  await page.getByRole("heading", { name: "Review before continuing" }).waitFor()
+  assert.equal(await page.evaluate(() => window.creativeWorkflow.calls.filter(command => command === "submit_utterance").length), 2)
+  await page.getByRole("button", { name: "Web Studio", exact: true }).click()
+  await page.getByRole("button", { name: "Open workflow", exact: true }).click()
+  await page.getByRole("heading", { name: "Review before continuing" }).waitFor()
+  await page.setViewportSize({ width: 415, height: 900 })
+  assert.ok((await page.locator(".creative-workspace").boundingBox()).width >= 350, "Studio must fill its narrow host")
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
+  await page.getByRole("heading", { name: "Review before continuing" }).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `${out}/output-review-narrow.png`, fullPage: true })
+  await page.getByRole("button", { name: "Approve reviewed outputs", exact: true }).click()
+  await page.waitForFunction(() => window.creativeWorkflow.state.workflow.status === "completed")
+  assert.equal(await page.evaluate(() => window.creativeWorkflow.calls.filter(command => command === "submit_utterance").length), 3)
+  assert.equal(await page.getByLabel("Creative project name", { exact: true }).isEnabled(), true)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.evaluate(() => window.creativeWorkflow.prepareSlow())
+  await page.getByRole("button", { name: "Run workflow", exact: true }).click()
+  await page.waitForFunction(() => window.creativeWorkflow.calls.includes("submit_utterance"))
+  await page.getByRole("button", { name: "Cancel workflow", exact: true }).click()
+  await page.waitForFunction(() => window.creativeWorkflow.state.workflow.status === "cancelled")
+  assert.equal(await page.evaluate(() => window.creativeWorkflow.state.graph.nodes[1].output), "")
+  assert.equal(await page.evaluate(() => window.creativeWorkflow.calls.filter(command => command === "submit_utterance").length), 1)
+  assert.deepEqual(errors, [])
+  await writeFile(`${out}/browser-report.json`, JSON.stringify({ passed: true, checks: ["native preview and typed confirmation", "review gate", "view remount", "415px layout", "automatic dependency execution", "targeted cancellation", "late output suppression"], errors }, null, 2))
+  console.log("Workflow browser checks passed at 1440px and 415px.")
+} catch (error) {
+  const body = await page.locator("body").innerText().catch(() => "Page unavailable")
+  await writeFile(`${out}/browser-failure.json`, JSON.stringify({ error: String(error), errors, body }, null, 2))
+  await page.screenshot({ path: `${out}/failure.png`, fullPage: true }).catch(() => {})
+  console.error(JSON.stringify({ errors, body: body.slice(0, 3000) }))
+  throw error
+} finally { await browser.close() }

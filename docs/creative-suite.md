@@ -26,11 +26,27 @@ types are rejected. Input edits or deletion make only dependent outputs stale;
 old output remains available for comparison. **Accept this output** records a
 manual review. Connecting nodes never runs a tool.
 
-**Ask FRIDAY about this step** saves the originating document and sends its
-brief, upstream context and current artifact through the configured provider
-and owned project conversation. Review the answer and paste the accepted output
-into the step. This is a reviewed, editable workflow; there is no automatic
-whole-graph execution or automatic model-output application.
+In the Windows app, **Run workflow** executes connected steps in dependency
+order using the originating project and selected provider. Brief nodes supply
+their text directly. Accepted outputs are reused; other steps save the native
+result in their output and pass it downstream. A **Review** node pauses until
+you approve its connected outputs. Native tool actions retain their own diff
+previews and confirmation tiers; Red actions require typing `confirm`.
+
+Each request is checkpointed before submission. **Resume workflow** checks the
+exact recorded request before continuing. Unknown or failed outcomes require
+review and an explicit **Retry step**; finished steps are retained. **Cancel
+workflow** targets only its request, while **Stop All** also stops this runner.
+Inputs stay locked during execution and review. File changes retain native undo
+receipts under **Native runs and file undo**. Clearing a stopped checkpoint
+retains node outputs and native Run history. Imported packages never inherit
+executable checkpoints from the source machine.
+
+Results are captured as node outputs; the runner does not parse model text into
+Web/3D/Motion editor state or publish exports automatically. Source-file actions
+still use native review. **Ask FRIDAY about this step** remains available for
+individual chat work with manual output transfer. Browser preview can edit the
+graph; execution requires a Windows build containing the workflow commands.
 
 ## Web Studio
 
@@ -71,19 +87,27 @@ have independent mute/visibility controls. Use **More** to add tracks. Move clip
 drag their edges to trim, split at the playhead, or edit precise timing in the
 inspector. Same-track overlaps are rejected; use an overlay for simultaneous clips.
 Text, transforms, opacity and audio volume are editable. Undo/redo restores clips
-and source trim boundaries.
+and source trim boundaries. Clip fade-in/fade-out controls apply to picture and
+audio, and retain their original source envelope after splits and trims.
 
-Media is limited to 32 MB and 120 seconds; timelines contain at most 64 clips
-and span 1–120 seconds at 24, 30 or 60fps, up to 1920px per dimension. Exports
+Media is limited to 32 MB and 600 seconds; timelines contain at most 64 clips
+and span 1–600 seconds at 24, 30 or 60fps, up to 1920px per dimension. Exports
 retain imported source offsets and muted/attenuated audio. The complete upstream
 OpenCut app, cloud libraries, effects, masks, retiming and plugins are not part
 of this adapted core.
 
-Video exports use local WebCodecs VP9/VP8 and Opus in a seekable WebM. Unsupported
-codecs or damaged media report an error without replacing the draft. Cancellation,
+Video exports use local WebCodecs: AVC/H.264 with AAC for MP4, or VP9/VP8 with
+Opus for seekable WebM. Choose a format in Video Studio. **More → Import captions
+(.srt)** creates editable, timed caption clips; **Export thumbnail** saves the
+playhead as a PNG. Captions share the existing clip and duration bounds. Work →
+Creator stores briefs, scripts, planned dates and linked Studio documents. See
+[Creator Pipeline](creator-pipeline-2026-11-10.md) for decoded export evidence.
+Unsupported codecs or damaged media report an error without replacing the draft. Cancellation,
 navigation/unmount and hiding the window stop an export; keep FRIDAY visible
 while exporting. Export renders into its own canvas so preview updates cannot
-change the captured frames.
+change the captured frames. The timeline canvas stays within its visible viewport
+when scrolled or zoomed. Export audio is mixed in ten-second windows, and encoded
+output is bounded to 128 MB.
 
 ## Verification and artifact status
 

@@ -1,0 +1,100 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;width:1600px;height:1600px;overflow:hidden;background:transparent}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script></head>
+<body><script type="module">
+import * as THREE from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+const renderer = new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+renderer.setSize(1600,1600);
+renderer.setPixelRatio(1);
+renderer.setClearColor(0x000000,0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = .82;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const environment = new RoomEnvironment();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(environment,.025).texture;
+scene.environmentIntensity = .72;
+const camera = new THREE.PerspectiveCamera(30,1,.1,100);
+camera.position.set(0,0,9.6);
+camera.lookAt(0,0,0);
+const chrome = new THREE.MeshStandardMaterial({color:0xbfc2bf,metalness:1,roughness:.12});
+const satin = new THREE.MeshStandardMaterial({color:0x969d98,metalness:.9,roughness:.24});
+const bead = new THREE.MeshStandardMaterial({color:0xd2d2c8,metalness:.65,roughness:.24});
+const root = new THREE.Group();scene.add(root);
+const light = new THREE.DirectionalLight(0xffffff,1.8);light.position.set(-3,5,4);scene.add(light);
+const fill = new THREE.DirectionalLight(0xf4f3ef,.45);fill.position.set(4,-1,3);scene.add(fill);
+
+function pointCloud(points, radius=.023){
+ const geometry = new THREE.SphereGeometry(radius,8,6);
+ const cloud = new THREE.InstancedMesh(geometry,bead,points.length);
+ const dummy = new THREE.Object3D();
+ points.forEach((p,i)=>{dummy.position.copy(p);dummy.updateMatrix();cloud.setMatrixAt(i,dummy.matrix);});
+ root.add(cloud);
+ return cloud;
+}
+function makeRing(){
+ const torus = new THREE.Mesh(new THREE.TorusGeometry(1.45,.26,64,256),chrome);
+ torus.rotation.set(.48,.45,.18);root.add(torus);
+ const points=[];
+ for(let u=0;u<300;u++)for(let v=0;v<24;v++){
+  const a=u/300*Math.PI*2,b=v/24*Math.PI*2;
+  const r=1.45+.29*Math.cos(b);
+  const p=new THREE.Vector3(r*Math.cos(a),r*Math.sin(a),.29*Math.sin(b));
+  p.applyEuler(new THREE.Euler(-.48,-.45,.18));points.push(p);
+ }
+ pointCloud(points,.019);
+ const thin = new THREE.Mesh(new THREE.TorusGeometry(1.45,.032,12,256),satin);
+ thin.rotation.set(1.0,-.1,-.2);root.add(thin);
+ root.rotation.set(.05,.02,-.3);
+}
+function makeBloom(open){
+ const petals = open?7:9;
+ const points=[];
+ for(let petal=0;petal<petals;petal++){
+  const angle=petal/petals*Math.PI*2;
+  const path=[];
+  const extent=open?1.85:1.55;
+  for(let i=0;i<=180;i++){
+   const t=i/180*Math.PI*2;
+   const radial=.14+extent*Math.pow(Math.sin(t/2),1.55);
+   const theta=angle+.42*Math.sin(t);
+   const z=.45*Math.sin(t)+(open?.05:.35)*Math.cos(t/2)+.09*Math.sin(3*t+angle);
+   path.push(new THREE.Vector3(radial*Math.cos(theta),radial*Math.sin(theta),z));
+  }
+  const curve=new THREE.CatmullRomCurve3(path,true);
+  const tube=new THREE.Mesh(new THREE.TubeGeometry(curve,240,open?.075:.095,16,true),chrome);
+  root.add(tube);
+  // An offset bead lattice follows each petal contour, adding real halftone depth.
+  for(let strand=0;strand<10;strand++)for(let i=0;i<130;i++){
+   const t=(i+.36*(strand%2))/130;
+   const center=curve.getPoint(t);
+   const tangent=curve.getTangent(t);
+   const normal=new THREE.Vector3(-tangent.y,tangent.x,.2).normalize();
+   const binormal=new THREE.Vector3().crossVectors(tangent,normal).normalize();
+   const phi=strand/10*Math.PI*2;
+   center.addScaledVector(normal,.16*Math.cos(phi));
+   center.addScaledVector(binormal,.16*Math.sin(phi));
+   points.push(center);
+  }
+ }
+ // Spiral core is asymmetrical enough to read as an organic bloom.
+ for(let i=0;i<800;i++){
+  const y=1-2*(i+.5)/800;
+  const r=Math.sqrt(1-y*y),phi=i*2.399963229728653;
+  points.push(new THREE.Vector3(.37*r*Math.cos(phi),.37*r*Math.sin(phi),.37*y+.2));
+ }
+ pointCloud(points,open?.019:.021);
+ root.rotation.set(open?.38:.6,open?-.3:.32,open?-.2:.12);
+}
+window.renderPose = (pose)=>{
+ root.clear();
+ if(pose==='ring')makeRing();else makeBloom(pose==='petals');
+ renderer.render(scene,camera);
+ return {pose,width:renderer.domElement.width,height:renderer.domElement.height,objects:root.children.length};
+};
+window.renderPose(new URLSearchParams(location.search).get('pose')||'bloom');
+window.artworkReady=true;
+</script></body></html>

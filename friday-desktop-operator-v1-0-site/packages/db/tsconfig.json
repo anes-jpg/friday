@@ -1,0 +1,12 @@
+{
+  "extends": "@friday-desktop-operator-v1-0-site/config/tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "declarationMap": true,
+    "emitDeclarationOnly": true,
+    "outDir": "dist"
+  },
+  "include": ["src/**/*.ts"],
+  "references": []
+}

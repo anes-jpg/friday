@@ -1,0 +1,29 @@
+{
+  "origin": "http://127.0.0.1:1420",
+  "viewport": {
+    "width": 1720,
+    "height": 1080
+  },
+  "pixelRatio": 1.5,
+  "demonstrationData": true,
+  "persistentContext": false,
+  "appSourceModified": false,
+  "modelCalls": 0,
+  "externalRequestsSent": 0,
+  "blockedExternal": [
+    "http://127.0.0.1:8880/v1/audio/speech",
+    "http://localhost:8880/v1/audio/speech"
+  ],
+  "files": [
+    "product-workspace.png",
+    "product-tasks.png",
+    "product-extensions.png",
+    "product-video-studio.png",
+    "product-3d-studio.png",
+    "product-3d-state-2.png",
+    "product-3d-state-3.png",
+    "product-nodes.png",
+    "product-providers.png"
+  ],
+  "errors": []
+}

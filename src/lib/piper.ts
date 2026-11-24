@@ -1,18 +1,8 @@
-/** FRIDAY Native In-Process Piper Neural TTS Engine (§03 & Blueprint §3)
- *
- * Implements high-performance native voice synthesis:
- * - Sub-55ms Time-To-First-Audio (TTFA) directly via in-process ONNX VITS
- * - Dynamic Companion Prosody: Calm, Tactical, Whisper, Witty
- * - Sub-80ms Barge-In Cutoff via atomic cancellation token and rodio sink
- * - Real-time reactive Orb audio level analysis
- * - Seamless browser mock fallback with Studio Broadcast DSP
- */
+/** Local Piper speech with request-owned cancellation and Web Audio fallback. */
 
 import { invokeCommand, isDesktop } from "./ipc"
 import {
   fetchKokoroSpeech,
-  getAudioContext,
-  getOrCreateStudioDsp,
   playKokoroBuffer,
   stopKokoroAudio,
   shapeHumanProsody,
@@ -22,6 +12,7 @@ export type PiperProsodyStyle = "calm" | "tactical" | "whisper" | "witty"
 
 export interface PiperSpeakResult {
   success: boolean
+  cancelled?: boolean
   text: string
   sample_count: number
   sample_rate: number
@@ -42,6 +33,8 @@ export interface PiperEngineStatus {
 
 let isPiperSpeaking = false
 let rmsIntervalId: number | null = null
+let rmsOnLevel: ((level: number) => void) | undefined
+let speechGeneration = 0
 
 /** Speaks text using the in-process Piper engine in Tauri, falling back to Web Audio in browser */
 export async function ipcPiperSpeak(
@@ -62,22 +55,38 @@ export async function ipcPiperSpeak(
     }
   }
 
+  const generation = ++speechGeneration
+  const isCurrent = () => generation === speechGeneration
+  const cancelledResult = (): PiperSpeakResult => ({
+    success: false, cancelled: true, text: clean, sample_count: 0, sample_rate: 22050, duration_ms: 0, style,
+  })
+  const finish = () => {
+    if (!isCurrent()) return
+    isPiperSpeaking = false
+    stopSimulatedRms(onLevel)
+  }
+  stopSimulatedRms()
+  stopKokoroAudio()
   isPiperSpeaking = true
 
   // If running in Tauri Desktop environment, attempt native in-process synthesis first
   if (isDesktop) {
     try {
+      const requestId = await invokeCommand<string>("piper_prepare")
+      if (!isCurrent()) return cancelledResult()
       // Start simulated speech level pulsation for the 40px Orb while speaking
       startSimulatedRms(onLevel)
       const res = await invokeCommand<PiperSpeakResult>("piper_speak", {
+        requestId,
         text: clean,
         style,
         speed,
       })
-      stopSimulatedRms(onLevel)
-      isPiperSpeaking = false
+      if (!isCurrent()) return cancelledResult()
+      finish()
       return res
     } catch (err) {
+      if (!isCurrent()) return cancelledResult()
       console.warn("[Piper] Native synthesis deferred or unavailable, falling back to Web Audio:", err)
       stopSimulatedRms(onLevel)
     }
@@ -85,16 +94,17 @@ export async function ipcPiperSpeak(
 
   // Fallback: Web Audio / Kokoro DSP pipeline
   try {
+    if (!isCurrent()) return cancelledResult()
     const prosody = shapeHumanProsody(clean)
     const buffer = await fetchKokoroSpeech(prosody.processedText, "bf_emma")
+    if (!isCurrent()) return cancelledResult()
     if (buffer) {
       await playKokoroBuffer(buffer, {
-        onLevel,
-        onEnd: () => {
-          isPiperSpeaking = false
-          onLevel?.(0)
-        },
+        onLevel: (level) => { if (isCurrent()) onLevel?.(level) },
+        onEnd: finish,
       })
+      if (!isCurrent()) return cancelledResult()
+      finish()
       return {
         success: true,
         text: prosody.processedText,
@@ -105,11 +115,11 @@ export async function ipcPiperSpeak(
       }
     }
   } catch (e) {
+    if (!isCurrent()) return cancelledResult()
     console.error("[Piper] Fallback audio playback failed:", e)
   }
 
-  isPiperSpeaking = false
-  onLevel?.(0)
+  finish()
   return {
     success: true,
     text: clean,
@@ -120,8 +130,9 @@ export async function ipcPiperSpeak(
   }
 }
 
-/** Immediate barge-in cutoff in <= 50ms */
+/** Invalidate pending synthesis and stop the currently owned playback. */
 export async function ipcPiperStop(onLevel?: (level: number) => void): Promise<void> {
+  speechGeneration += 1
   isPiperSpeaking = false
   stopSimulatedRms(onLevel)
   stopKokoroAudio()
@@ -136,14 +147,18 @@ export async function ipcPiperStop(onLevel?: (level: number) => void): Promise<v
 
 /** Queries native Piper engine readiness and active model paths */
 export async function ipcGetPiperStatus(): Promise<PiperEngineStatus> {
+  let native: PiperEngineStatus | undefined
   if (isDesktop) {
     try {
-      return await invokeCommand<PiperEngineStatus>("get_piper_engine_status")
+      native = await invokeCommand<PiperEngineStatus>("get_piper_engine_status")
+      if (native?.ready) return native
     } catch {
-      // ignore
+      // The bundled local service can be ready even without Sherpa models.
     }
+    const service = await invokeCommand<{ ready: boolean }>("get_speech_service_status").catch(() => null)
+    if (service?.ready) return { ...native, ready: true, is_playing: isPiperSpeaking, active_style: native?.active_style ?? "calm", sample_rate: 22050, num_speakers: 1 }
   }
-  return {
+  return native ?? {
     ready: false,
     is_playing: isPiperSpeaking,
     active_style: "calm",
@@ -174,6 +189,7 @@ export async function ipcConfigurePiper(config: {
 function startSimulatedRms(onLevel?: (level: number) => void) {
   if (!onLevel) return
   stopSimulatedRms()
+  rmsOnLevel = onLevel
   let phase = 0
   rmsIntervalId = window.setInterval(() => {
     phase += 0.25
@@ -188,5 +204,7 @@ function stopSimulatedRms(onLevel?: (level: number) => void) {
     clearInterval(rmsIntervalId)
     rmsIntervalId = null
   }
+  if (rmsOnLevel !== onLevel) rmsOnLevel?.(0)
+  rmsOnLevel = undefined
   onLevel?.(0)
 }

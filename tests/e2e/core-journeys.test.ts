@@ -472,13 +472,25 @@ describe('FRIDAY 12 Core E2E Journeys (§11, §12)', () => {
     expect(lastBefore?.pending_plan?.id).toBe(planId);
 
     // 2. Confirm pending plan
-    vi.spyOn(ipc, 'invokeCommand').mockResolvedValue({ id: planId, status: 'done' });
+    const invoke = vi.spyOn(ipc, 'invokeCommand').mockResolvedValue({ id: planId, status: 'done', result_summary: 'Moved the five reviewed screenshots to Assets.' });
     await store.confirmPendingPlan?.(planId);
 
     const threadAfter = useFriday.getState().threads.find((t) => t.id === threadId);
     const lastAfter = threadAfter?.messages[threadAfter.messages.length - 1];
     expect(lastAfter?.pending_plan).toBeNull();
-    expect(lastAfter?.show).toContain('Plan Confirmed and Executed');
+    expect(lastAfter?.show).toContain('Moved the five reviewed screenshots to Assets.');
+
+    // A completed response without a recorded summary must not invent a receipt.
+    const missingSummaryId = 'plan-without-summary';
+    store.pushMessage(threadId, {
+      id: 'msg-without-summary', role: 'assistant', content: 'Another plan staged.', created_at: new Date().toISOString(),
+      pending_plan: { ...lastBefore!.pending_plan!, id: missingSummaryId },
+    });
+    invoke.mockResolvedValue({ id: missingSummaryId, status: 'done' });
+    await store.confirmPendingPlan?.(missingSummaryId);
+    const missingSummary = useFriday.getState().threads.find(t => t.id === threadId)?.messages.at(-1);
+    expect(missingSummary?.show).toContain('No result summary recorded');
+    expect(missingSummary?.show).not.toContain('Plan Confirmed and Executed');
 
     // 3. Stage another plan and test cancellation
     const cancelPlanId = 'plan-test-102';

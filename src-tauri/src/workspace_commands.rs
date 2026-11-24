@@ -51,6 +51,12 @@ pub fn get_message_context(message_id:String,state:State<'_,AppState>)->Result<V
     let ids:Vec<&Value>=detail["sources"].as_array().map(|sources|sources.iter().filter_map(|source|source.get("id")).collect()).unwrap_or_default();
     Ok(json!({"sourceIds":ids,"projectId":detail["project_id"]}))
 }
+
+#[tauri::command]
+pub fn get_thread_tool_history(thread_id:String,state:State<'_,AppState>)->Result<Vec<crate::memory::runs::MessageToolHistory>,String> {
+    if thread_id.is_empty() || thread_id.len()>200 { return Err("Choose a valid conversation".into()); }
+    state.agent.db.lock().map_err(|e|e.to_string())?.thread_tool_history(&thread_id).map_err(|e|e.to_string())
+}
 #[tauri::command]
 pub fn save_explicit_preference(text:String,origin:Value,state:State<'_,AppState>)->Result<(),String> {
     if text.trim().is_empty() || text.len()>4096 {return Err("Write a preference of at most 4096 bytes".into());}
@@ -175,6 +181,14 @@ pub async fn choose_project_folder() -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn get_run_events(run_id:String,state:State<'_,AppState>)->Result<Vec<RunEvent>,String> {
     state.agent.db.lock().map_err(|e|e.to_string())?.run_events(&run_id).map_err(|e|e.to_string())
+}
+
+#[tauri::command]
+pub fn get_request_run(request_id:String,state:State<'_,AppState>)->Result<Option<Value>,String> {
+    let db=state.agent.db.lock().map_err(|e|e.to_string())?;
+    let Some(run)=db.request_run(&request_id).map_err(|e|e.to_string())? else {return Ok(None)};
+    let events=db.run_events(&run.id).map_err(|e|e.to_string())?;
+    Ok(Some(json!({"run":run,"events":events})))
 }
 
 #[tauri::command]

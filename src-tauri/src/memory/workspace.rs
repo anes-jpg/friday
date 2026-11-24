@@ -94,6 +94,9 @@ impl Database {
         let rows = stmt.query_map([], |r| Ok((r.get::<_,String>(0)?, r.get::<_,String>(1)?)))?;
         for row in rows {
             let (kind, raw) = row?;
+            // Dedicated records have their own parsers and recovery issues. Do not
+            // let an opaque or damaged future kind block the supported workspace.
+            if !["project", "item", "place", "collection", "capture", "routine", "resume"].contains(&kind.as_str()) { continue; }
             let value: Value = serde_json::from_str(&raw).map_err(|e| invalid(e.to_string()))?;
             match kind.as_str() { "project" => snapshot.projects.push(value), "item" => snapshot.items.push(value), "place" => snapshot.places.push(value), "collection" => snapshot.collections.push(value), "capture" => snapshot.captures.push(value), "routine" => snapshot.routines.push(value), "resume" => snapshot.resumes.push(value), _ => {} }
         }
@@ -111,9 +114,12 @@ impl Database {
     }
 
     pub fn workspace_delete(&self, kind: &str, id: &str) -> rusqlite::Result<bool> {
+        if kind == "client-quotation" {
+            return Err(invalid("Saved quotations are immutable; only explicit whole-project removal deletes their history"));
+        }
         let tx = self.conn.unchecked_transaction()?;
         if kind == "project" {
-            tx.execute("DELETE FROM workspace_records WHERE kind IN ('item','resume') AND project_id=?1", params![id])?;
+            tx.execute("DELETE FROM workspace_records WHERE kind IN ('item','resume','client-lead','client-quotation') AND project_id=?1", params![id])?;
             // Keep captured material and named routines after removing their optional project.
             tx.execute("UPDATE workspace_records SET project_id=NULL,data=json_remove(data,'$.projectId') WHERE kind IN ('capture','routine') AND project_id=?1", params![id])?;
         }
@@ -148,7 +154,7 @@ impl Database {
         if query.is_empty() { return Ok(vec![]); }
         let sql = "
             SELECT 'record',kind,id,project_id,title FROM workspace_records
-                WHERE instr(lower(title),lower(?1)) > 0 OR instr(lower(data),lower(?1)) > 0
+                WHERE kind <> 'client-quotation' AND (instr(lower(title),lower(?1)) > 0 OR instr(lower(data),lower(?1)) > 0)
             UNION ALL
             SELECT 'thread','thread',id,NULL,title FROM threads
                 WHERE instr(lower(title),lower(?1)) > 0 OR instr(lower(COALESCE(title,'')),lower(?1)) > 0

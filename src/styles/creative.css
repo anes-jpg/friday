@@ -7,6 +7,17 @@
 .creative-workspace button,.creative-workspace input,.creative-workspace textarea,.creative-workspace select { transition-property:transform,opacity; transition-duration:160ms; transition-timing-function:cubic-bezier(.22,1,.36,1); }
 .creative-workspace :focus-visible { outline:2px solid hsl(var(--signal)); outline-offset:2px; }
 .studio-hint { font-size:11px; color:hsl(var(--muted)); overflow-wrap:anywhere; }
+.studio-workflow { display:flex; flex-direction:column; gap:8px; min-width:0; font-size:12px; }
+.studio-workflow summary { cursor:pointer; padding:8px; }
+.studio-workflow-plan ol { list-style:decimal; padding-left:32px; margin:8px 0; }
+.studio-workflow-plan button { display:flex; gap:16px; justify-content:space-between; width:100%; text-align:left; padding:8px; border-radius:8px; }
+.studio-workflow-plan button[aria-current=step],.studio-step[data-execution=running] { border:1px solid var(--color-acid); }
+.studio-workflow-plan small { color:hsl(var(--muted)); }
+.studio-workflow-review { display:flex; flex-direction:column; align-items:flex-start; gap:8px; padding:16px; border:1px solid hsl(var(--line)); border-radius:16px; background:hsl(var(--surface-raised)); }
+.studio-workflow-review h3,.studio-workflow-review p { margin:0; }
+.studio-workflow-review details,.studio-workflow-review label { width:100%; min-width:0; }
+.studio-workflow-review pre { width:100%; max-height:240px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:0; padding:8px; background:hsl(var(--surface)); border-radius:8px; }
+.studio-workflow-review input { display:block; width:100%; margin-top:8px; }
 .studio-document-bar input { max-width:320px; font-weight:600; }
 .studio-editor-host { flex:1; min-height:420px; display:flex; }
 .studio-editor { flex:1; min-width:0; min-height:0; display:flex; flex-direction:column; gap:8px; }
@@ -70,6 +81,7 @@
 .opencut-timeline-heading label { display:flex; gap:8px; align-items:center; margin-left:auto; }
 .opencut-timeline-heading input { max-width:120px; }
 .opencut-timeline-scroll { overflow:auto; max-height:320px; }
-.opencut-timeline-canvas { display:block; color:hsl(var(--ink)); background:hsl(var(--surface-raised)); touch-action:none; max-width:none; }
+.opencut-timeline-canvas { display:block; position:sticky; top:0; left:0; z-index:1; width:100%; color:hsl(var(--ink)); background:hsl(var(--surface-raised)); touch-action:none; max-width:none; }
+.opencut-timeline-extent { display:block; max-width:none; pointer-events:none; }
 @container creative (max-width:900px) { .opencut-body { grid-template-columns:176px minmax(0,1fr); height:auto; } .opencut-body > .studio-inspector:last-child { grid-column:1 / -1; max-height:360px; } }
 @container creative (max-width:650px) { .opencut-body { grid-template-columns:minmax(0,1fr); } .opencut-preview-column { grid-row:1; } .opencut-media-bin { max-height:280px; } }

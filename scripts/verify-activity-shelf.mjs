@@ -1,0 +1,151 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+import { mkdir, writeFile } from "node:fs/promises"
+
+const { chromium } = createRequire(resolve(process.argv[2], "../package.json"))("playwright")
+const browser = await chromium.launch({ headless: true, executablePath: process.argv[3] })
+const origin = process.argv[4] || "http://127.0.0.1:1466"
+const out = process.argv[5] || "scratch/activity-shelf-2026-11-12/rendered"
+await mkdir(out, { recursive: true })
+const checks = [], errors = []
+const check = (label, condition) => { assert.ok(condition, label); checks.push(label) }
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+page.on("pageerror", error => errors.push(error.message))
+page.setDefaultTimeout(15000)
+page.setDefaultNavigationTimeout(60000)
+const go = async (theme, mode = "console") => {
+  await page.goto(`${origin}/tests/fixtures/activity-shelf.html?theme=${theme}&mode=${mode}`, { waitUntil: "domcontentloaded" })
+  await page.waitForFunction(() => Boolean(window.activityShelfFixture))
+}
+const revealed = async locator => locator.evaluate(element => {
+  const viewport = element.closest(".action-shelf-viewport"), bounds = viewport.getBoundingClientRect(), rect = element.getBoundingClientRect()
+  return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
+})
+try {
+  for (const theme of ["bright", "dark"]) {
+    for (const width of [1440, 1000, 800, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await go(theme)
+      await page.getByRole("button", { name: "Music", exact: true }).waitFor()
+      check(`${theme}/${width}: playback never opens Music automatically`, await page.getByRole("region", { name: "Music player", exact: true }).count() === 0)
+      const music = page.getByRole("button", { name: "Music", exact: true })
+      await music.click()
+      const player = page.getByRole("region", { name: "Music player", exact: true })
+      await player.waitFor()
+      await page.waitForTimeout(250)
+      const geometry = await player.evaluate(element => {
+        const bounds = element.getBoundingClientRect(), style = getComputedStyle(element)
+        return { width: bounds.width, height: bounds.height, frost: style.backdropFilter, targets: [...element.querySelectorAll('button')].map(button => { const rect = button.getBoundingClientRect(); return Math.min(rect.width, rect.height) }) }
+      })
+      check(`${theme}/${width}: compact Music stays within 264 by 64 pixels`, geometry.width <= 264.5 && geometry.height <= 64.5)
+      check(`${theme}/${width}: frosted Music retains usable transport targets`, geometry.frost.includes("blur") && geometry.targets.every(size => size >= 24))
+      await page.screenshot({ path: `${out}/opened-${theme}-${width}.png` })
+      check(`${theme}/${width}: Music expands inside the header`, await player.evaluate(element => Boolean(element.closest(".workspace-header .action-shelf-track"))))
+      check(`${theme}/${width}: Music has no popup`, await page.locator('.activity-popover[aria-label="Music player"]').count() === 0)
+      await player.getByRole("button", { name: "Pause music" }).focus()
+      check(`${theme}/${width}: keyboard focus reveals clipped transport`, await revealed(player.getByRole("button", { name: "Pause music" })))
+      await player.getByRole("button", { name: "Pause music" }).click()
+      await player.getByRole("button", { name: "Resume music" }).waitFor()
+      check(`${theme}/${width}: transport retains actual session ownership`, await page.evaluate(() => window.activityShelfFixture.calls[0]?.id === "fixture-player" && window.activityShelfFixture.calls[0]?.action === "pause"))
+      await page.locator(".music-artwork img").first().waitFor()
+      check(`${theme}/${width}: actual supplied artwork decodes`, await page.locator(".music-artwork img").first().evaluate(element => element.complete && element.naturalWidth === 96))
+      const essentials = await page.locator(".window-actions button").evaluateAll(elements => elements.every(element => { const rect = element.getBoundingClientRect(); return rect.left >= 0 && rect.right <= innerWidth && !element.closest(".action-shelf") }))
+      check(`${theme}/${width}: window controls stay reachable outside shelf`, essentials)
+      check(`${theme}/${width}: header stays in viewport`, await page.locator(".workspace-header").evaluate(element => element.getBoundingClientRect().right <= innerWidth + 1))
+      await page.screenshot({ path: `${out}/music-${theme}-${width}.png` })
+      await page.keyboard.press("Escape")
+      check(`${theme}/${width}: Escape collapses player and returns focus`, await player.count() === 0 && await music.evaluate(element => document.activeElement === element))
+      await page.evaluate(() => window.activityShelfFixture.updateMedia({ title: "Next track", playing: true }))
+      check(`${theme}/${width}: later track updates stay collapsed`, await player.count() === 0)
+    }
+    await page.setViewportSize({ width: 800, height: 400 })
+    await go(theme, "control-room")
+    await page.getByRole("button", { name: "Music", exact: true }).click()
+    check(`${theme}: control room shares inline player`, await page.getByRole("region", { name: "Music player" }).evaluate(element => Boolean(element.closest(".control-room-header"))))
+    check(`${theme}: control-room exit remains outside rail`, await page.getByRole("button", { name: "Exit control room" }).evaluate(element => !element.closest(".action-shelf") && element.getBoundingClientRect().right <= innerWidth))
+    await page.screenshot({ path: `${out}/control-room-${theme}.png` })
+    await page.setViewportSize({ width: 390, height: 400 })
+    await go(theme, "widget")
+    const widget = page.getByRole("article", { name: "Now playing", exact: true })
+    await widget.waitFor()
+    const drawerGeometry = await widget.boundingBox()
+    check(`${theme}: drawer Music uses the smaller shared layout`, drawerGeometry.width <= 296.5 && drawerGeometry.height <= 64.5)
+    await widget.screenshot({ path: `${out}/frosted-widget-${theme}.png` })
+    for (const cover of ["white", "black"]) {
+      await page.evaluate(color => {
+        const artwork = document.createElement("canvas"); artwork.width = artwork.height = 96
+        const context = artwork.getContext("2d"); context.fillStyle = color; context.fillRect(0, 0, 96, 96)
+        window.activityShelfFixture.updateMedia({ artwork: artwork.toDataURL("image/png") })
+      }, cover)
+      await page.waitForFunction(() => [...document.querySelectorAll('.music-artwork img, .music-frost-art img')].every(image => image.complete && image.naturalWidth > 0))
+      await widget.screenshot({ path: `${out}/frosted-widget-${theme}-${cover}-cover.png` })
+    }
+    await page.evaluate(() => window.activityShelfFixture.updateMedia({ durationMs: 0, positionMs: 0, artwork: undefined }))
+    await widget.getByText("No timeline", { exact: true }).waitFor()
+    check(`${theme}: missing artwork and timeline cannot enlarge drawer Music`, await widget.evaluate(element => element.getBoundingClientRect().height <= 64.5) && await widget.locator(".music-artwork img").count() === 0 && await widget.getByRole("progressbar").count() === 0)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await go("dark")
+  await page.getByRole("button", { name: "Music", exact: true }).click()
+  await page.evaluate(() => window.activityShelfFixture.updateMedia({ durationMs: 0, positionMs: 0 }))
+  await page.getByText("No timeline", { exact: true }).waitFor()
+  check("missing timeline cannot enlarge inline Music", await page.getByRole("region", { name: "Music player", exact: true }).evaluate(element => element.getBoundingClientRect().height <= 64.5))
+  await page.evaluate(() => window.activityShelfFixture.failControl("The active player changed. Try again."))
+  await page.getByRole("button", { name: "Pause music" }).click()
+  await page.getByRole("alert").filter({ hasText: "active player changed" }).waitFor()
+  check("control failure stays visible and enables retry", await page.getByRole("button", { name: "Pause music" }).isEnabled())
+  await page.evaluate(() => window.activityShelfFixture.updateMedia({ artwork: "data:image/png;base64,AAAA", title: "Bad cover" }))
+  await page.waitForFunction(() => document.querySelector('.music-artwork')?.getAttribute("data-available") === "false")
+  check("broken artwork uses honest fallback", await page.locator(".music-artwork img").count() === 0)
+  check("broken artwork also removes the frosted image layer", await page.locator(".music-frost-art img").count() === 0)
+  await page.evaluate(() => window.activityShelfFixture.updateMedia({ artwork: window.activityShelfFixture.artwork, title: "Recovered cover" }))
+  await page.locator(".music-artwork img").waitFor()
+  check("next valid artwork recovers", await page.locator(".music-artwork img").evaluate(element => element.naturalWidth === 96))
+  await page.getByRole("button", { name: "Pause music" }).focus()
+  await page.evaluate(() => window.activityShelfFixture.updateMedia(null))
+  check("disappearing player restores its owned focus", await page.getByRole("button", { name: "Music", exact: true }).evaluate(element => document.activeElement === element))
+  check("no session has no fake playback controls", await page.getByRole("article", { name: "Music player ready" }).count() === 1 && await page.getByRole("button", { name: "Pause music" }).count() === 0)
+
+  await page.setViewportSize({ width: 390, height: 400 })
+  await go("dark", "rail")
+  const rail = page.locator(".action-shelf-viewport"), shelf = page.locator(".action-shelf")
+  await page.waitForFunction(() => document.querySelector(".action-shelf")?.getAttribute("data-overflow") === "true")
+  check("crowded rail exposes forward cue", await shelf.getAttribute("data-forward") === "true")
+  await rail.hover()
+  await page.mouse.wheel(0, 120)
+  await page.waitForFunction(() => document.querySelector(".action-shelf-viewport").scrollLeft > 0)
+  check("vertical mouse wheel scrolls horizontally", await rail.evaluate(element => element.scrollLeft > 0))
+  await rail.focus(); await page.keyboard.press("Home")
+  check("Home reaches start", await rail.evaluate(element => element.scrollLeft === 0))
+  const first = page.getByRole("button", { name: "Action 1", exact: true })
+  const box = await first.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2, { steps: 8 }); await page.mouse.up()
+  check("click-drag moves the rail", await rail.evaluate(element => element.scrollLeft >= 60))
+  check("drag never activates action", await page.evaluate(() => window.activityShelfFixture.clicks.length === 0))
+  await rail.focus(); await page.keyboard.press("Home"); await first.click()
+  check("ordinary click after drag still works", await page.evaluate(() => window.activityShelfFixture.clicks.join() === "0"))
+  const last = page.getByRole("button", { name: "Action 12", exact: true })
+  await last.focus()
+  check("Tab/focus reveals final action", await revealed(last))
+  const input = page.getByRole("textbox", { name: "Shelf input" })
+  await input.fill("Retained text")
+  check("inputs retain normal editing", await input.inputValue() === "Retained text")
+  await rail.focus(); await page.keyboard.press("End")
+  check("End reaches trailing edge and removes forward fade", await shelf.getAttribute("data-forward") === "false")
+  await page.getByRole("button", { name: "Scroll fixture actions backward" }).click()
+  check("scroll arrow moves toward earlier actions", await rail.evaluate(element => element.scrollLeft < element.scrollWidth - element.clientWidth))
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await go("dark")
+  await page.getByRole("button", { name: "Music", exact: true }).click()
+  await page.waitForTimeout(250)
+  check("finite animation settles without idle loop", await page.locator(".workspace-header").evaluate(element => element.getAnimations({ subtree: true }).every(animation => animation.playState !== "running")))
+  check("no runtime exceptions", errors.length === 0)
+  await writeFile(`${out}/report.json`, JSON.stringify({ checks: checks.length, names: checks, errors }, null, 2))
+  console.log(JSON.stringify({ checks: checks.length, errors }))
+} catch (error) {
+  await writeFile(`${out}/failure.json`, JSON.stringify({ error: String(error), checks, errors }, null, 2))
+  try { await page.screenshot({ path: `${out}/failure.png` }) } catch (captureError) { console.error(`Failure screenshot unavailable: ${captureError}`) }
+  throw error
+} finally { await browser.close() }

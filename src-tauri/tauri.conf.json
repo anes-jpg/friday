@@ -46,7 +46,7 @@
     ],
     "resources": [
       "../models/stt/*",
-      "../models/piper/*",
+      "../resources/speech/",
       "../scripts/piper_server.py",
       "../scripts/remote_gateway.py",
       "../scripts/companion_gateway.py",

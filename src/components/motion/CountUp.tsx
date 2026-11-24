@@ -1,59 +1,11 @@
-import React, { useEffect, useRef, useCallback } from "react";
-import { useMotionValue, useSpring } from "motion/react";
+import { motion } from "motion/react"
+import { useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation"
 
-interface CountUpProps {
-  to: number;
-  from?: number;
-  duration?: number;
-  className?: string;
-  prefix?: string;
-  suffix?: string;
-  decimals?: number;
-  separator?: string;
+interface CountUpProps { to: number; from?: number; duration?: number; className?: string; prefix?: string; suffix?: string; decimals?: number; separator?: string }
+export function CountUp({ to, className = "", prefix = "", suffix = "", decimals = 0, separator = "," }: CountUpProps) {
+  const { transition } = useWorkspaceMotion()
+  const parts = to.toFixed(Math.max(0, Math.min(20, decimals))).split(".")
+  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, separator)
+  return <motion.span key={`${to}:${decimals}`} initial={{ opacity: .4 }} animate={{ opacity: 1 }} transition={transition} className={`font-mono tabular-nums ${className}`}>{prefix}{parts.join(".")}{suffix}</motion.span>
 }
-
-export const CountUp: React.FC<CountUpProps> = ({
-  to,
-  from = 0,
-  duration = 0.6,
-  className = "",
-  prefix = "",
-  suffix = "",
-  decimals = 0,
-  separator = ",",
-}) => {
-  const ref = useRef<HTMLSpanElement>(null);
-  const motionValue = useMotionValue(from);
-
-  const springValue = useSpring(motionValue, {
-    damping: 24,
-    stiffness: 140,
-  });
-
-  const formatValue = useCallback(
-    (latest: number) => {
-      const fixed = latest.toFixed(decimals);
-      const parts = fixed.split(".");
-      parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, separator);
-      return `${prefix}${parts.join(".")}${suffix}`;
-    },
-    [decimals, separator, prefix, suffix]
-  );
-
-  useEffect(() => {
-    motionValue.set(to);
-  }, [to, motionValue]);
-
-  useEffect(() => {
-    const unsubscribe = springValue.on("change", (latest: number) => {
-      if (ref.current) {
-        ref.current.textContent = formatValue(latest);
-      }
-    });
-    return () => unsubscribe();
-  }, [springValue, formatValue]);
-
-  return <span className={`font-mono tabular-nums ${className}`} ref={ref}>{formatValue(from)}</span>;
-};
-
-export default CountUp;
+export default CountUp

@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "name": "A thoughtful launch",
+  "nodes": [
+    {
+      "id": "brief",
+      "kind": "input",
+      "title": "Product brief",
+      "description": "The idea we’re starting with",
+      "model": "",
+      "prompt": "Meet Friday Air: a quieter workspace for ideas, projects, and the little things that make a good day. Create a short product announcement for our community."
+    },
+    {
+      "id": "research",
+      "kind": "research",
+      "title": "Find the useful details",
+      "description": "Brief → three key themes",
+      "model": "Local model",
+      "prompt": "Read this brief and list the three details a reader can act on. Keep every claim grounded in the supplied text."
+    },
+    {
+      "id": "voice",
+      "kind": "context",
+      "title": "Brand voice",
+      "description": "Thoughtful. Clear. A little warm.",
+      "model": "",
+      "prompt": "Write like a thoughtful teammate. Use short sentences, concrete details, and a warm, conversational voice. Avoid hype and jargon."
+    },
+    {
+      "id": "write",
+      "kind": "model",
+      "title": "Write the story",
+      "description": "Turn the thinking into a draft",
+      "model": "Claude Sonnet",
+      "prompt": "Write a thoughtful, grounded announcement using the brief and voice direction."
+    },
+    {
+      "id": "output",
+      "kind": "output",
+      "title": "Save a draft",
+      "description": "Markdown · ready for review",
+      "model": "",
+      "prompt": "Collect the announcement in a Markdown draft. Keep the headline, body, and next step together for a human to review."
+    },
+    {
+      "id": "extra-a8c9bfb5-08f1-4c36-889c-5e183b5217ce",
+      "title": "Quality check",
+      "description": "A second look before it leaves.",
+      "kind": "review",
+      "prompt": "Review the draft for clarity, unsupported claims, and the requested tone. List anything a person should check.",
+      "model": "GPT-4.1 mini"
+    }
+  ],
+  "mode": "demo",
+  "connections": [
+    {
+      "from": "brief",
+      "to": "research"
+    },
+    {
+      "from": "brief",
+      "to": "voice"
+    },
+    {
+      "from": "research",
+      "to": "write"
+    },
+    {
+      "from": "voice",
+      "to": "write"
+    },
+    {
+      "from": "write",
+      "to": "extra-a8c9bfb5-08f1-4c36-889c-5e183b5217ce"
+    },
+    {
+      "from": "extra-a8c9bfb5-08f1-4c36-889c-5e183b5217ce",
+      "to": "output"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "base-lyra",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/styles/globals.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "aliases": {
+    "components": "@friday-desktop-operator-v1-0-site/ui/components",
+    "utils": "@friday-desktop-operator-v1-0-site/ui/lib/utils",
+    "hooks": "@friday-desktop-operator-v1-0-site/ui/hooks",
+    "lib": "@friday-desktop-operator-v1-0-site/ui/lib",
+    "ui": "@friday-desktop-operator-v1-0-site/ui/components"
+  },
+  "menuColor": "default",
+  "menuAccent": "subtle",
+  "registries": {}
+}

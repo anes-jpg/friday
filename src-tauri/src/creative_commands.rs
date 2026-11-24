@@ -142,7 +142,7 @@ fn validate_document(document: &Value) -> Result<(), String> {
 }
 
 fn validate_video(video: &Value, assets: &[Value]) -> Result<(), String> {
-    const LIMIT: u64 = 120 * 120_000;
+    const LIMIT: u64 = 600 * 120_000;
     if video["version"] != 1
         || ![24, 30, 60].contains(&video["fps"].as_u64().unwrap_or(0))
         || ["width", "height"].iter().any(|field| {
@@ -186,6 +186,20 @@ fn validate_video(video: &Value, assets: &[Value]) -> Result<(), String> {
             let trim_end = read_tick("trimEnd")?;
             if duration == 0 || start + duration > LIMIT {
                 return Err("Video clip exceeds sequence limits".into());
+            }
+            let fade_tick = |key: &str, default: u64| -> Result<u64, String> {
+                match clip["params"].get(key) {
+                    Some(value) => value.as_u64().filter(|n| *n <= LIMIT).ok_or_else(|| format!("Invalid clip {key}")),
+                    None => Ok(default),
+                }
+            };
+            let fade_in = fade_tick("fadeIn", 0)?;
+            let fade_out = fade_tick("fadeOut", 0)?;
+            let fade_start = fade_tick("fadeStart", 0)?;
+            let span = trim_start + duration + trim_end;
+            let fade_end = fade_tick("fadeEnd", span)?;
+            if span > LIMIT || fade_in > 5 * 120_000 || fade_out > 5 * 120_000 || fade_end <= fade_start || fade_end > span || fade_in + fade_out > fade_end - fade_start {
+                return Err("Fades must fit their source span without overlapping".into());
             }
             if let Some(source) = clip["sourceDuration"].as_u64() {
                 if trim_start + duration + trim_end != source || source > LIMIT {
@@ -357,16 +371,23 @@ pub fn creative_asset_put(
     bytes: Vec<u8>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    valid_id(&document_id)?;
-    valid_id(&asset_id)?;
+    let db = state.agent.db.lock().map_err(|e| e.to_string())?;
+    put_asset(&db.conn, &document_id, &asset_id, &bytes)
+}
+fn put_asset(
+    conn: &Connection,
+    document_id: &str,
+    asset_id: &str,
+    bytes: &[u8],
+) -> Result<(), String> {
+    valid_id(document_id)?;
+    valid_id(asset_id)?;
     if bytes.len() > 32_000_000 {
         return Err("Asset exceeds 32 MB".into());
     }
-    let db = state.agent.db.lock().map_err(|e| e.to_string())?;
-    schema(&db.conn)?;
+    schema(conn)?;
     // UUID-only managed storage, separate from source folders and document JSON.
-    let count: i64 = db
-        .conn
+    let count: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM creative_assets WHERE document_id=?1",
             params![document_id],
@@ -376,7 +397,7 @@ pub fn creative_asset_put(
     if count >= 128 {
         return Err("A creative document can contain at most 128 assets".into());
     }
-    db.conn
+    conn
         .execute(
             "INSERT INTO creative_assets(document_id,asset_id,data) VALUES(?1,?2,?3)",
             params![document_id, asset_id, bytes],
@@ -401,6 +422,43 @@ pub fn creative_asset_get(
             |r| r.get(0),
         )
         .map_err(|_| "Saved asset is unavailable".into())
+}
+
+#[tauri::command]
+pub fn creative_asset_remove(
+    document_id: String,
+    asset_id: String,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let db = state.agent.db.lock().map_err(|e| e.to_string())?;
+    remove_asset(&db.conn, &document_id, &asset_id)
+}
+fn remove_asset(conn: &Connection, document_id: &str, asset_id: &str) -> Result<(), String> {
+    valid_id(document_id)?;
+    valid_id(asset_id)?;
+    schema(conn)?;
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    // Only exact unpublished import IDs may be removed. The caller owns draft
+    // publication; native storage cannot inspect WebView recovery drafts. A raw
+    // case-insensitive reference check also protects malformed brand-note JSON
+    // and copies in other namespaces without assuming a particular record shape.
+    let referenced: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM creative_documents WHERE instr(lower(data),lower(?1))>0 UNION ALL SELECT 1 FROM workspace_records WHERE instr(lower(data),lower(?1))>0)",
+            params![asset_id],
+            |row| row.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if referenced {
+        return Err("This asset is referenced by saved work and cannot be removed".into());
+    }
+    tx.execute(
+        "DELETE FROM creative_assets WHERE document_id=?1 AND asset_id=?2",
+        params![document_id, asset_id],
+    )
+    .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -440,6 +498,68 @@ mod tests {
     }
     fn fixture() -> Value {
         serde_json::json!({"id":"550e8400-e29b-41d4-a716-446655440000","version":1,"name":"Scene","graph":{"nodes":[],"edges":[]},"web":{"sections":[]},"scene":{"objects":[]},"motion":{"duration":6,"layers":[]},"assets":[]})
+    }
+    fn asset_cleanup_database() -> Connection {
+        let conn = Connection::open_in_memory().expect("database");
+        schema(&conn).expect("creative schema");
+        conn.execute_batch("CREATE TABLE workspace_records(kind TEXT,id TEXT,data TEXT)")
+            .expect("workspace");
+        conn
+    }
+    #[test]
+    fn creative_document_cancelled_asset_cleanup_restores_capacity_and_exact_namespace() {
+        let conn = asset_cleanup_database();
+        let namespace = uuid::Uuid::new_v4().to_string();
+        let other = uuid::Uuid::new_v4().to_string();
+        let abandoned = uuid::Uuid::new_v4().to_string();
+        for index in 0..128 {
+            let id = if index == 0 { abandoned.clone() } else { uuid::Uuid::new_v4().to_string() };
+            put_asset(&conn,&namespace,&id,&[1,2,3]).expect("fill physical storage");
+        }
+        let replacement = uuid::Uuid::new_v4().to_string();
+        assert!(put_asset(&conn,&namespace,&replacement,&[5]).expect_err("physical quota enforced").contains("128"));
+        conn.execute("INSERT INTO creative_assets VALUES(?1,?2,?3)", params![other,abandoned,vec![9_u8]])
+            .expect("other namespace");
+        remove_asset(&conn, &namespace, &abandoned).expect("remove unpublished import");
+        remove_asset(&conn, &namespace, &abandoned).expect("idempotent retry");
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM creative_assets WHERE document_id=?1",params![namespace],|row| row.get(0)).expect("count");
+        assert_eq!(count,127,"one cancelled upload must release one physical slot");
+        put_asset(&conn,&namespace,&replacement,&[5]).expect("new upload after cancellation");
+        let original: Vec<u8> = conn.query_row("SELECT data FROM creative_assets WHERE document_id=?1 AND asset_id=?2",params![other,abandoned],|row| row.get(0)).expect("other asset intact");
+        assert_eq!(original,vec![9]);
+    }
+    #[test]
+    fn creative_document_asset_cleanup_preserves_saved_creative_and_brand_references() {
+        let conn = asset_cleanup_database();
+        let namespace = uuid::Uuid::new_v4().to_string();
+        let asset = uuid::Uuid::new_v4().to_string();
+        conn.execute("INSERT INTO creative_assets VALUES(?1,?2,?3)",params![namespace,asset,vec![1_u8,2,3]]).expect("asset");
+        let mut document = fixture();
+        document["id"] = Value::from(namespace.clone());
+        document["assets"] = serde_json::json!([{"id":asset,"bytes":3}]);
+        save_document(&conn,document,None).expect("saved creative reference");
+        assert!(remove_asset(&conn,&namespace,&asset).expect_err("creative protected").contains("saved"));
+        conn.execute("DELETE FROM creative_documents",[]).expect("remove test document");
+        let brand = serde_json::json!({"board":{"assetNamespace":namespace,"logo":{"id":asset}}});
+        let item = serde_json::json!({"description":brand.to_string()});
+        conn.execute("INSERT INTO workspace_records VALUES('item','brand-example',?1)",params![item.to_string()]).expect("saved brand note");
+        assert!(remove_asset(&conn,&namespace,&asset).expect_err("brand protected").contains("saved"));
+        let original: Vec<u8> = conn.query_row("SELECT data FROM creative_assets",[],|row| row.get(0)).expect("bytes remain");
+        assert_eq!(original,vec![1,2,3]);
+    }
+    #[test]
+    fn creative_document_asset_cleanup_refuses_invalid_identity_and_corrupt_saved_references() {
+        let conn = asset_cleanup_database();
+        let namespace = uuid::Uuid::new_v4().to_string();
+        let asset = uuid::Uuid::new_v4().to_string();
+        conn.execute("INSERT INTO creative_assets VALUES(?1,?2,?3)",params![namespace,asset,vec![4_u8]]).expect("asset");
+        assert!(remove_asset(&conn,"../../outside",&asset).is_err());
+        assert!(remove_asset(&conn,&namespace,"not-an-asset").is_err());
+        let damaged = serde_json::json!({"description":format!("{{damaged brand reference {}",asset.to_uppercase())});
+        conn.execute("INSERT INTO workspace_records VALUES('item','damaged',?1)",params![damaged.to_string()]).expect("damaged nested brand JSON");
+        assert!(remove_asset(&conn,&namespace,&asset).expect_err("retain corrupt saved reference").contains("saved"));
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM creative_assets",[],|row| row.get(0)).expect("retained count");
+        assert_eq!(count,1);
     }
     #[test]
     fn creative_document_assets_cycles_and_ownership() {
@@ -506,5 +626,28 @@ mod tests {
         assert!(save_document(&conn, doc, Some(1))
             .expect_err("overlap")
             .contains("overlap"));
+    }
+    #[test]
+    fn creative_video_long_source_and_fades_roundtrip() {
+        let conn = Connection::open_in_memory().expect("database");
+        conn.execute_batch("CREATE TABLE workspace_records(kind TEXT,id TEXT)").expect("workspace");
+        let mut doc = fixture();
+        let ticks = 120_000_u64;
+        doc["video"] = serde_json::json!({"version":1,"width":320,"height":240,"fps":24,"tracks":{"main":{"id":"550e8400-e29b-41d4-a716-446655440010","type":"video","elements":[]},"overlay":[{"id":"550e8400-e29b-41d4-a716-446655440012","type":"text","elements":[{"id":"550e8400-e29b-41d4-a716-446655440011","type":"text","startTime":590*ticks,"duration":10*ticks,"trimStart":590*ticks,"trimEnd":0,"params":{"text":"Late title","fadeIn":2*ticks,"fadeOut":5*ticks,"fadeStart":0,"fadeEnd":600*ticks}}]}],"audio":[]}});
+        let saved = save_document(&conn, doc.clone(), None).expect("long video save");
+        assert_eq!(saved["video"]["tracks"]["overlay"][0]["elements"][0]["params"]["fadeEnd"],600*ticks);
+        let mut invalid = doc.clone();
+        invalid["video"]["tracks"]["overlay"][0]["elements"][0]["startTime"]=Value::from(591*ticks);
+        assert!(save_document(&conn,invalid,Some(1)).expect_err("duration bound").contains("limits"));
+        let mut invalid = doc.clone();
+        invalid["video"]["tracks"]["overlay"][0]["elements"][0]["params"]["fadeIn"]=Value::from(6*ticks);
+        assert!(save_document(&conn,invalid,Some(1)).expect_err("fade duration").contains("Fades"));
+        let mut invalid = doc.clone();
+        invalid["video"]["tracks"]["overlay"][0]["elements"][0]["params"]["fadeStart"]=Value::from(598*ticks);
+        assert!(save_document(&conn,invalid,Some(1)).expect_err("fade overlap").contains("Fades"));
+        let mut invalid = doc.clone();
+        invalid["video"]["tracks"]["overlay"][0]["elements"][0]["params"]["fadeOut"]=Value::from("bad");
+        assert!(save_document(&conn,invalid,Some(1)).is_err());
+        save_document(&conn,doc,Some(1)).expect("valid retained after refusals");
     }
 }

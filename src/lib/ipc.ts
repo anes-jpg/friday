@@ -418,14 +418,14 @@ export interface MediaProbeResult {
   is_image: boolean
 }
 
-export const searchCode = (query: string, maxResults?: number, literal?: boolean) =>
-  invokeCommand<CodeHit[]>("search_code", { query, maxResults, literal })
+export const searchCode = (query: string, maxResults?: number, literal?: boolean, projectId?: string | null) =>
+  invokeCommand<CodeHit[]>("search_code", { query, maxResults, literal, projectId })
 
-export const findSymbols = (query: string, maxResults?: number) =>
-  invokeCommand<SymbolHit[]>("find_symbols", { query, maxResults })
+export const findSymbols = (query: string, maxResults?: number, projectId?: string | null) =>
+  invokeCommand<SymbolHit[]>("find_symbols", { query, maxResults, projectId })
 
-export const rrfSearch = (query: string) =>
-  invokeCommand<CodeHit[]>("rrf_search", { query })
+export const rrfSearch = (query: string, projectId?: string | null) =>
+  invokeCommand<CodeHit[]>("rrf_search", { query, projectId })
 
 export const readFileContent = (path: string, maxLines?: number) =>
   invokeCommand<FileContentResult>("read_file_content", { path, maxLines })
@@ -514,14 +514,14 @@ export const browserSnapshot = (url: string) =>
 export const browserAction = (node: number, action: "click" | "fill" | "select", text?: string) =>
   invokeCommand<ActionExecutionResult>("browser_action", { node, action, text })
 
-export const reviewDiff = () =>
-  invokeCommand<{ files_count: number; files: DiffFile[]; bundles: { name: string; files: string[]; total_additions: number; total_deletions: number }[] }>("review_diff")
+export const reviewDiff = (projectId?: string | null) =>
+  invokeCommand<{ files_count: number; files: DiffFile[]; bundles: { name: string; files: string[]; total_additions: number; total_deletions: number }[] }>("review_diff", { projectId })
 
-export const reviewScan = () =>
-  invokeCommand<{ findings_count: number; findings: ReviewFinding[] }>("review_scan")
+export const reviewScan = (projectId?: string | null) =>
+  invokeCommand<{ findings_count: number; findings: ReviewFinding[] }>("review_scan", { projectId })
 
-export const codeChunk = (path: string) =>
-  invokeCommand<CodeChunk[]>("code_chunk", { path })
+export const codeChunk = (path: string, projectId?: string | null) =>
+  invokeCommand<CodeChunk[]>("code_chunk", { path, projectId })
 
 export interface ScreenCaptureData {
   status: string

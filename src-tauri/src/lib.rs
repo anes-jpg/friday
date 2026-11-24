@@ -6,9 +6,18 @@ pub mod live_activities;
 mod activity_commands;
 pub mod skills;
 mod workbench_commands;
+mod workspace_terminal;
 mod companion_setup;
 mod extensions;
+mod desktop_apps;
 mod mcp_host;
+mod mcp_runtime;
+mod project_knowledge;
+mod client_acquisition;
+mod client_quotations;
+mod website_caretaker;
+mod better_tstack;
+mod website_preview;
 pub mod tools;
 pub mod voice;
 pub mod settings;
@@ -23,6 +32,7 @@ mod window_mode;
 mod routine_learning;
 mod browser_session;
 mod creative_commands;
+pub(crate) mod boot_trace;
 
 use agent::{AgentCore, PendingPlan, TurnResult};
 use memory::db::{Database, DbAuditEntry, DbAutomation, DbFact, DbMessage, DbSkill, DbThread};
@@ -46,6 +56,7 @@ pub struct AppState {
     pub scheduler: Arc<SchedulerManager>,
     pub skills: Arc<SkillRegistry>,
     pub piper: Arc<tokio::sync::Mutex<crate::voice::piper::PiperEngine>>,
+    pub piper_control: crate::voice::piper::PiperControl,
     pub perception: Arc<crate::agent::perception::WindowsPerceptionEngine>,
     pub overwatch: Arc<crate::agent::overwatch::OverwatchManager>,
     pub legion: Arc<crate::agent::legion::IronLegionSwarm>,
@@ -77,6 +88,7 @@ async fn submit_utterance(
     request_id: Option<String>,
     thread_id: Option<String>,
     project_id: Option<String>,
+    expected_project_root: Option<String>,
     provider_profile_id: Option<String>,
     source_ids: Option<Vec<String>>,
     task_id: Option<String>,
@@ -86,7 +98,7 @@ async fn submit_utterance(
     state: State<'_, AppState>,
 ) -> Result<TurnResult, String> {
     let mode_str = mode.unwrap_or_else(|| "command".to_string());
-    state.agent.execute_request(&utterance, &mode_str, agent::runs::RequestContext {request_id,thread_id,project_id,provider_profile_id,source_ids:source_ids.unwrap_or_default(),skill_ids:skill_ids.unwrap_or_default(),task_id,routine_id,tool_call}).await
+    state.agent.execute_request(&utterance, &mode_str, agent::runs::RequestContext {request_id,thread_id,project_id,expected_project_root,provider_profile_id,source_ids:source_ids.unwrap_or_default(),skill_ids:skill_ids.unwrap_or_default(),task_id,routine_id,tool_call}).await
 }
 
 #[tauri::command]
@@ -97,6 +109,70 @@ async fn confirm_plan(plan_id: String, confirmation: Option<String>, state: Stat
 
 #[tauri::command]
 fn cancel_run(run_id: String, state: State<'_,AppState>) -> Result<(),String> {state.agent.cancel_run(&run_id)}
+
+#[tauri::command]
+async fn inspect_run_recovery(run_id: String, state: State<'_, AppState>) -> Result<agent::recovery::RunRecovery, String> {
+    let agent = Arc::clone(&state.agent);
+    tokio::task::spawn_blocking(move || agent.inspect_run_recovery(&run_id)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn get_recovery_inbox(state: State<'_, AppState>) -> Result<Vec<memory::runs::RunRecord>, String> {
+    let agent = Arc::clone(&state.agent);
+    tokio::task::spawn_blocking(move || agent.get_recovery_inbox()).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn reconcile_run_action(run_id: String, action_id: String, expected_fingerprint: String, state: State<'_, AppState>) -> Result<agent::recovery::RunRecovery, String> {
+    let agent = Arc::clone(&state.agent);
+    tokio::task::spawn_blocking(move || agent.reconcile_run_action(&run_id, &action_id, &expected_fingerprint)).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn continue_recovered_run(run_id: String, expected_fingerprint: String, request_id: String, state: State<'_, AppState>) -> Result<TurnResult, String> {
+    state.agent.continue_recovered_run(&run_id, &expected_fingerprint, &request_id).await
+}
+
+#[tauri::command]
+fn cancel_request(request_id: String, state: State<'_,AppState>) -> Result<(),String> {state.agent.cancel_request(&request_id)}
+
+#[derive(Default, Serialize)]
+struct StopAllReport {
+    cancelled_runs: usize,
+    paused_automations: usize,
+    cancelled_automations: usize,
+    stopped_previews: usize,
+    stopped_terminals: usize,
+    automations_paused: bool,
+    errors: Vec<String>,
+}
+
+#[tauri::command]
+async fn stop_all(request_ids: Vec<String>, state: State<'_, AppState>) -> Result<StopAllReport, String> {
+    state.agent.phrase_bank.barge_in();
+    state.audio_capture.stop_capture();
+    state.piper_control.stop();
+    let mut report = StopAllReport::default();
+    match state.agent.cancel_all_runs(&request_ids) {
+        Ok((count, errors)) => { report.cancelled_runs = count; report.errors.extend(errors); }
+        Err(error) => report.errors.push(format!("Active turns: {error}")),
+    }
+    match state.scheduler.pause_all() {
+        Ok((paused, cancelled)) => {
+            report.paused_automations = paused;
+            report.cancelled_automations = cancelled;
+            report.automations_paused = true;
+        }
+        Err(error) => report.errors.push(format!("Scheduled automations: {error}")),
+    }
+    let (stopped, errors) = website_preview::stop_all_previews().await;
+    report.stopped_previews = stopped;
+    report.errors.extend(errors.into_iter().map(|error| format!("Website previews: {error}")));
+    let (stopped, errors) = workspace_terminal::stop_all().await;
+    report.stopped_terminals = stopped;
+    report.errors.extend(errors.into_iter().map(|error| format!("Terminals: {error}")));
+    Ok(report)
+}
 
 #[tauri::command]
 fn cancel_plan(plan_id: String,state:State<'_,AppState>) -> Result<(),String> {
@@ -147,6 +223,7 @@ fn get_audio_rms(state: State<'_, AppState>) -> AudioRmsResponse {
 
 #[tauri::command]
 fn barge_in(state: State<'_, AppState>) -> Result<(), String> {
+    state.piper_control.stop();
     state.agent.phrase_bank.barge_in();
     state.audio_capture.stop_capture();
     Ok(())
@@ -212,7 +289,7 @@ fn add_fact(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
     let fact = DbFact {
-        id: format!("fact-{}", now.as_millis()),
+        id: uuid::Uuid::now_v7().to_string(),
         content,
         confidence: confidence.unwrap_or(0.95),
         source_message_id: Some("user-memory".to_string()),
@@ -523,79 +600,6 @@ fn update_glm_settings(
     Ok(())
 }
 
-static PIPER_SPAWNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn spawn_piper_service_if_needed() {
-    if PIPER_SPAWNING.swap(true, std::sync::atomic::Ordering::SeqCst) {
-        return; // Already attempting spawn
-    }
-
-    std::thread::spawn(|| {
-        // Quick TCP connection test to 127.0.0.1:8880 without needing Tokio reactor
-        if std::net::TcpStream::connect_timeout(
-            &std::net::SocketAddr::from(([127, 0, 0, 1], 8880)),
-            std::time::Duration::from_millis(500),
-        )
-        .is_ok()
-        {
-            PIPER_SPAWNING.store(false, std::sync::atomic::Ordering::SeqCst);
-            return; // Already listening!
-        }
-
-        let python_execs = [
-            r"C:\Users\anesx\AppData\Local\Programs\Python\Python312\python.exe",
-            "python.exe",
-            "python",
-        ];
-
-        let mut script_candidates = vec![
-            std::path::PathBuf::from(r"C:\Users\anesx\Desktop\friday\scripts\piper_server.py"),
-            std::path::PathBuf::from("scripts/piper_server.py"),
-            std::path::PathBuf::from("../scripts/piper_server.py"),
-            std::path::PathBuf::from("../../scripts/piper_server.py"),
-        ];
-
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(parent) = exe.parent() {
-                script_candidates.push(parent.join("scripts").join("piper_server.py"));
-                if let Some(gp) = parent.parent() {
-                    script_candidates.push(gp.join("scripts").join("piper_server.py"));
-                    if let Some(ggp) = gp.parent() {
-                        script_candidates.push(ggp.join("scripts").join("piper_server.py"));
-                    }
-                }
-            }
-        }
-
-        let script = script_candidates.into_iter().find(|p| p.exists());
-        if let Some(script_path) = script {
-            for py in &python_execs {
-                let mut cmd = std::process::Command::new(py);
-                cmd.arg(&script_path).arg("8880");
-                if let Some(script_dir) = script_path.parent() {
-                    if let Some(project_root) = script_dir.parent() {
-                        cmd.current_dir(project_root);
-                    }
-                }
-                #[cfg(target_os = "windows")]
-                {
-                    use std::os::windows::process::CommandExt;
-                    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-                }
-                if cmd.spawn().is_ok() {
-                    tracing::info!("[Piper TTS] Auto-spawned background neural speech runtime daemon.");
-                    break;
-                }
-            }
-        }
-        PIPER_SPAWNING.store(false, std::sync::atomic::Ordering::SeqCst);
-    });
-}
-
-fn spawn_kokoro_service_if_needed() {
-    spawn_piper_service_if_needed();
-}
-
 pub fn ensure_ollama_service_running() {
     tauri::async_runtime::spawn(async move {
         let is_running = match reqwest::Client::builder()
@@ -654,42 +658,58 @@ async fn get_ollama_status() -> Result<bool, String> {
 }
 
 #[tauri::command]
-async fn get_piper_status() -> Result<bool, String> {
-    let client = match reqwest::Client::builder()
-        .timeout(std::time::Duration::from_millis(1000))
-        .build()
-    {
-        Ok(c) => c,
-        Err(e) => return Err(e.to_string()),
-    };
-    let is_ok = match client.get("http://127.0.0.1:8880/v1/health").send().await {
-        Ok(r) => r.status().is_success(),
-        Err(_) => false,
-    };
-    Ok(is_ok)
+async fn get_piper_status(service: State<'_, voice::service::PiperService>) -> Result<bool, String> {
+    Ok(service.status().await.ready)
 }
 
 #[tauri::command]
-async fn get_kokoro_status() -> Result<bool, String> {
-    get_piper_status().await
+async fn get_kokoro_status(service: State<'_, voice::service::PiperService>) -> Result<bool, String> {
+    get_piper_status(service).await
+}
+
+#[tauri::command]
+fn get_speech_runtime_status(app: tauri::AppHandle) -> voice::runtime::RuntimeStatus {
+    voice::runtime::status(app.path().resource_dir().ok().as_deref())
+}
+
+#[tauri::command]
+async fn get_speech_service_status(service: State<'_, voice::service::PiperService>) -> Result<voice::service::ServiceStatus, String> {
+    Ok(service.status().await)
+}
+
+#[tauri::command]
+async fn retry_speech_service(app: tauri::AppHandle, service: State<'_, voice::service::PiperService>) -> Result<voice::service::ServiceStatus, String> {
+    service.ensure(app.path().resource_dir().ok().as_deref()).await?;
+    Ok(service.status().await)
+}
+
+#[tauri::command]
+fn piper_prepare(state: State<'_, AppState>) -> String {
+    state.piper_control.prepare()
 }
 
 #[tauri::command]
 async fn piper_speak(
+    request_id: String,
     text: String,
     style: Option<String>,
     speed: Option<f32>,
     state: State<'_, AppState>,
 ) -> Result<crate::voice::piper::PiperSpeakResult, String> {
-    let mut engine = state.piper.lock().await;
     let prosody = style.as_deref().map(crate::voice::piper::PiperProsodyStyle::parse);
-    engine.speak(&text, prosody, speed)
+    let Some(generation) = state.piper_control.begin_prepared(&request_id) else {
+        return Ok(crate::voice::piper::PiperSpeakResult {
+            success: false, cancelled: true, text, sample_count: 0,
+            sample_rate: 22050, duration_ms: 0,
+            style: prosody.unwrap_or_default().as_str().to_string(),
+        });
+    };
+    crate::voice::piper::speak_on_worker(state.piper.clone(), generation, text, prosody, speed).await
 }
 
 #[tauri::command]
-async fn piper_stop(state: State<'_, AppState>) -> Result<(), String> {
-    let mut engine = state.piper.lock().await;
-    engine.stop();
+fn piper_stop(state: State<'_, AppState>) -> Result<(), String> {
+    state.piper_control.stop();
     Ok(())
 }
 
@@ -709,18 +729,21 @@ async fn configure_piper(
     style: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<crate::voice::piper::PiperEngineStatus, String> {
-    let mut engine = state.piper.lock().await;
-    if let Some(s) = style {
-        engine.set_style(crate::voice::piper::PiperProsodyStyle::parse(&s));
-    }
-    if model_path.is_some() || tokens_path.is_some() || data_dir.is_some() {
-        engine.discover_and_load(
-            model_path.as_deref(),
-            tokens_path.as_deref(),
-            data_dir.as_deref(),
-        );
-    }
-    Ok(engine.get_status())
+    let engine = state.piper.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut engine = engine.blocking_lock();
+        if let Some(s) = style {
+            engine.set_style(crate::voice::piper::PiperProsodyStyle::parse(&s));
+        }
+        if model_path.is_some() || tokens_path.is_some() || data_dir.is_some() {
+            engine.discover_and_load(
+                model_path.as_deref(),
+                tokens_path.as_deref(),
+                data_dir.as_deref(),
+            );
+        }
+        engine.get_status()
+    }).await.map_err(|error| format!("Piper configuration worker failed: {error}"))
 }
 
 // ── UIA Perception Commands ───────────────────────────────────────────────────
@@ -1368,7 +1391,7 @@ async fn process_voice_utterance(
     mode: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<TurnResult, String> {
-    submit_utterance(utterance, mode, None, None, None, None, None, None, None, None, None, state).await
+    submit_utterance(utterance, mode, None, None, None, None, None, None, None, None, None, None, state).await
 }
 
 #[tauri::command]
@@ -1376,9 +1399,12 @@ async fn search_code(
     query: String,
     max_results: Option<usize>,
     literal: Option<bool>,
+    project_id: Option<String>,
+    state: State<'_, AppState>,
 ) -> Result<Vec<crate::agent::beast::Hit>, String> {
+    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
     tokio::task::spawn_blocking(move || {
-        let searcher = crate::agent::beast::BeastSearcher::new(".");
+        let searcher = crate::agent::beast::BeastSearcher::new(root);
         searcher.search(&query, max_results.unwrap_or(20), literal.unwrap_or(false))
     })
     .await
@@ -1389,9 +1415,12 @@ async fn search_code(
 async fn find_symbols(
     query: String,
     max_results: Option<usize>,
+    project_id: Option<String>,
+    state: State<'_, AppState>,
 ) -> Result<Vec<crate::agent::beast::SymbolHit>, String> {
+    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
     tokio::task::spawn_blocking(move || {
-        let searcher = crate::agent::beast::BeastSearcher::new(".");
+        let searcher = crate::agent::beast::BeastSearcher::new(root);
         searcher.find_symbols(&query, max_results.unwrap_or(30))
     })
     .await
@@ -1401,15 +1430,17 @@ async fn find_symbols(
 #[tauri::command]
 async fn rrf_search(
     query: String,
+    project_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<crate::agent::beast::Hit>, String> {
     if query.trim().is_empty() {
         return Ok(Vec::new());
     }
 
+    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
     let q = query.clone();
     let (code_hits, symbol_hits_raw) = tokio::task::spawn_blocking(move || {
-        let searcher = crate::agent::beast::BeastSearcher::new(".");
+        let searcher = crate::agent::beast::BeastSearcher::new(root);
         searcher.search_code_and_symbols(&q, 20, 20)
     })
     .await
@@ -1538,13 +1569,9 @@ pub fn hidden_cmd(prog: &str) -> std::process::Command {
 }
 
 #[tauri::command]
-fn review_diff() -> Result<serde_json::Value, String> {
-    let output_bytes = hidden_cmd("git")
-        .args(["diff", "HEAD"])
-        .output()
-        .map(|o| o.stdout)
-        .unwrap_or_default();
-    let raw_diff = String::from_utf8_lossy(&output_bytes);
+fn review_diff(project_id: Option<String>, state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
+    let raw_diff = agent::review::workspace_diff(&root, None)?;
     let diff_files = crate::agent::review::CodeReviewEngine::parse_git_diff(&raw_diff);
     let bundles = crate::agent::review::CodeReviewEngine::bundle_files(&diff_files);
     Ok(serde_json::json!({
@@ -1555,13 +1582,9 @@ fn review_diff() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn review_scan() -> Result<serde_json::Value, String> {
-    let output_bytes = hidden_cmd("git")
-        .args(["diff", "HEAD"])
-        .output()
-        .map(|o| o.stdout)
-        .unwrap_or_default();
-    let raw_diff = String::from_utf8_lossy(&output_bytes);
+fn review_scan(project_id: Option<String>, state: State<'_, AppState>) -> Result<serde_json::Value, String> {
+    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
+    let raw_diff = agent::review::workspace_diff(&root, None)?;
     let diff_files = crate::agent::review::CodeReviewEngine::parse_git_diff(&raw_diff);
     let findings = crate::agent::review::CodeReviewEngine::review_diff(&diff_files);
     Ok(serde_json::json!({
@@ -1571,10 +1594,12 @@ fn review_scan() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn code_chunk(path: String) -> Result<Vec<crate::agent::beast::CodeChunk>, String> {
+fn code_chunk(path: String, project_id: Option<String>, state: State<'_, AppState>) -> Result<Vec<crate::agent::beast::CodeChunk>, String> {
+    let root = project_id.as_deref().map(|id| agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, Some(id))).transpose()?;
+    let path = tools::resolve_inspection_file(&path, root.as_deref())?;
     let content = std::fs::read_to_string(&path).map_err(|e| format!("Read error: {}", e))?;
-    let searcher = crate::agent::beast::BeastSearcher::new(".");
-    Ok(searcher.chunk_file(&path, &content))
+    let searcher = crate::agent::beast::BeastSearcher::new(path.parent().ok_or("Source file folder is unavailable")?);
+    Ok(searcher.chunk_file(&path.to_string_lossy(), &content))
 }
 
 #[tauri::command]
@@ -2199,11 +2224,14 @@ fn init_project_git(path: String) -> Result<String, String> {
 }
 
 pub fn run() {
+    boot_trace::mark("process_entry");
+    boot_trace::mark("database_open_begin");
     let db = match Database::open_app_database() {
-        Ok(d) => Arc::new(Mutex::new(d)),
+        Ok(d) => { boot_trace::mark("database_open_complete"); Arc::new(Mutex::new(d)) },
         Err(error) => { eprintln!("FRIDAY cannot open its saved workspace: {error}. Existing data has been retained. Repair storage before restarting."); return; },
     };
 
+    boot_trace::mark("agent_config_begin");
     let mut glm_config = GlmConfig::default();
     if let Ok(db_guard) = db.lock() {
         if let Ok(Some(url)) = db_guard.get_setting("glm_base_url") {
@@ -2228,7 +2256,11 @@ pub fn run() {
         }
     }
 
+    boot_trace::mark("agent_config_complete");
+    boot_trace::mark("agent_core_begin");
     let agent = Arc::new(AgentCore::new(db.clone(), glm_config));
+    boot_trace::mark("agent_core_complete");
+    boot_trace::mark("native_state_begin");
     let places=Arc::new(places::NativePlaceService::new(db.clone()));
     let kernel = Arc::new(crate::agent::machine::HarnessKernel::with_mcp_client(
         agent.tools.mcp_client.clone(),
@@ -2245,13 +2277,20 @@ pub fn run() {
     scheduler.start();
 
     let skills = Arc::new(SkillRegistry::new(db.clone()));
-    let piper = Arc::new(tokio::sync::Mutex::new(crate::voice::piper::PiperEngine::new()));
+    let piper = crate::voice::piper::PiperEngine::new();
+    let piper_control = piper.control();
+    let piper = Arc::new(tokio::sync::Mutex::new(piper));
     let perception = Arc::new(crate::agent::perception::WindowsPerceptionEngine::new());
     let overwatch = Arc::new(crate::agent::overwatch::OverwatchManager::new());
     let legion = Arc::new(crate::agent::legion::IronLegionSwarm::new());
     let episodic = Arc::new(crate::memory::episodic::EpisodicContextEngine::new(db));
-    spawn_kokoro_service_if_needed();
-    tauri::Builder::default()
+    boot_trace::mark("native_state_complete");
+    boot_trace::mark("tauri_builder_begin");
+    let page_trace = boot_trace::mark as fn(&str);
+    let setup_trace = boot_trace::mark as fn(&str);
+    let speech_trace = boot_trace::mark as fn(&str);
+    let app = tauri::Builder::default()
+        .manage(voice::service::PiperService::default())
         .manage(window_mode::WindowModeState::default())
         .manage(browser_session::BrowserSessions::default())
         .manage(business_search::ResearchControls::default())
@@ -2264,6 +2303,7 @@ pub fn run() {
             scheduler,
             skills,
             piper,
+            piper_control,
             perception,
             overwatch,
             legion,
@@ -2354,14 +2394,23 @@ pub fn run() {
             places::cancel_place_request,
             confirm_plan,
             cancel_run,
+            inspect_run_recovery,
+            get_recovery_inbox,
+            reconcile_run_action,
+            continue_recovered_run,
+            cancel_request,
+            stop_all,
             cancel_plan,
             workspace_commands::workspace_snapshot,
             creative_commands::creative_list,
             creative_commands::creative_save,
             creative_commands::creative_asset_put,
             creative_commands::creative_asset_get,
+            creative_commands::creative_asset_remove,
             workspace_commands::workspace_select,
             workspace_commands::get_message_context,
+            workspace_commands::get_thread_tool_history,
+            desktop_apps::desktop_app_inventory,
             workspace_commands::save_explicit_preference,
             workspace_commands::capture_webpage,
             workspace_commands::capture_text_file,
@@ -2377,6 +2426,7 @@ pub fn run() {
             workspace_commands::workspace_agenda,
             workspace_commands::get_run_history,
             workspace_commands::get_run_events,
+            workspace_commands::get_request_run,
             workspace_commands::get_run_receipt,
 workspace_commands::get_reconcile_actions,
 
@@ -2390,6 +2440,9 @@ workspace_commands::get_reconcile_actions,
             health::get_resource_sample,
             start_mic_capture,
             get_speech_status,
+            get_speech_runtime_status,
+            get_speech_service_status,
+            retry_speech_service,
             stop_mic_capture,
             finish_mic_capture,
             get_audio_rms,
@@ -2403,6 +2456,9 @@ workspace_commands::get_reconcile_actions,
             browser_session::open_browser_session,
             browser_session::list_browser_sessions,
             browser_session::read_browser_session,
+            browser_session::choose_browser_upload,
+            browser_session::audit_browser_delivery,
+            browser_session::resize_browser_delivery,
             delete_fact,
             get_audit_log,
             get_threads,
@@ -2431,6 +2487,7 @@ log_frontend_error,
             get_piper_status,
             get_ollama_status,
             piper_speak,
+            piper_prepare,
             piper_stop,
             get_piper_engine_status,
             configure_piper,
@@ -2510,6 +2567,11 @@ log_frontend_error,
             read_project_file,
             workbench_commands::workbench_read_bytes,
             workbench_commands::workbench_choose_files,
+            workspace_terminal::workspace_terminal_list,
+            workspace_terminal::workspace_terminal_read,
+            workspace_terminal::workspace_terminal_input,
+            workspace_terminal::workspace_terminal_resize,
+            workspace_terminal::workspace_terminal_stop,
             extensions::extension_list,
             mcp_host::mcp_list,
             mcp_host::mcp_save,
@@ -2517,6 +2579,29 @@ log_frontend_error,
             mcp_host::mcp_connect,
             mcp_host::mcp_disconnect,
             mcp_host::mcp_registry,
+            mcp_host::mcp_read_resource,
+            mcp_host::mcp_get_prompt,
+            mcp_runtime::mcp_runtime_inventory,
+            mcp_host::mcp_oauth_start,
+            mcp_host::mcp_oauth_status,
+            mcp_host::mcp_oauth_cancel,
+            mcp_host::mcp_oauth_signout,
+            mcp_host::mcp_oauth_open,
+            project_knowledge::project_knowledge_search,
+            project_knowledge::project_knowledge_cancel,
+            project_knowledge::project_knowledge_read,
+            client_acquisition::list_client_leads,
+            client_acquisition::save_client_lead,
+            client_acquisition::delete_client_lead,
+            client_acquisition::save_client_follow_up,
+            client_quotations::list_client_quotations,
+            client_quotations::create_client_quotation,
+            website_caretaker::caretaker_load,
+            website_caretaker::caretaker_save,
+            website_caretaker::caretaker_schedule,
+            better_tstack::attach_generated_website,
+            website_preview::website_preview_status,
+            website_preview::website_preview_stop,
             extensions::extension_save,
             extensions::extension_read_source,
             write_project_file,
@@ -2530,12 +2615,32 @@ log_frontend_error,
             ];
             handler(invoke)
         })
-        .setup(|app| {
+        .on_page_load(move |_webview, payload| {
+            let phase = match payload.event() {
+                tauri::webview::PageLoadEvent::Started => "webview_load_started",
+                tauri::webview::PageLoadEvent::Finished => "webview_load_finished",
+            };
+            page_trace(phase);
+        })
+        .setup(move |app| {
+            setup_trace("setup_begin");
+            let speech_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                speech_trace("speech_initialize_begin");
+                let resources = speech_app.path().resource_dir().ok();
+                if let Err(error) = speech_app.state::<voice::service::PiperService>().ensure(resources.as_deref()).await {
+                    speech_trace("speech_initialize_failed");
+                    tracing::warn!("Local speech startup: {error}");
+                } else {
+                    speech_trace("speech_initialize_complete");
+                }
+            });
             let state = app.state::<AppState>();
             if let Ok(mut handle) = state.agent.app.lock() { *handle = Some(app.handle().clone()); }
             state.audio_capture.set_app_handle(app.handle().clone());
             state.scheduler.set_app_handle(app.handle().clone())?;
             live_activities::start_clock(state.agent.db.clone(), app.handle().clone());
+            setup_trace("runtime_background_tasks_started");
 
             #[cfg(target_os = "windows")]
             {
@@ -2546,6 +2651,7 @@ log_frontend_error,
                     let _ = main_window.set_focus();
                 }
             }
+            setup_trace("main_window_shown");
 
             // Windows System Tray Icon setup
             if let Ok(quit_i) = MenuItem::with_id(app, "quit", "Quit FRIDAY", true, None::<&str>) {
@@ -2627,8 +2733,17 @@ log_frontend_error,
             }
 
             tracing::info!("FRIDAY core runtime ready.");
+            setup_trace("setup_complete");
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running friday application");
+        .build(tauri::generate_context!())
+        .expect("error while building friday application");
+    boot_trace::mark("tauri_build_complete");
+    app.run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                workspace_terminal::stop_on_exit();
+                app.state::<AppState>().audio_capture.shutdown();
+                app.state::<voice::service::PiperService>().stop_on_exit();
+            }
+        });
 }

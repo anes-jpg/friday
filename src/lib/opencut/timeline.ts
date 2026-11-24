@@ -2,6 +2,7 @@ import { computeGroupResize } from "./compute-resize"
 import { resolveTimelineSnap } from "./snapping"
 import { mediaTime, mediaTimeFromSeconds, roundFrameTicks, type MediaTime, TICKS_PER_SECOND } from "./time"
 import { flattenTracks, clipSchema, type SceneTracks, type TimelineElement, type TimelineTrack } from "./types"
+import { VIDEO_MAX_SECONDS } from "./limits"
 
 /** FRIDAY adapter for OpenCut Classic SceneTracks and snapshot/split commands.
  * Split preserves the upstream trimStart + duration + trimEnd source invariant.
@@ -37,7 +38,7 @@ export function trimClip(tracks:SceneTracks,id:string,side:"left" | "right",delt
   const others=track.elements.filter(c=>c.id !== id)
   const left=others.filter(c=>c.startTime+c.duration <= clip.startTime).map(c=>c.startTime+c.duration),right=others.filter(c=>c.startTime >= clip.startTime+clip.duration).map(c=>c.startTime)
   const member={trackId:track.id,elementId:clip.id,startTime:mediaTime({ticks:clip.startTime}),duration:mediaTime({ticks:clip.duration}),trimStart:mediaTime({ticks:clip.trimStart}),trimEnd:mediaTime({ticks:clip.trimEnd}),
-    sourceDuration:clip.sourceDuration === undefined ? undefined:mediaTime({ticks:clip.sourceDuration}),leftNeighborBound:left.length ? mediaTime({ticks:Math.max(...left)}):null,rightNeighborBound:mediaTime({ticks:Math.min(120*TICKS_PER_SECOND,...right)})}
+    sourceDuration:clip.sourceDuration === undefined ? undefined:mediaTime({ticks:clip.sourceDuration}),leftNeighborBound:left.length ? mediaTime({ticks:Math.max(...left)}):null,rightNeighborBound:mediaTime({ticks:Math.min(VIDEO_MAX_SECONDS*TICKS_PER_SECOND,...right)})}
   const result=computeGroupResize({members:[member],side,deltaTime:mediaTime({ticks:Math.round(delta)}),fps:{numerator:fps,denominator:1}})
   return updateClip(tracks,id,c=>({...c,...result.updates[0].patch}))
 }
@@ -49,7 +50,7 @@ export function moveClip(tracks:SceneTracks,id:string,time:number,fps:number,sna
   const track=flattenTracks(tracks).find(t=>t.elements.some(c=>c.id === id)),clip=track?.elements.find(c=>c.id === id)
   if(!track || !clip)throw new Error("Select a clip")
   const next=updateTrack(tracks,track.id,t=>({...t,elements:t.elements.filter(c=>c.id !== id)}))
-  return insertClip(next,track.id,{...clip,startTime:Math.min(120*TICKS_PER_SECOND-clip.duration,start)})
+  return insertClip(next,track.id,{...clip,startTime:Math.min(VIDEO_MAX_SECONDS*TICKS_PER_SECOND-clip.duration,start)})
 }
 export function newClip(type:TimelineElement["type"],name:string,seconds:number,start:MediaTime,mediaId?:string):TimelineElement {
   return clipSchema.parse({id:crypto.randomUUID(),type,name:name.slice(0,120),mediaId,startTime:start,duration:mediaTimeFromSeconds({seconds}),trimStart:0,trimEnd:0,...(type === "video" || type === "audio" ? {sourceDuration:mediaTimeFromSeconds({seconds})}:{}),params:{text:type === "text" ? "Your title":"",...(type === "text" ? {x:160,y:160,width:960,height:160}:{})}})

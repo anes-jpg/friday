@@ -86,10 +86,12 @@ class CompanionProtocol:
         if len(device["seen"]) >= 256:
             raise ValueError("Pair again to start a new companion session.")
         device["seen"].add(request_id)
+        started = int(self.clock() * 1000)
         device["session"] = {"requestId": request_id, "busy": True, "confirmation": None,
+            "startedAtMs": started,
             "sequence": 0, "terminal": False,
             "utterance": {"heard": {"transcript": text.strip(), "isFinal": True}, "plan": [],
-                "doing": {"activeStep": "Queued on desktop"}, "result": None}}
+                "doing": {"activeStep": "Queued on desktop", "startedAtMs": started, "elapsedMs": 0}, "result": None}}
         return True
 
     def control(self, device, request_id, action, confirmation_id=None, confirmation=None, receipt=None):
@@ -145,5 +147,5 @@ class CompanionProtocol:
             session["confirmation"] = None
             started = session.setdefault("startedAtMs", payload.get("timestamp", int(self.clock() * 1000)))
             utterance["doing"] = {"activeStep": detail.get("message", "Working on desktop"),
-                "elapsedMs": max(0, int(self.clock() * 1000) - started)}
+                "startedAtMs": started, "elapsedMs": max(0, int(self.clock() * 1000) - started)}
         return True

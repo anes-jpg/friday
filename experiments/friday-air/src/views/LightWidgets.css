@@ -1,0 +1,186 @@
+.light-widgets {
+  container: light-widgets / inline-size;
+  min-width: 0;
+  color: var(--light-text, #282d37);
+  font: 14px/1.45 "Segoe UI Variable", "Segoe UI", sans-serif;
+}
+.light-widgets button,
+.light-widgets input,
+.light-widgets textarea { font: inherit; }
+.light-widgets button { cursor: pointer; transition: transform 180ms cubic-bezier(.22,1,.36,1), opacity 180ms cubic-bezier(.22,1,.36,1); }
+.light-widgets button:active:not(:disabled) { transform: translateY(1px); }
+.light-widgets button:disabled { opacity: .45; cursor: default; }
+.light-widgets button:focus-visible,
+.light-widgets input:focus-visible,
+.light-widgets textarea:focus-visible { outline: 2px solid var(--light-accent, #7058ca); outline-offset: 3px; }
+.light-widgets button,
+.light-widgets input,
+.light-widgets textarea { -webkit-tap-highlight-color: transparent; }
+.light-widgets svg { flex-shrink: 0; }
+.light-widgets .light-widgets-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 18px; }
+.light-widgets .light-widgets-heading h2 { margin: 0 0 3px; font-size: 18px; line-height: 1.35; font-weight: 600; letter-spacing: -.02em; }
+.light-widgets .light-widgets-heading p { margin: 0; color: var(--light-muted, #626b78); font-size: 12px; line-height: 1.4; }
+.light-widgets .light-widget-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; min-width: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--light-muted, #626b78); }
+.light-widgets .light-widget-icon:hover:not(:disabled) { background: #282d3709; color: var(--light-text, #282d37); }
+.light-widgets .light-widget-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px; }
+.light-widgets .light-widget-slot { grid-column: 1/-1; min-width: 0; }
+.light-widgets .light-widget-slot-clock,
+.light-widgets .light-widget-slot-focus { grid-column: auto; }
+.light-widgets .light-widget { height: 100%; padding: 16px; border: 1px solid var(--light-border, #e4e7ec); border-radius: 16px; background: var(--light-surface, #fff); box-shadow: 0 3px 12px -9px #25334a24; }
+.light-widgets .light-widget > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; margin: 0 0 13px; }
+.light-widgets .light-widget > header h3 { margin: 0; color: var(--light-text, #282d37); font-size: 14px; line-height: 1.35; font-weight: 600; }
+.light-widgets .light-widget > header > .light-widget-icon { margin: -6px -7px -6px 0; }
+.light-widgets .light-widget > header > svg { color: #85764e; }
+.light-widgets .light-widget-caption { color: var(--light-muted, #626b78); font-size: 12px; }
+.light-widgets .light-widget-clock { padding: 15px 13px; }
+.light-widgets .light-widget-clock > header,
+.light-widgets .light-widget-focus > header { margin-bottom: 9px; }
+.light-widgets .light-widget-clock > header h3,
+.light-widgets .light-widget-focus > header h3 { color: #56615e; font-size: 12px; font-weight: 500; }
+.light-widgets .light-widget-clock-time,
+.light-widgets .light-focus-time { display: block; font-size: 33px; font-weight: 500; line-height: 1.2; letter-spacing: -.055em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.light-widgets .light-widget-clock p { margin: 10px 0 1px; font-size: 12px; font-weight: 500; }
+.light-widgets .light-widget-focus { padding: 15px 13px; background: #edf4ea; border-color: #dde7d9; }
+.light-widgets .light-focus-time { color: #334d36; }
+.light-widgets .light-focus-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 4px -3px -3px; }
+.light-widgets .light-focus-actions .light-widget-icon { width: 36px; min-width: 36px; color: #425d45; }
+.light-widgets .light-focus-actions .light-widget-icon:first-child { background: #ffffff9c; }
+.light-widgets .light-focus-actions .light-widget-icon.is-running { background: var(--light-accent, #7058ca); color: #fff; }
+.light-widgets .light-focus-actions > span { width: 100%; padding-left: 6px; margin-top: 1px; color: #53654e; font-size: 11px; line-height: 1.3; }
+.light-widgets .light-widget-agenda { background: #eef4fc; border-color: #dfe8f3; }
+.light-widgets .light-widget-agenda-date { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: -5px -6px 9px 0; }
+.light-widgets .light-widget-agenda-date > span { font-size: 12px; color: #556475; }
+.light-widgets .light-widget-agenda-date > div { display: flex; gap: 0; }
+.light-widgets .light-widget-agenda-date .light-widget-icon { min-width: 30px; width: 30px; height: 32px; }
+.light-widgets .light-widget-week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 3px; padding-bottom: 14px; border-bottom: 1px solid #dce5f0; }
+.light-widgets .light-widget-week button { display: grid; gap: 6px; min-width: 0; padding: 8px 1px; border: 1px solid transparent; border-radius: 8px; background: none; text-align: center; color: #4d5d70; }
+.light-widgets .light-widget-week button > span { font-size: 10px; line-height: 1; font-weight: 400; }
+.light-widgets .light-widget-week button > strong { font-size: 13px; line-height: 1.2; font-weight: 500; }
+.light-widgets .light-widget-week button[data-today="true"] { border-color: #b9c8dc; }
+.light-widgets .light-widget-week button[aria-pressed="true"] { color: #fff; background: #3e526e; border-color: #3e526e; }
+.light-widgets .light-reminder-list { display: grid; gap: 10px; padding-top: 14px; max-height: 195px; overflow: auto; scrollbar-width: thin; }
+.light-widgets .light-reminder { display: grid; grid-template-columns: auto minmax(0,1fr) 26px; align-items: start; gap: 10px; }
+.light-widgets .light-reminder time { padding-top: 3px; font-size: 12px; font-variant-numeric: tabular-nums; color: #526278; }
+.light-widgets .light-reminder-title { min-width: 0; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; font-size: 13px; line-height: 1.5; text-align: left; overflow-wrap: anywhere; }
+.light-widgets .light-reminder-title:hover { text-decoration: underline; }
+.light-widgets .light-reminder .light-widget-icon { min-width: 26px; width: 26px; height: 27px; margin-right: -5px; }
+.light-widgets .light-widget-empty { margin: 0; font-size: 12px; line-height: 1.6; color: var(--light-muted, #626b78); }
+.light-widgets .light-widget-count { display: grid; place-items: center; min-width: 23px; padding: 1px 6px; border: 1px solid #e6e9ed; border-radius: 6px; color: #697382; font-size: 12px; }
+.light-widgets .light-widget-tasks { display: grid; gap: 9px; max-height: 238px; overflow: auto; scrollbar-width: thin; }
+.light-widgets .light-widget-task { display: flex; align-items: flex-start; gap: 4px; }
+.light-widgets .light-widget-task label { display: flex; align-items: flex-start; gap: 10px; flex: 1; min-width: 0; padding: 4px 0; cursor: pointer; }
+.light-widgets .light-widget-task input { flex-shrink: 0; width: 15px; height: 15px; margin: 3px 0 0; accent-color: #58666c; cursor: pointer; }
+.light-widgets .light-widget-task label > span { font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.light-widgets .light-widget-task.is-done label > span { color: #79816f; text-decoration: line-through; }
+.light-widgets .light-widget-task > .light-widget-icon { width: 27px; min-width: 27px; height: 30px; margin-right: -6px; opacity: .65; }
+.light-widgets .light-widget-task-form { display: flex; align-items: center; gap: 4px; padding: 4px 0 0; margin-top: 12px; border-top: 1px solid var(--light-border, #e4e7ec); }
+.light-widgets .light-widget-task-form input { width: 100%; flex: 1; min-width: 0; padding: 7px 0; border: 0; border-radius: 4px; color: var(--light-text, #282d37); background: none; font-size: 13px; }
+.light-widgets .light-widget-task-form input::placeholder { color: #737d89; }
+.light-widgets .light-widget-task-form .light-widget-icon { margin-right: -6px; }
+.light-widgets .light-widget-note { background: #fff5d8; border-color: #f0e3b9; }
+.light-widgets .light-widget-note textarea { display: block; width: 100%; min-height: 96px; max-height: 260px; padding: 2px 0; resize: vertical; border: 0; border-radius: 4px; background: transparent; color: #544b35; font-size: 14px; line-height: 1.65; }
+.light-widgets .light-widget-note textarea::placeholder { color: #786f58; }
+.light-widgets .light-widget-note-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 9px; padding-top: 10px; margin-top: 3px; border-top: 1px solid #e8dcb7; }
+.light-widgets .light-widget-note-footer > span { color: #706344; font-size: 11px; }
+.light-widgets .light-widget-note-footer button { display: flex; align-items: center; gap: 6px; padding: 6px 0; border: 0; border-radius: 4px; color: #54482b; background: none; font-size: 12px; font-weight: 500; }
+.light-widgets .light-widget-row-list { display: grid; gap: 14px; }
+.light-widgets .light-widget-file-row,
+.light-widgets .light-widget-resume { display: flex; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--light-text, #282d37); text-align: left; }
+.light-widgets .light-widget-file-row:hover,
+.light-widgets .light-widget-resume:hover { background: #f5f6f8; }
+.light-widgets .light-widget-row-icon { display: grid; place-items: center; width: 34px; height: 38px; flex-shrink: 0; border: 1px solid #e8ebef; border-radius: 8px; background: #f6f7f9; color: #6a7685; }
+.light-widgets .light-widget-file-row > span:nth-child(2),
+.light-widgets .light-widget-resume > span:nth-child(2) { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.light-widgets .light-widget-file-row strong,
+.light-widgets .light-widget-resume strong { display: block; font-size: 13px; line-height: 1.35; font-weight: 500; overflow-wrap: anywhere; }
+.light-widgets .light-widget-file-row small,
+.light-widgets .light-widget-resume small { color: var(--light-muted, #626b78); font-size: 12px; line-height: 1.4; }
+.light-widgets .light-widget-file-row > svg:last-child,
+.light-widgets .light-widget-resume > svg:last-child { color: #778290; width: 14px; }
+.light-widgets .light-widget-resume > .light-widget-row-icon { background: #f1eff7; border-color: #e5e1ef; color: #6e6385; }
+.light-widgets .light-widgets-error { margin: 0 0 14px; padding: 12px; border: 1px solid #e2cfc1; border-radius: 8px; background: #fcf3ec; color: #7b5032; font-size: 12px; line-height: 1.6; }
+.light-widgets .light-widgets-empty { display: grid; justify-items: center; gap: 12px; padding: 28px 15px; border: 1px dashed #ccd2dc; border-radius: 16px; color: var(--light-muted, #626b78); }
+.light-widgets .light-widgets-empty p { margin: 0; }
+.light-widgets .light-widgets-empty button { border: 1px solid #d5dce5; border-radius: 8px; padding: 8px 12px; background: white; color: #394454; font-size: 13px; }
+
+.light-widgets-modal { color: var(--light-text, #282d37); font: 14px/1.5 "Segoe UI Variable", "Segoe UI", sans-serif; }
+.light-widgets-modal button,
+.light-widgets-modal input { font: inherit; }
+.light-widgets-modal button { cursor: pointer; }
+.light-widgets-modal button:disabled { opacity: .4; cursor: default; }
+.light-widgets-modal button:focus-visible,
+.light-widgets-modal input:focus-visible { outline: 2px solid var(--light-accent, #7058ca); outline-offset: 3px; }
+.light-widgets-modal .light-widget-customize-list { display: grid; gap: 5px; margin-top: 23px; }
+.light-widgets-modal .light-widget-customize-list > div { display: flex; align-items: center; gap: 3px; min-height: 44px; padding: 3px 0; border-bottom: 1px solid #eef0f3; }
+.light-widgets-modal .light-widget-customize-list label { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; margin: 0; font-size: 14px; line-height: 1.4; cursor: pointer; }
+.light-widgets-modal .light-widget-customize-list input { width: 16px; height: 16px; flex-shrink: 0; margin: 0; accent-color: #525e71; }
+.light-widgets-modal .light-widget-modal-icon { display: grid; place-items: center; width: 36px; height: 36px; flex-shrink: 0; padding: 0; border: 0; border-radius: 8px; background: #f3f5f8; color: #667185; }
+.light-widgets-modal .light-widget-modal-icon:hover:not(:disabled) { background: #e9edf3; }
+.light-widgets-modal .light-widget-modal-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 24px; }
+.light-widgets-modal .light-widget-modal-actions > button,
+.light-widgets-modal .light-widget-modal-primary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 9px 14px; border: 1px solid #dce1e8; border-radius: 8px; background: #fff; color: #3f4a59; font-size: 13px; }
+.light-widgets-modal .light-widget-modal-actions > .light-widget-modal-primary,
+.light-widgets-modal .light-widget-modal-primary { border-color: #3e4755; background: #3e4755; color: #fff; }
+.light-widgets-modal .light-widget-reminder-form { display: grid; gap: 18px; margin-top: 24px; }
+.light-widgets-modal .light-widget-reminder-form label { display: grid; gap: 8px; min-width: 0; font-size: 13px; }
+.light-widgets-modal .light-widget-reminder-form input { min-width: 0; width: 100%; height: 40px; padding: 8px 10px; border: 1px solid #dce2e9; border-radius: 8px; background: #fff; color: #303846; font-size: 14px; }
+.light-widgets-modal .light-widget-reminder-form > div { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 15px; }
+.light-widgets-modal .light-widget-reminder-form > button { justify-self: end; }
+.light-widgets-modal .light-widget-file-preview { padding: 18px; margin-top: 24px; border: 1px solid #e3e7ed; border-radius: 8px; background: #f7f8fa; max-height: 48dvh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.8 Consolas, monospace; color: #3f4857; }
+.light-widgets-modal .light-widget-routine-steps { display: grid; gap: 20px; padding: 0; margin: 28px 0 24px; list-style: none; }
+.light-widgets-modal .light-widget-routine-steps li { display: flex; align-items: flex-start; gap: 13px; }
+.light-widgets-modal .light-widget-routine-steps li > span { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border: 1px solid #dde2e9; border-radius: 8px; background: #f5f7fa; color: #727e8e; font-size: 12px; }
+.light-widgets-modal .light-widget-routine-steps li[data-state="active"] > span { color: #fff; background: var(--light-accent, #7058ca); border-color: var(--light-accent, #7058ca); }
+.light-widgets-modal .light-widget-routine-steps li[data-state="complete"] > span { color: #475b46; background: #edf3e9; border-color: #e0e8dc; }
+.light-widgets-modal .light-widget-routine-steps strong { display: block; padding-top: 3px; font-size: 14px; font-weight: 500; }
+.light-widgets-modal .light-widget-routine-steps p { margin: 6px 0 0; font-size: 12px; line-height: 1.6; color: #626d7c; }
+.light-widgets-modal .light-widget-routine-status { padding: 12px 14px; border: 1px solid #e5e8ee; border-radius: 8px; background: #f6f7f9; font-size: 12px; line-height: 1.6; color: #667180; }
+
+@container light-widgets (max-width: 270px) {
+  .light-widgets .light-widgets-heading { align-items: flex-start; }
+  .light-widgets .light-widgets-heading p { max-width: 170px; }
+  .light-widgets .light-widget-grid { gap: 11px; }
+  .light-widgets .light-widget { padding: 14px 12px; }
+  .light-widgets .light-widget-clock,
+  .light-widgets .light-widget-focus { padding: 13px 10px; }
+  .light-widgets .light-widget-clock-time,
+  .light-widgets .light-focus-time { font-size: 28px; }
+  .light-widgets .light-widget-week { gap: 1px; }
+  .light-widgets .light-widget-week button { padding-inline: 0; }
+  .light-widgets .light-widget-week button > strong { font-size: 12px; }
+  .light-widgets .light-reminder { grid-template-columns: auto minmax(0,1fr) 23px; gap: 7px; }
+  .light-widgets .light-reminder-title,
+  .light-widgets .light-widget-task label > span { font-size: 13px; }
+  .light-widgets .light-widget-file-row,
+  .light-widgets .light-widget-resume { gap: 9px; }
+  .light-widgets .light-widget-row-icon { width: 30px; }
+  .light-widgets .light-widget-file-row > svg:last-child { display: none; }
+  .light-widgets .light-widget-file-row strong { font-size: 13px; }
+}
+
+@media (max-width: 650px) {
+  .light-widgets .light-widget { padding: 17px 15px; }
+  .light-widgets .light-widget-grid { gap: 15px; }
+  .light-widgets .light-widget-clock,
+  .light-widgets .light-widget-focus { padding: 16px 12px; }
+  .light-widgets .light-widget > header h3 { font-size: 15px; }
+  .light-widgets .light-widget-clock > header h3,
+  .light-widgets .light-widget-focus > header h3 { font-size: 12px; }
+  .light-widgets .light-widget-task label > span,
+  .light-widgets .light-reminder-title { font-size: 14px; }
+  .light-widgets .light-widget-file-row,
+  .light-widgets .light-widget-resume { min-height: 48px; }
+  .light-widgets .light-widget-icon { min-width: 40px; width: 40px; height: 40px; }
+  .light-widgets .light-widget-task > .light-widget-icon,
+  .light-widgets .light-reminder .light-widget-icon { min-width: 28px; width: 28px; }
+  .light-widgets .light-widget-week button { min-height: 51px; }
+  .light-widgets-modal .light-widget-customize-list > div { min-height: 50px; }
+  .light-widgets-modal .light-widget-modal-icon { width: 40px; height: 44px; }
+  .light-widgets-modal .light-widget-modal-actions > button,
+  .light-widgets-modal .light-widget-modal-primary { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .light-widgets *,
+  .light-widgets-modal * { transition-duration: 0s !important; animation: none !important; }
+}

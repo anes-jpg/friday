@@ -1,0 +1,33 @@
+{
+  "name": "friday-desktop-operator-v1-0-site",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm -r dev",
+    "build": "pnpm -r --if-present build",
+    "check-types": "pnpm -r check-types",
+    "dev:web": "pnpm --filter web dev",
+    "dev:server": "pnpm --filter server dev",
+    "db:push": "pnpm --filter @friday-desktop-operator-v1-0-site/db db:push",
+    "db:studio": "pnpm --filter @friday-desktop-operator-v1-0-site/db db:studio",
+    "db:generate": "pnpm --filter @friday-desktop-operator-v1-0-site/db db:generate",
+    "db:migrate": "pnpm --filter @friday-desktop-operator-v1-0-site/db db:migrate",
+    "env:generate": "varlock codegen --path ./apps/web/ && varlock codegen --path ./apps/server/ && varlock codegen --path ./packages/db/",
+    "postinstall": "varlock codegen --path ./apps/web/ && varlock codegen --path ./apps/server/ && varlock codegen --path ./packages/db/",
+    "auth:generate": "cd apps/server && pnpm run auth:generate"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@friday-desktop-operator-v1-0-site/config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "varlock": "catalog:"
+  },
+  "packageManager": "pnpm@11.9.0"
+}

@@ -11,6 +11,18 @@ describe("business discovery to website project", () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) })
   })
   afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock("../src/lib/ipc") })
+  it("keeps approved snapshots isolated from deselected business sources and old kits", async () => {
+    const { websiteImplementationSourceIds } = await import("../src/lib/business-workflow")
+    const { useDailyWork, newCapture } = await import("../src/lib/daily-work")
+    useDailyWork.setState({ captures: [
+      newCapture({ id: "atlas-business-source", projectId: "atlas", title: "Deselected listing", text: "Outdated contacts" }),
+      newCapture({ id: "atlas-builder-kit", projectId: "atlas", title: "Old brief", text: "Superseded requirements" }),
+      newCapture({ id: "other-business-source", projectId: "other", title: "Another client", text: "Unrelated information" }),
+      newCapture({ id: "approved-copy", projectId: "atlas", title: "Approved snapshot", text: "Reviewed pages and selected evidence" }),
+    ] })
+    expect(websiteImplementationSourceIds("atlas", "approved-copy", "approved-snapshot")).toEqual(["approved-copy"])
+    expect(websiteImplementationSourceIds("atlas", "atlas-builder-kit")).toEqual(["atlas-business-source", "atlas-builder-kit"])
+  })
   it("excludes transit, distinguishes unverified map labels, and filters sourced website/contact metadata", async () => {
     const { filterBusinesses, businessWebsiteStatus } = await import("../src/lib/business-workflow")
     const listed = { ...business, id: "node/43", tags: { shop: "hairdresser", "contact:website": "atlas.example", "contact:email": "hello@atlas.example" } }
@@ -20,6 +32,18 @@ describe("business discovery to website project", () => {
     expect(filterBusinesses([business, listed, label, station], "all", false)).toHaveLength(3)
     expect(filterBusinesses([business, listed, label, station], "not-listed", true)).toEqual([business])
     expect(filterBusinesses([business, listed], "listed", true)).toEqual([listed])
+  })
+  it("sorts leads by distance, usable listed website, contact details, or name without mutating results", async () => {
+    const { sortBusinessPlaces } = await import("../src/lib/business-workflow")
+    const near = { ...business, id: "near", name: "Café Near", lng: 3.0501, tags: { amenity: "cafe" } }
+    const contact = { ...business, id: "contact", name: "Café Contact", lng: 3.052, tags: { amenity: "cafe", email: "hello@example.test" } }
+    const website = { ...business, id: "website", name: "Café Web", lng: 3.08, tags: { amenity: "cafe", website: "https://example.test" } }
+    const input = [website, contact, near]
+    expect(sortBusinessPlaces(input, "nearest", [3.05, 36.75]).map(item => item.id)).toEqual(["near", "contact", "website"])
+    expect(sortBusinessPlaces(input, "website", [3.05, 36.75]).map(item => item.id)).toEqual(["website", "near", "contact"])
+    expect(sortBusinessPlaces(input, "contact", [3.05, 36.75]).map(item => item.id)).toEqual(["contact", "near", "website"])
+    expect(sortBusinessPlaces(input, "name", [3.05, 36.75]).map(item => item.id)).toEqual(["contact", "near", "website"])
+    expect(input.map(item => item.id)).toEqual(["website", "contact", "near"])
   })
   it("rejects unsafe websites and preserves missing fields as unknown source observations", async () => {
     const { businessBrief, businessWebsite } = await import("../src/lib/business-workflow")
@@ -77,11 +101,12 @@ describe("business discovery to website project", () => {
     const { useProjects, flushProjects } = await import("../src/lib/projects")
     const first = await createWebsiteProject(business, options)
     const source = useDailyWork.getState().captures.find(capture => capture.id === first.sourceId)
+    expect(first.project.tags).toContain("builder:bts-business")
     useProjects.getState().saveProject({ ...first.project, directive: "Owner's custom brief" }); await flushProjects()
     const verified = { ...business, details: { phone: { value: "+213 555 000 000", sourceUrl: "https://atlas.example/contact", fetchedAt: Date.now(), provider: "website" as const } } }
     const updated = await createWebsiteProject(verified, { ...options, recipe: "react" })
     expect(updated.project.directive).toBe("Owner's custom brief")
-    expect(updated.project.tags).toContain("builder:portable")
+    expect(updated.project.tags).toContain("builder:bts-business")
     expect(updated.sourceIds).toContain(first.sourceId)
     expect(updated.sourceId).toBe(`${first.project.id}-business-verified`)
     expect(useDailyWork.getState().captures.find(capture => capture.id === first.sourceId)).toEqual(source)

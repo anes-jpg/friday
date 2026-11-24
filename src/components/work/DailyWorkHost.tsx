@@ -1,27 +1,19 @@
 import { useEffect, useState } from "react"
 import { useDailyWork } from "@/lib/daily-work"
-import { useProjects } from "@/lib/projects"
 import { useFriday } from "@/lib/store"
 import { invokeCommand, isDesktop } from "@/lib/ipc"
 import { QuickCapture } from "./QuickCapture"
 import { WorkspaceSearch } from "./WorkspaceSearch"
 import { RoutineEditor } from "./RoutineEditor"
 import { ReminderEditor } from "@/surfaces/console/ReminderEditor"
+import { restoreLaunchView } from "@/lib/launch-view"
 
 export function DailyWorkHost() {
   const { preferences, ready, reminderDraft } = useDailyWork()
   const [shortcutError, setShortcutError] = useState<string | null>(null)
   useEffect(() => {
     let disposed = false
-    void (async () => {
-      await useProjects.getState().hydrate()
-      await useDailyWork.getState().hydrate()
-      if (disposed || !useDailyWork.getState().ready) return
-      const saved = useDailyWork.getState().preferences
-      sessionStorage.setItem("friday-work-view", saved.restoreView ? saved.previousWorkView : "today")
-      useFriday.getState().setTab(saved.restoreView ? saved.previousView : "projects")
-      useDailyWork.setState({ launchReady: true })
-    })()
+    void restoreLaunchView(() => disposed).catch(failure => setShortcutError(`Saved launch view could not be restored: ${String(failure)}`))
     return () => { disposed = true }
   }, [])
   useEffect(() => {

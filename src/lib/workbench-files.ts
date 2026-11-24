@@ -4,6 +4,15 @@ import { newCapture, useDailyWork } from "./daily-work"
 import { useFriday, sendChatMessage } from "./store"
 import { useProjects } from "./projects"
 
+export interface AttachmentOwner { projectId?: string; threadId: string | null }
+export function captureAttachmentOwner(): AttachmentOwner {
+  return { projectId: useDailyWork.getState().contextProjectId, threadId: useFriday.getState().activeThreadId }
+}
+function ownsAttachmentSelection(owner: AttachmentOwner) {
+  const current = captureAttachmentOwner()
+  return current.projectId === owner.projectId && current.threadId === owner.threadId
+}
+
 async function readNativeText(path: string) {
   const bytes = await invokeCommand<number[]>("workbench_read_bytes", { path })
   if (bytes.length > 1_000_000) throw new Error("Text editing and attachments support files up to 1 MB.")
@@ -24,22 +33,22 @@ export async function openNativeFile(path: string, pane: "main" | "side" = "side
   useWorkbench.getState().open({ id, title, path, projectId, kind, content, pane, readOnly: kind === "image" || kind === "pdf" })
 }
 
-export async function attachNativeFile(path: string) {
+export async function attachNativeFile(path: string, owner = captureAttachmentOwner()) {
   const title = path.split(/[\\/]/).at(-1) || path
   if (["image", "pdf"].includes(documentKind(title))) throw new Error("Open this file for preview. Extract its text before attaching it to a text request.")
-  const capture = newCapture({ title, path, text: await readNativeText(path), sourceKind: "file", inbox: false, projectId: useDailyWork.getState().contextProjectId })
+  const capture = newCapture({ title, path, text: await readNativeText(path), sourceKind: "file", inbox: false, projectId: owner.projectId })
   await useDailyWork.getState().saveCapture(capture)
-  useDailyWork.getState().selectSource(capture.id, true)
+  if (ownsAttachmentSelection(owner)) useDailyWork.getState().selectSource(capture.id, true)
 }
 
-export async function attachDroppedFile(file: File) {
+export async function attachDroppedFile(file: File, owner = captureAttachmentOwner()) {
   if (file.size > 1_000_000) throw new Error("Text attachments support files up to 1 MB.")
   if (["image", "pdf"].includes(documentKind(file.name))) throw new Error("Open this file for preview. Extract its text before attaching it to a text request.")
   const text = await file.text()
   if (text.includes("\0")) throw new Error("Binary files cannot be attached as text.")
-  const capture = newCapture({ title: file.name, text, sourceKind: "file", inbox: false, projectId: useDailyWork.getState().contextProjectId })
+  const capture = newCapture({ title: file.name, text, sourceKind: "file", inbox: false, projectId: owner.projectId })
   await useDailyWork.getState().saveCapture(capture)
-  useDailyWork.getState().selectSource(capture.id, true)
+  if (ownsAttachmentSelection(owner)) useDailyWork.getState().selectSource(capture.id, true)
 }
 
 export async function openBrowserFile(file: File, pane: "main" | "side" = "side") {
@@ -54,11 +63,12 @@ export async function openBrowserFile(file: File, pane: "main" | "side" = "side"
 }
 
 export async function attachDocument(document: WorkbenchDocument, selection?: string) {
+  const owner = captureAttachmentOwner()
   if (document.kind === "image" || document.kind === "pdf") throw new Error("This preview cannot be attached as text. Extract the text first.")
   const capture = newCapture({ title: selection ? `${document.title} (selection)` : document.title, text: selection || document.content, path: document.path, projectId: document.projectId, sourceKind: "file", inbox: false })
   await useDailyWork.getState().saveCapture(capture)
+  if (!ownsAttachmentSelection(owner)) return
   useDailyWork.getState().selectSource(capture.id, true)
-  if (document.projectId) useDailyWork.setState({ contextProjectId: document.projectId })
   useWorkbench.getState().configure({ dock: true, dockTab: "context" })
 }
 

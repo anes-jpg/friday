@@ -45,7 +45,7 @@ export function ProjectExplorer({ projectId }: { projectId?: string }) {
     {error && <p role="alert" className="wb-error">{error}</p>}
     {tree.isError && <p role="alert" className="wb-error">{tree.error.message}</p>}
     <div className="wb-tree">{tree.isFetching ? <p role="status">Reading files…</p> : query ? renderNodes(flattenFiles(tree.data || []).filter(node => node.path.toLowerCase().includes(query.toLowerCase()))) : renderNodes(tree.data || [])}</div>
-    {!project?.rootPath && <p>Attach a folder in project customization to browse files. You can also open individual files from the toolbar.</p>}
+    {!project?.rootPath && <p>Attach a folder in project customization to browse files. Press Ctrl+P to open individual files.</p>}
     {!isDesktop && <p>Project folders require Windows. Open or drop individual files to preview them here.</p>}
     <Dialog open={Boolean(action)} onOpenChange={open => { if (!open) setAction(null) }}><DialogContent><DialogHeader><DialogTitle>{action === "move" ? "Move or rename file" : `New ${action}`}</DialogTitle><DialogDescription>{action === "move" ? source : "Enter a path relative to the project folder. Review the resulting action in AI work."}</DialogDescription></DialogHeader><FieldGroup><Field><FieldLabel htmlFor="wb-new-path">Project-relative path</FieldLabel><Input id="wb-new-path" value={target} onChange={event => setTarget(event.target.value)} placeholder="notes/brief.md" /></Field></FieldGroup><Button disabled={!target.trim()} onClick={() => void submit()}>Prepare action</Button></DialogContent></Dialog>
   </aside>

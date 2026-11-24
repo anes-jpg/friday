@@ -1,6 +1,8 @@
 import { z } from "zod"
 import { videoSchema, emptyVideo, flattenTracks } from "../opencut/types"
 import { TICKS_PER_SECOND } from "../opencut/time"
+import { workflowSchema } from "./workflow-schema"
+import { VIDEO_MAX_SECONDS } from "../opencut/limits"
 
 const id = z.string().uuid()
 const text = z.string().max(100_000)
@@ -20,14 +22,17 @@ export const sceneObjectSchema = z.object({ id, name: z.string().min(1).max(120)
   geometry: z.enum(["box", "sphere", "cylinder", "torus", "plane", "imported"]), assetId: id.optional(),
   position: vector, rotation: vector, scale: vector.refine(values => values.every(v => v > 0 && v <= 1000)),
   color, metalness: finite.min(0).max(1), roughness: finite.min(0).max(1), visible: z.boolean() })
-const keyframe = z.object({ time: finite.min(0).max(120), x: finite, y: finite, scale: finite.min(0.01).max(20),
+const keyframe = z.object({ time: finite.min(0).max(VIDEO_MAX_SECONDS), x: finite, y: finite, scale: finite.min(0.01).max(20),
   rotation: finite, opacity: finite.min(0).max(1) })
 export const motionLayerSchema = z.object({ id, name: z.string().min(1).max(120), kind: z.enum(["text", "rectangle", "circle", "image", "video", "audio"]),
-  sourceOffset:finite.min(0).max(120).optional(),gain:finite.min(0).max(4).optional(),
+  caption: z.boolean().optional(),
+  audioEnvelope:z.object({start:finite,end:finite,fadeIn:finite.min(0).max(5),fadeOut:finite.min(0).max(5)}).optional(),
+  sourceOffset:finite.min(0).max(VIDEO_MAX_SECONDS).optional(),gain:finite.min(0).max(4).optional(),
   assetId: id.optional(), text: z.string().max(10000), color, x: finite, y: finite, width: finite.min(1).max(8192), height: finite.min(1).max(8192),
-  fontSize: finite.min(8).max(500), start: finite.min(0).max(120), end: finite.min(0).max(120),
+  fontSize: finite.min(8).max(500), start: finite.min(0).max(VIDEO_MAX_SECONDS), end: finite.min(0).max(VIDEO_MAX_SECONDS),
   easing: z.enum(["linear", "smooth"]), keyframes: z.array(keyframe).max(120) })
 export const creativeSchema = z.object({ version: z.literal(1), id, projectId: z.string().max(200).optional(),
+  workflow: workflowSchema.optional(),
   video:videoSchema.default(emptyVideo),
   name: z.string().trim().min(1).max(120), revision: z.number().int().nonnegative(), updatedAt: z.string(),
   graph: z.object({ nodes: z.array(node).max(64), edges: z.array(edge).max(256) }),
@@ -36,7 +41,7 @@ export const creativeSchema = z.object({ version: z.literal(1), id, projectId: z
   scene: z.object({ background: color, objects: z.array(sceneObjectSchema).max(128) }),
   motion: z.object({ width: finite.int().min(240).max(1920), height: finite.int().min(240).max(1920), duration: finite.min(1).max(120),
     fps: z.union([z.literal(24), z.literal(30), z.literal(60)]), background: color, layers: z.array(motionLayerSchema).max(64) }),
-  assets: z.array(z.object({ id, name: z.string().max(200), mime: z.string().max(120), bytes: z.number().int().min(0).max(32_000_000),duration:finite.min(0).max(120).optional(),width:finite.min(1).max(32768).optional(),height:finite.min(1).max(32768).optional() })).max(128),
+  assets: z.array(z.object({ id, name: z.string().max(200), mime: z.string().max(120), bytes: z.number().int().min(0).max(32_000_000),duration:finite.min(0).max(VIDEO_MAX_SECONDS).optional(),width:finite.min(1).max(32768).optional(),height:finite.min(1).max(32768).optional() })).max(128),
 }).superRefine((doc, ctx) => {
   const unique = (values: string[], path: string) => { if (new Set(values).size !== values.length) ctx.addIssue({ code: "custom", message: "Duplicate IDs", path: [path] }) }
   unique(doc.graph.nodes.map(n => n.id), "graph"); unique(doc.graph.edges.map(e => e.id), "graph")
@@ -49,7 +54,7 @@ export const creativeSchema = z.object({ version: z.literal(1), id, projectId: z
     if(track === doc.video.tracks.main && track.type !== "video" || doc.video.tracks.audio.includes(track) && track.type !== "audio" || doc.video.tracks.overlay.includes(track) && track.type === "audio")ctx.addIssue({code:"custom",message:"Invalid video track type",path:["video"]})
     const sorted=[...track.elements].sort((a,b)=>a.startTime-b.startTime)
     for(const [i,c] of sorted.entries()){
-      if(c.startTime+c.duration > 120*TICKS_PER_SECOND || i>0 && sorted[i-1].startTime+sorted[i-1].duration > c.startTime)ctx.addIssue({code:"custom",message:"Video clips overlap or exceed 120 seconds",path:["video"]})
+      if(c.startTime+c.duration > VIDEO_MAX_SECONDS*TICKS_PER_SECOND || i>0 && sorted[i-1].startTime+sorted[i-1].duration > c.startTime)ctx.addIssue({code:"custom",message:"Video clips overlap or exceed ten minutes",path:["video"]})
       if(track.type === "video" && !["video","image"].includes(c.type) || track.type === "audio" && c.type !== "audio" || track.type === "text" && c.type !== "text")ctx.addIssue({code:"custom",message:"Clip is incompatible with its track",path:["video"]})
       if(c.type !== "text" && (!c.mediaId || !assets.has(c.mediaId) || !doc.assets.find(a=>a.id === c.mediaId)?.mime.startsWith(`${c.type}/`)))ctx.addIssue({code:"custom",message:"Video clip needs its matching media asset",path:["video"]})
       if(c.sourceDuration !== undefined && c.trimStart+c.duration+c.trimEnd !== c.sourceDuration)ctx.addIssue({code:"custom",message:"Video source trims do not match its duration",path:["video"]})

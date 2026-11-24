@@ -20,7 +20,7 @@ export function useWorkspaceMotion() {
     reduced,
     systemReduced,
     preference: motionPreference(appearance),
-    transition: { duration: reduced ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] as const },
+    transition: { type: "tween" as const, duration: reduced ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] as const },
   }
 }
 

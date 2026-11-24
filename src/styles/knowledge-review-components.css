@@ -1,0 +1,85 @@
+.commit-card { min-width: 0; overflow: hidden; border: 1px solid hsl(var(--line)); border-radius: 16px; background: hsl(var(--surface-raised)); color: hsl(var(--ink)); font-size: 13px; }
+.commit-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px; background: hsl(var(--surface)); }
+.commit-heading h3 { font-size: 13px; font-weight: 600; margin: 0; }
+.commit-heading-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.commit-heading-actions button { border-radius: 8px; }
+.commit-counts { display: inline-flex; flex-shrink: 0; gap: 8px; font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; margin-left: auto; }
+.commit-additions { color: hsl(var(--ink)); }
+.commit-deletions { color: hsl(var(--danger)); }
+.commit-content { padding: 8px 0; }
+.commit-content[hidden] { display: none; }
+.commit-content ul { list-style: none; padding: 0; margin: 0; }
+.commit-folder, .commit-file-row { display: flex; width: 100%; min-width: 0; min-height: 32px; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 8px; text-align: left; }
+.commit-folder { font-family: var(--font-mono); font-size: 11px; }
+.commit-folder > span:not(.commit-counts) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.commit-folder > svg, .commit-file-row > svg { flex-shrink: 0; color: hsl(var(--muted)); }
+.commit-file-row { padding-left: 32px; }
+.commit-file-row[data-nested] { padding-left: 48px; }
+.commit-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
+.commit-file-status { flex-shrink: 0; font-size: 10px; color: hsl(var(--muted)); }
+.commit-folder:hover, .commit-file-row:hover { background: hsl(var(--surface)); }
+.commit-file-row[aria-pressed="true"] { background: hsl(var(--surface)); box-shadow: inset 2px 0 hsl(var(--ink)); }
+.commit-folder:focus-visible, .commit-file-row:focus-visible { outline: 2px solid hsl(var(--signal)); outline-offset: -2px; }
+.commit-chevron { transition: transform 160ms var(--ease-friday); }
+.commit-chevron[data-collapsed] { transform: rotate(-90deg); }
+.commit-empty { padding: 8px 16px; color: hsl(var(--muted)); }
+.review-diff-layout { display: flex; flex: 1; gap: 16px; min-height: 0; overflow: hidden; }
+.review-changes-pane { width: 320px; flex-shrink: 0; overflow-y: auto; }
+.review-diff-viewer { min-width: 0; }
+.review-diff-viewer .sticky > div { min-width: 0; }
+.review-diff-viewer h3 { overflow-wrap: anywhere; }
+.review-code-tabs { overflow-x: auto; }
+.review-code-tabs button { flex-shrink: 0; }
+.review-code-heading { gap: 16px; }
+.review-code-heading > div:first-child { min-width: 0; }
+.review-diff-viewer:focus-visible { outline: 2px solid hsl(var(--signal)); outline-offset: -2px; }
+.knowledge-sources-card { min-width: 0; overflow: hidden; border: 1px solid hsl(var(--line)); border-radius: 16px; background: hsl(var(--surface-raised)); color: hsl(var(--ink)); }
+.knowledge-sources-hero { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; background: hsl(var(--surface)); }
+.knowledge-sources-intro { display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px; min-width: 0; }
+.knowledge-sources-intro h4 { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 16px; }
+.knowledge-sources-intro h4 strong { font-family: var(--font-mono); font-size: 40px; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.knowledge-sources-intro h4 span { font-size: 16px; font-weight: 600; }
+.knowledge-sources-intro p { font-size: 13px; line-height: 1.65; color: hsl(var(--muted)); }
+.knowledge-sources-intro button { max-width: 100%; height: auto; min-height: 32px; white-space: normal; border-radius: 8px; }
+.knowledge-sources-list { display: flex; flex-direction: column; padding: 8px; margin: 0; list-style: none; }
+.knowledge-sources-list li { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 16px; border-radius: 8px; }
+.knowledge-source-icon { width: 40px; height: 40px; display: grid; flex-shrink: 0; place-items: center; border-radius: 8px; background: hsl(var(--surface)); color: hsl(var(--ink)); }
+.knowledge-source-copy { flex: 1; min-width: 0; }
+.knowledge-source-copy h5 { font-size: 13px; font-weight: 600; margin: 0 0 4px; overflow-wrap: anywhere; }
+.knowledge-source-copy p, .knowledge-source-copy small { font-size: 12px; line-height: 1.6; color: hsl(var(--muted)); overflow-wrap: anywhere; }
+.knowledge-source-copy p { display: flex; align-items: flex-start; gap: 8px; margin: 0; }
+.knowledge-source-copy p > svg { flex-shrink: 0; margin-top: 2px; }
+.knowledge-source-copy small { display: block; }
+.knowledge-sources-list li[data-state="error"] .knowledge-source-copy p { color: hsl(var(--danger)); }
+.knowledge-sources-list li button { flex-shrink: 0; border-radius: 8px; }
+.knowledge-source-copy .knowledge-source-working { color: hsl(var(--signal)); }
+.knowledge-sources-art { width: 100%; height: auto; max-height: 320px; color: hsl(var(--muted)); pointer-events: none; }
+.knowledge-sources-art .b0, .knowledge-sources-art .b1, .knowledge-sources-art .b2, .knowledge-sources-art .b3 { fill: none; stroke-dasharray: 7 2.4; }
+.knowledge-sources-art .b0 { stroke: hsl(var(--ink)); }
+.knowledge-sources-art .b1 { stroke: hsl(var(--muted)); }
+.knowledge-sources-art .b2 { stroke: color-mix(in srgb, hsl(var(--muted)) 65%, hsl(var(--surface))); }
+.knowledge-sources-art .b3 { stroke: color-mix(in srgb, hsl(var(--muted)) 40%, hsl(var(--surface))); opacity: .55; }
+.knowledge-sources-art .sc { fill: none; stroke: hsl(var(--ink)); stroke-width: .8; opacity: .06; }
+.knowledge-sources-art .gr { stroke: hsl(var(--ink)); stroke-width: 1; opacity: .09; }
+.knowledge-sources-art .sp { fill: none; stroke: hsl(var(--ink)); stroke-width: 1.2; stroke-linecap: round; opacity: .85; }
+.knowledge-sources-art .bx, .knowledge-sources-art .ln, .knowledge-sources-art .lv { fill: none; stroke: hsl(var(--muted)); stroke-width: 1.2; }
+.knowledge-sources-art .dot, .knowledge-sources-art .cf { fill: hsl(var(--ink)); }
+.knowledge-sources-art .ct { fill: none; stroke: hsl(var(--surface)); stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; }
+.knowledge-sources-art .tx { fill: none; stroke: hsl(var(--muted)); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+@container workspace-route (max-width: 900px) {
+  .review-code-surface { padding: 16px; }
+  .review-code-heading { flex-wrap: wrap; }
+  .review-code-heading > div:first-child > div { flex-wrap: wrap; }
+  .review-diff-layout { flex-direction: column; overflow-y: auto; }
+  .review-changes-pane { width: 100%; max-height: 280px; flex: 0 0 auto; }
+  .review-diff-viewer { flex: 1 0 320px; }
+}
+@container project-pane (max-width: 620px) {
+  .knowledge-sources-hero { grid-template-columns: minmax(0, 1fr); }
+  .knowledge-sources-art { max-height: 200px; }
+  .knowledge-sources-list li { flex-wrap: wrap; gap: 8px; padding: 16px 8px; }
+  .knowledge-sources-list li button { margin-left: 48px; }
+  .knowledge-source-copy { flex-basis: calc(100% - 48px); }
+}
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) .commit-card * { transition: none; } }
+:root.reduce-motion .commit-card * { transition: none; }

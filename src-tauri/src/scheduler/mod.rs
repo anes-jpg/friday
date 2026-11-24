@@ -1,12 +1,13 @@
 use crate::memory::db::{Database, DbAuditEntry, DbAutomation};
 use crate::tools::ToolRegistry;
 use serde_json::Value;
-use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri_plugin_notification::NotificationExt;
 use tokio_cron_scheduler::Job;
+use tokio::sync::Notify;
 pub mod schedules;
 use schedules::{ReminderSchedule,next_occurrence};
 
@@ -22,7 +23,8 @@ pub struct SchedulerManager {
     db: Arc<Mutex<Database>>,
     tools: Arc<ToolRegistry>,
     is_running: Arc<AtomicBool>,
-    active: Arc<Mutex<HashSet<String>>>,
+    active: Arc<Mutex<HashMap<String, Arc<Notify>>>>,
+    stop_epoch: Arc<AtomicU64>,
     app: Arc<Mutex<Option<tauri::AppHandle>>>,
 }
 
@@ -46,18 +48,19 @@ fn now() -> i64 {
 
 pub fn validate_action(tool: &str, args: &str) -> Result<Value, String> {
     // Unattended execution is limited to these reviewed, non-destructive actions.
-    if !["notify.toast", "system.info", "window.list"].contains(&tool) {
-        return Err("This action requires an interactive instruction. Scheduled actions support reminders, system checks and window lists.".into());
+    if !["notify.toast", "system.info", "window.list", "website.caretaker"].contains(&tool) {
+        return Err("This action requires an interactive instruction. Scheduled actions support reminders, system checks, window lists and saved website checks.".into());
     }
     let value: Value = serde_json::from_str(args).map_err(|e| format!("Invalid action arguments: {e}"))?;
     if !value.is_object() { return Err("Action arguments must be a JSON object.".into()); }
     if tool == "notify.toast" && value.get("message").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty()) {
         return Err("Enter a reminder message.".into());
     }
+    if tool == "website.caretaker" { crate::website_caretaker::validate_args(&value)?; }
     Ok(value)
 }
 
-struct ActiveRun { active: Arc<Mutex<HashSet<String>>>, id: String }
+struct ActiveRun { active: Arc<Mutex<HashMap<String, Arc<Notify>>>>, id: String }
 impl Drop for ActiveRun {
     fn drop(&mut self) {
         if let Ok(mut active) = self.active.lock() { active.remove(&self.id); }
@@ -66,7 +69,7 @@ impl Drop for ActiveRun {
 
 impl SchedulerManager {
     pub fn new(db: Arc<Mutex<Database>>, tools: Arc<ToolRegistry>) -> Self {
-        Self { db, tools, is_running: Arc::new(AtomicBool::new(false)), active: Arc::new(Mutex::new(HashSet::new())), app: Arc::new(Mutex::new(None)) }
+        Self { db, tools, is_running: Arc::new(AtomicBool::new(false)), active: Arc::new(Mutex::new(HashMap::new())), stop_epoch: Arc::new(AtomicU64::new(0)), app: Arc::new(Mutex::new(None)) }
     }
     pub fn set_app_handle(&self, app: tauri::AppHandle) -> Result<(), String> {
         *self.app.lock().map_err(|e| e.to_string())? = Some(app);
@@ -91,11 +94,21 @@ impl SchedulerManager {
         if let Err(error) = result { tracing::error!("Scheduler thread unavailable: {error}"); self.stop(); }
     }
     pub fn stop(&self) { self.is_running.store(false, Ordering::SeqCst); }
+    pub fn pause_all(&self) -> Result<(usize, usize), String> {
+        let active = self.active.lock().map_err(|e| e.to_string())?;
+        self.stop_epoch.fetch_add(1, Ordering::SeqCst);
+        for signal in active.values() { signal.notify_one(); }
+        let paused = self.db.lock().map_err(|e| e.to_string())?.conn.execute(
+            "UPDATE automations SET enabled=0,next_run=NULL WHERE enabled=1 OR next_run IS NOT NULL", []
+        ).map_err(|e| e.to_string())?;
+        Ok((paused, active.len()))
+    }
     async fn tick(&self) -> Result<(), String> {
+        let epoch = self.stop_epoch.load(Ordering::SeqCst);
         let automations = self.db.lock().map_err(|e| e.to_string())?.get_automations().map_err(|e| e.to_string())?;
         for auto in automations {
             if !auto.enabled || !["cron","reminder"].contains(&auto.trigger_type.as_str()) { continue; }
-            if auto.next_run.is_some_and(|due|due<=now()) {if let Err(error)=self.execute(auto,true).await {tracing::warn!("Scheduled action failed: {error}");}continue;}
+            if auto.next_run.is_some_and(|due|due<=now()) {if let Err(error)=self.execute(auto,true,epoch).await {tracing::warn!("Scheduled action failed: {error}");}continue;}
             let next = match next_for(&auto).and_then(|next| validate_action(&auto.action_tool, &auto.action_args).map(|_| next)) {
                 Ok(next) => next,
                 Err(error) => {
@@ -107,7 +120,7 @@ impl SchedulerManager {
             if let Some(next)=next.filter(|_|auto.next_run.is_none()) {
                 self.db.lock().map_err(|e| e.to_string())?.initialize_automation_schedule(&auto.id, next).map_err(|e| e.to_string())?;
             } else if auto.next_run.is_some_and(|due| due <= now()) {
-                if let Err(error) = self.execute(auto, true).await { tracing::warn!("Scheduled action failed: {error}"); }
+                if let Err(error) = self.execute(auto, true, epoch).await { tracing::warn!("Scheduled action failed: {error}"); }
             }
         }
         Ok(())
@@ -144,43 +157,62 @@ impl SchedulerManager {
         db.insert_automation(&record).map_err(|e|e.to_string())?;Ok(record)
     }
     pub async fn trigger_now(&self, id: &str) -> Result<String, String> {
+        let epoch = self.stop_epoch.load(Ordering::SeqCst);
         let auto = self.db.lock().map_err(|e| e.to_string())?.get_automations().map_err(|e| e.to_string())?
             .into_iter().find(|auto| auto.id == id).ok_or("Automation not found")?;
-        self.execute(auto, false).await
+        self.execute(auto, false, epoch).await
     }
-    async fn execute(&self, auto: DbAutomation, scheduled: bool) -> Result<String, String> {
+    async fn execute(&self, auto: DbAutomation, scheduled: bool, epoch: u64) -> Result<String, String> {
         let args = validate_action(&auto.action_tool, &auto.action_args)?;
-        {
-            let mut active = self.active.lock().map_err(|e| e.to_string())?;
-            if !active.insert(auto.id.clone()) { return Err("This automation is already running.".into()); }
-        }
-        let _run = ActiveRun { active: self.active.clone(), id: auto.id.clone() };
+        let cancellation = Arc::new(Notify::new());
         let once=auto.schedule.as_ref().is_some_and(|schedule|schedule["kind"]=="once");
         let next=if once {None} else {next_for(&auto)?};
-        let attempt=self.db.lock().map_err(|e|e.to_string())?.claim_reminder(&auto.id,next,scheduled,now()).map_err(|e|e.to_string())?.ok_or("The automation was disabled, deleted or already claimed")?;
+        let attempt = {
+            let mut active = self.active.lock().map_err(|e| e.to_string())?;
+            if self.stop_epoch.load(Ordering::SeqCst) != epoch { return Err("Automation cancelled before execution".into()); }
+            if active.contains_key(&auto.id) { return Err("This automation is already running.".into()); }
+            // Claim under the pause lock; a stale manual claim must not restore
+            // next_run after pause_all has cleared it.
+            let attempt = self.db.lock().map_err(|e|e.to_string())?.claim_reminder(&auto.id,next,scheduled,now()).map_err(|e|e.to_string())?.ok_or("The automation was disabled, deleted or already claimed")?;
+            active.insert(auto.id.clone(), cancellation.clone());
+            attempt
+        };
+        let _run = ActiveRun { active: self.active.clone(), id: auto.id.clone() };
         let start = Instant::now();
-        let result = if auto.action_tool == "notify.toast" {
+        let result = cancellable_action(cancellation, async { if auto.action_tool == "notify.toast" {
             let app = self.app.lock().map_err(|e| e.to_string())?.clone();
             match app {
                 Some(app) => app.notification().builder().title(&auto.name).body(args["message"].as_str().unwrap_or("")).show()
                     .map(|_| "Reminder sent".to_string()).map_err(|e| e.to_string()),
                 None => Err("Desktop notifications are unavailable.".into()),
             }
+        } else if auto.action_tool == "website.caretaker" {
+            let (project_id, expected_url) = crate::website_caretaker::validate_args(&args)?;
+            crate::website_caretaker::run_saved(self.db.clone(), project_id, expected_url).await.map(|value|value.to_string())
         } else {
             self.tools.invoke(&auto.action_tool, args).await.and_then(|result| {
                 if !result.allowed { Err("The action was denied.".into()) }
                 else { Ok(result.output.to_string()) }
             })
-        };
-        let outcome = match &result { Ok(output) => format!("Completed: {output}"), Err(error) => format!("Failed: {error}") };
+        }}).await;
+        let cancelled = result.as_ref().is_err_and(|error| error.starts_with("Automation cancelled"));
+        let outcome = match &result { Ok(output) => format!("Completed: {output}"), Err(error) if cancelled => format!("Cancelled: {error}"), Err(error) => format!("Failed: {error}") };
         let audit = DbAuditEntry {
             id: uuid::Uuid::now_v7().to_string(), tool_name: auto.action_tool, args_hash: format!("{:x}", audit_hash(&auto.action_args)),
-            tier: "Green".into(), decision: if result.is_ok() { "automation_completed" } else { "automation_failed" }.into(),
+            tier: "Green".into(), decision: if cancelled { "automation_cancelled" } else if result.is_ok() { "automation_completed" } else { "automation_failed" }.into(),
             duration_ms: start.elapsed().as_millis() as i64, created_at: now(),
         };
         self.db.lock().map_err(|e| e.to_string())?.finish_reminder(&auto.id,&attempt, now(), &outcome, &audit,once)
             .map_err(|e| format!("Action finished, but its history could not be saved: {e}"))?;
         result
+    }
+}
+
+async fn cancellable_action<F>(signal: Arc<Notify>, action: F) -> Result<String, String>
+where F: std::future::Future<Output = Result<String, String>> {
+    tokio::select! { biased;
+        _ = signal.notified() => Err("Automation cancelled by stop everything".into()),
+        result = action => result,
     }
 }
 
@@ -220,5 +252,67 @@ mod tests {
         assert!(validate_action("fs.write", "{}").is_err());
         assert!(validate_action("notify.toast", "{}").is_err());
         assert!(validate_action("system.info", "[]").is_err());
+    }
+
+    #[tokio::test]
+    async fn caretaker_schedule_preserves_expected_site_and_refuses_redirected_or_arbitrary_actions() {
+        let scheduler=scheduler();
+        {
+            let db=scheduler.db.lock().unwrap();
+            db.workspace_save("project",&serde_json::json!({"id":"p","name":"Website"})).unwrap();
+            db.save_setting("website_caretaker_v1/p",r#"{"version":1,"revision":1,"url":"https://changed.example/","reports":[]}"#).unwrap();
+        }
+        let args=serde_json::json!({"projectId":"p","expectedUrl":"https://original.example/"}).to_string();
+        let saved=scheduler.create("Website".into(),"0 9 * * *".into(),"website.caretaker".into(),args.clone()).unwrap();
+        assert_eq!(saved.action_args,args);
+        assert!(scheduler.trigger_now(&saved.id).await.unwrap_err().contains("saved website changed"));
+        for invalid in [serde_json::json!({"url":"https://arbitrary.example/"}),serde_json::json!({"projectId":"p","expectedUrl":"file:///private"}),serde_json::json!({"projectId":"p","expectedUrl":"https://original.example/","command":"whoami"})] {
+            assert!(validate_action("website.caretaker",&invalid.to_string()).is_err());
+        }
+        let db=scheduler.db.lock().unwrap();
+        assert!(db.get_automations().unwrap()[0].last_result.as_ref().unwrap().contains("Failed:"));
+        assert!(db.automation_history(&saved.id).unwrap()[0].status=="failed");
+    }
+
+    #[tokio::test]
+    async fn stop_all_pauses_persisted_schedules_and_cancels_queued_and_active_attempts() {
+        let scheduler = scheduler();
+        let first = scheduler.create("One".into(), "0 9 * * *".into(), "system.info".into(), "{}".into()).unwrap();
+        scheduler.create("Two".into(), "0 10 * * *".into(), "system.info".into(), "{}".into()).unwrap();
+        let epoch = scheduler.stop_epoch.load(Ordering::SeqCst);
+        let signal = Arc::new(Notify::new());
+        scheduler.active.lock().unwrap().insert(first.id.clone(), signal.clone());
+        assert_eq!(scheduler.pause_all().unwrap(), (2, 1));
+        let error = tokio::time::timeout(Duration::from_secs(1), cancellable_action(signal, std::future::pending())).await.unwrap().unwrap_err();
+        assert!(error.contains("cancelled"));
+        let jobs = scheduler.db.lock().unwrap().get_automations().unwrap();
+        assert!(jobs.iter().all(|job| !job.enabled && job.next_run.is_none()));
+        scheduler.active.lock().unwrap().clear();
+        let error = scheduler.execute(first, false, epoch).await.unwrap_err();
+        assert!(error.contains("cancelled before execution"));
+        assert_eq!(scheduler.pause_all().unwrap(), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn stop_all_cancellation_prevents_polling_unstarted_work() {
+        let signal = Arc::new(Notify::new());
+        signal.notify_one();
+        let polled = AtomicBool::new(false);
+        assert!(cancellable_action(signal, async { polled.store(true, Ordering::SeqCst); Ok("unexpected".into()) }).await.is_err());
+        assert!(!polled.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn stop_all_records_cancelled_attempt_without_reenabling_schedule() {
+        let scheduler = scheduler();
+        let auto = scheduler.create("History".into(), "0 9 * * *".into(), "system.info".into(), "{}".into()).unwrap();
+        let attempt = scheduler.db.lock().unwrap().claim_reminder(&auto.id, auto.next_run, false, now()).unwrap().unwrap();
+        scheduler.pause_all().unwrap();
+        let audit = DbAuditEntry { id: uuid::Uuid::now_v7().to_string(), tool_name: "system.info".into(), args_hash: "fixture".into(), tier: "Green".into(), decision: "automation_cancelled".into(), duration_ms: 0, created_at: now() };
+        let db = scheduler.db.lock().unwrap();
+        db.finish_reminder(&auto.id, &attempt, now(), "Cancelled: stop everything", &audit, false).unwrap();
+        assert_eq!(db.automation_history(&auto.id).unwrap()[0].status, "cancelled");
+        let saved = db.get_automations().unwrap().pop().unwrap();
+        assert!(!saved.enabled && saved.next_run.is_none());
     }
 }

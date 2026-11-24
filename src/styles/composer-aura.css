@@ -1,0 +1,17 @@
+/* User-requested composer gradient; only its transform moves, never text or layout. */
+.assistant-composer { isolation:isolate; }
+.composer-aura { position:absolute; inset:-8px; border-radius:24px; overflow:hidden; padding:5px; filter:blur(2px); pointer-events:none; opacity:.28; mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude; transition:opacity 180ms cubic-bezier(.22,1,.36,1); }
+.composer-aura-field { position:absolute; left:50%; top:50%; width:150%; min-width:480px; aspect-ratio:1; transform:translate(-50%,-50%); background:conic-gradient(from 25deg,transparent 0deg,var(--aura-sky) 55deg,transparent 105deg,var(--aura-coral) 185deg,transparent 240deg,var(--aura-sky) 310deg,transparent 360deg); }
+.assistant-composer:not([data-state=ready]) .composer-aura-field { background:conic-gradient(from 25deg,transparent 0deg,var(--aura-sky) 55deg,transparent 105deg,var(--aura-coral) 185deg,transparent 240deg,var(--color-acid) 310deg,transparent 360deg); }
+.assistant-composer[data-focused=true] .composer-aura { opacity:.75; }
+.assistant-composer:not([data-state=ready]) .composer-aura { opacity:1; }
+.assistant-composer[data-aura-motion=on] .composer-aura-field { animation:composer-orbit 7s linear infinite; will-change:transform; }
+.assistant-composer::after { content:""; position:absolute; inset:-10px; border-radius:24px; pointer-events:none; box-shadow:0 0 24px -14px var(--aura-sky),0 0 36px -20px var(--aura-coral); opacity:.2; z-index:-1; transition:opacity 180ms cubic-bezier(.22,1,.36,1); }
+.assistant-composer[data-focused=true]::after,.assistant-composer:not([data-state=ready])::after { opacity:.8; }
+@keyframes composer-orbit { to { transform:translate(-50%,-50%) rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { :root:not(.full-motion) .composer-aura-field { animation:none!important; will-change:auto; } }
+.reduce-motion .composer-aura-field { animation:none!important; will-change:auto; }
+.hearing-signal { width:8px; height:8px; flex:none; border-radius:50%; background:var(--color-acid); box-shadow:0 0 12px -2px var(--color-acid); }
+.talk-welcome-status { display:flex; gap:8px; align-items:center; font:11px var(--font-mono); color:hsl(var(--muted)); }
+.talk-welcome-status-dot { width:6px; height:6px; border-radius:50%; background:hsl(var(--muted)); }
+.talk-welcome-status[data-active=true] .talk-welcome-status-dot { background:var(--color-acid); }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { Pin, X, ArrowLeftRight, Download, Paperclip, Save, RotateCcw, Maximize2 } from "lucide-react"
@@ -10,6 +10,9 @@ import { useWorkbench, type WorkbenchDocument } from "@/lib/workbench"
 import { attachDocument, downloadDocument, openBrowserFile, requestFileAction } from "@/lib/workbench-files"
 import { invokeCommand } from "@/lib/ipc"
 import { parseDelimited } from "@/lib/file-preview"
+import "@/styles/document-workbench.css"
+
+const MarkdownDocumentEditor = lazy(() => import("./MarkdownDocumentEditor"))
 
 function MediaPreview({ document }: { document: WorkbenchDocument }) {
   const [url, setUrl] = useState("")
@@ -40,48 +43,99 @@ function DataPreview({ document }: { document: WorkbenchDocument }) {
 }
 
 export function DocumentView({ document }: { document: WorkbenchDocument }) {
-  const [mode, setMode] = useState("preview")
+  const [mode, setMode] = useState(document.kind === "markdown" ? "document" : "preview")
   const [error, setError] = useState("")
+  const [sourceNotice, setSourceNotice] = useState("")
   const [busy, setBusy] = useState(false)
   const [selection, setSelection] = useState("")
+  const selectionDraft = useRef({ text: "", content: "" })
   const editor = useRef<HTMLTextAreaElement>(null)
+  const operationPending = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => { if (selectionDraft.current.content !== document.content) { selectionDraft.current = { text: "", content: document.content }; setSelection("") } }, [document.content])
   const dirty = document.content !== document.saved
-  const save = async () => {
-    if (!document.path) { downloadDocument(document); return }
+
+  const currentDocument = () => {
+    const current = useWorkbench.getState().documents.find(candidate => candidate.id === document.id)
+    if (!mounted.current || !current || current.path !== document.path || current.projectId !== document.projectId || current.kind !== document.kind || current.readOnly) throw new Error("This document is no longer open for editing. Its draft has been retained.")
+    return current
+  }
+  const checkSnapshot = (snapshot: WorkbenchDocument, requireDraft = true) => {
+    const current = currentDocument()
+    if (current.saved !== snapshot.saved || (requireDraft && current.content !== snapshot.content)) throw new Error("The draft changed while preparing this action. Review the current draft and try again.")
+    return current
+  }
+  const beginOperation = () => {
+    if (operationPending.current || document.readOnly) return false
+    operationPending.current = true
     setBusy(true); setError("")
+    return true
+  }
+  const finishOperation = () => { operationPending.current = false; if (mounted.current) setBusy(false) }
+  const reportError = (failure: unknown) => { if (mounted.current) setError(String(failure)) }
+  const save = async () => {
+    if (!beginOperation()) return
     try {
-      const bytes = await invokeCommand<number[]>("workbench_read_bytes", { path: document.path })
+      const snapshot = currentDocument()
+      if (!snapshot.path) { downloadDocument(snapshot); return }
+      if (snapshot.content === snapshot.saved) return
+      const bytes = await invokeCommand<number[]>("workbench_read_bytes", { path: snapshot.path })
       const disk = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes))
-      if (disk !== document.saved && disk !== document.content) throw new Error("The file changed on disk. Download your draft, then reopen the file to review those changes before saving.")
-      if (disk === document.content) { useWorkbench.getState().update(document.id, { saved: disk }); return }
-      await requestFileAction(`Save ${document.title}`, "fs.write", { path: document.path, content: document.content }, document.projectId)
-    } catch (failure) { setError(String(failure)) }
-    finally { setBusy(false) }
+      checkSnapshot(snapshot)
+      if (disk !== snapshot.saved && disk !== snapshot.content) throw new Error("The file changed on disk. Download your draft, then reopen the file to review those changes before saving.")
+      if (disk === snapshot.content) { useWorkbench.getState().update(snapshot.id, { saved: disk }); return }
+      await requestFileAction(`Save ${snapshot.title}`, "fs.write", { path: snapshot.path, content: snapshot.content }, snapshot.projectId)
+    } catch (failure) { reportError(failure) }
+    finally { finishOperation() }
   }
   const verifySaved = async () => {
-    setError("")
+    if (!beginOperation()) return
     try {
-      const bytes = await invokeCommand<number[]>("workbench_read_bytes", { path: document.path })
+      const snapshot = currentDocument()
+      if (!snapshot.path) return
+      const bytes = await invokeCommand<number[]>("workbench_read_bytes", { path: snapshot.path })
       const disk = new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(bytes))
-      if (disk !== document.content) throw new Error("Disk content differs from this draft. Review the pending action in AI work; your draft is retained.")
-      useWorkbench.getState().update(document.id, { saved: disk })
-    } catch (failure) { setError(String(failure)) }
+      checkSnapshot(snapshot, false)
+      if (disk !== snapshot.content) throw new Error("Disk content differs from this draft. Review the pending action in AI work; your draft is retained.")
+      // A newer edit stays dirty relative to the exact draft verified on disk.
+      useWorkbench.getState().update(snapshot.id, { saved: disk })
+    } catch (failure) { reportError(failure) }
+    finally { finishOperation() }
   }
-  const attach = async () => { try { await attachDocument(document, selection); setError("") } catch (failure) { setError(String(failure)) } }
+  const attach = async () => {
+    if (!beginOperation()) return
+    try {
+      const snapshot = currentDocument()
+      await attachDocument(snapshot, selectionDraft.current.content === snapshot.content ? selectionDraft.current.text : "")
+    }
+    catch (failure) { reportError(failure) }
+    finally { finishOperation() }
+  }
+  const download = () => { try { downloadDocument(currentDocument()); setError("") } catch (failure) { reportError(failure) } }
+  const captureSelection = useCallback((text: string) => {
+    const current = useWorkbench.getState().documents.find(candidate => candidate.id === document.id)
+    if (!current || current.path !== document.path || current.projectId !== document.projectId) return
+    selectionDraft.current = { text, content: current.content }
+    setSelection(text)
+  }, [document.id, document.path, document.projectId])
+  const changeMode = (next: string) => { selectionDraft.current.text = ""; setSelection(""); setSourceNotice(""); setMode(next) }
+  const showSource = useCallback((reason: string) => { selectionDraft.current.text = ""; setSelection(""); setSourceNotice(reason); setMode("source") }, [])
   const editablePreview = ["markdown", "openui", "data"].includes(document.kind)
   return <div className="wb-document" onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === "s") { event.preventDefault(); void save() } }}>
     <div className="wb-file-actions">
       <span title={document.path}>{document.path || "Imported document"}{dirty ? " · Unsaved draft" : ""}</span>
-      {editablePreview && <Tabs value={mode} onValueChange={setMode}><TabsList><TabsTrigger value="preview">Preview</TabsTrigger><TabsTrigger value="source">Source</TabsTrigger></TabsList></Tabs>}
+      {editablePreview && <Tabs value={mode} onValueChange={changeMode}><TabsList aria-label="Document view">{document.kind === "markdown" && <TabsTrigger value="document">Document</TabsTrigger>}<TabsTrigger value="preview">Preview</TabsTrigger><TabsTrigger value="source">Source</TabsTrigger></TabsList></Tabs>}
       {!document.readOnly && <>
-        <Button size="icon-sm" variant="ghost" title={selection ? "Attach selection" : "Attach to next request"} aria-label={selection ? "Attach selection" : "Attach file to next request"} onClick={() => void attach()}><Paperclip /></Button>
-        <Button size="icon-sm" variant="ghost" title="Download draft" aria-label="Download draft" onClick={() => downloadDocument(document)}><Download /></Button>
+        <Button size="icon-sm" variant="ghost" disabled={busy} title={selection ? "Attach selection" : "Attach to next request"} aria-label={selection ? "Attach selection" : "Attach file to next request"} onClick={() => void attach()}><Paperclip /></Button>
+        <Button size="icon-sm" variant="ghost" title="Download draft" aria-label="Download draft" onClick={download}><Download /></Button>
         <Button size="sm" variant="outline" disabled={busy || (Boolean(document.path) && !dirty)} onClick={() => void save()}><Save />{busy ? "Preparing…" : document.path ? "Review save" : "Download"}</Button>
-        {document.path && dirty && <Button size="icon-sm" variant="ghost" title="Check approved save on disk" aria-label="Check approved save on disk" onClick={() => void verifySaved()}><RotateCcw /></Button>}
+        {document.path && dirty && <Button size="icon-sm" variant="ghost" disabled={busy} title="Check approved save on disk" aria-label="Check approved save on disk" onClick={() => void verifySaved()}><RotateCcw /></Button>}
       </>}
     </div>
     {error && <p role="alert" className="wb-error">{error}</p>}
-    {document.readOnly ? <MediaPreview document={document} /> : mode === "preview" && document.kind === "openui" ? <div className="wb-preview"><IntelligentUIRenderer code={document.content} /></div> : mode === "preview" && document.kind === "data" ? <div className="wb-preview wb-markdown"><DataPreview document={document} /></div> : mode === "preview" && document.kind === "markdown" ? <div className="wb-preview wb-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{document.content}</ReactMarkdown></div> : <textarea ref={editor} aria-label={`Edit ${document.title}`} className="wb-editor" spellCheck={false} value={document.content} onChange={event => useWorkbench.getState().update(document.id, { content: event.target.value })} onSelect={() => { const element = editor.current; if (element) setSelection(element.value.slice(element.selectionStart, element.selectionEnd)) }} />}
+    {sourceNotice && <p role="status" className="wb-document-notice">{sourceNotice} Your original source is preserved below.</p>}
+    {document.readOnly ? <MediaPreview document={document} /> : mode === "document" && document.kind === "markdown" ? <Suspense fallback={<p role="status" className="wb-document-notice">Opening document editor…</p>}><MarkdownDocumentEditor document={document} onSelection={captureSelection} onUnsupported={showSource} /></Suspense> : mode === "preview" && document.kind === "openui" ? <div className="wb-preview"><IntelligentUIRenderer code={document.content} /></div> : mode === "preview" && document.kind === "data" ? <div className="wb-preview wb-markdown"><DataPreview document={document} /></div> : mode === "preview" && document.kind === "markdown" ? <div className="wb-preview wb-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]}>{document.content}</ReactMarkdown></div> : <textarea ref={editor} aria-label={`Edit ${document.title}`} className="wb-editor" spellCheck={false} value={document.content} onChange={event => { try { const current = currentDocument(); useWorkbench.getState().update(current.id, { content: event.target.value }); selectionDraft.current.text = ""; setSelection("") } catch (failure) { reportError(failure) } }} onSelect={() => { const element = editor.current; if (element) captureSelection(element.value.slice(element.selectionStart, element.selectionEnd)) }} />}
   </div>
 }
 

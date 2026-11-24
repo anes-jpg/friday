@@ -2,7 +2,7 @@
    Preserve FRIDAY's existing tokens, short tween and native Radix behavior. */
 .state-swap { display:inline-grid; width:20px; height:20px; place-items:center; position:relative; }
 .state-swap-item { display:grid; grid-area:1/1; place-items:center; width:100%; height:100%; }
-.friday-workspace .assistant-composer { padding:16px; overflow:hidden; }
+.friday-workspace .assistant-composer { padding:16px; overflow:visible; }
 .friday-workspace .assistant-composer textarea { display:block; min-height:48px; max-height:144px; field-sizing:content; overflow-y:auto; font-size:14px; line-height:24px; transition:none; }
 .friday-workspace .assistant-composer .talk-composer-footer { gap:8px; margin-top:16px; padding:0; border:0; }
 .friday-workspace .assistant-composer .composer-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
@@ -52,6 +52,7 @@
 .chat-history button[title] { text-align:left; }
 .friday-workspace .chat-history :is(button,input,div) { transition-property:transform,opacity; transition-duration:180ms; transition-timing-function:cubic-bezier(0.22,1,0.36,1); }
 /* Radix presence retains closing surfaces until these finite keyframes finish. */
+.friday-dialog { background:hsl(var(--surface)); color:hsl(var(--ink)); border-color:hsl(var(--line)); }
 .friday-dialog[data-state=open] { animation:friday-modal-enter 180ms cubic-bezier(0.22,1,0.36,1) both; }
 .friday-dialog[data-state=closed] { animation:friday-modal-exit 160ms cubic-bezier(0.22,1,0.36,1) both; pointer-events:none; }
 .friday-dialog-overlay[data-state=open] { animation:friday-overlay-enter 180ms cubic-bezier(0.22,1,0.36,1) both; }

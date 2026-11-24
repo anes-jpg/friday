@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), update: vi.fn() }))
 vi.mock("../src/lib/ipc", () => ({ isDesktop: true, invokeCommand: mocks.invoke }))
 vi.mock("../src/lib/store", () => ({ useFriday: { getState: () => ({ updateGlmSettings: mocks.update, setVoiceProfile: vi.fn(), setKokoroEndpoint: vi.fn(), setWakeWord: vi.fn(), setTheme: vi.fn() }), setState: vi.fn() } }))
-import { useSettings, defaultSettings, validateSettings } from "../src/lib/settings"
+import { useSettings, defaultSettings, validateSettings, type DesktopSettings } from "../src/lib/settings"
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(finish => { resolve = finish })
+  return { promise, resolve }
+}
 beforeEach(() => {
   vi.clearAllMocks()
   const saved = defaultSettings()
@@ -31,6 +36,113 @@ describe("Settings commit behavior", () => {
     const payload = mocks.invoke.mock.calls[0][1] as { settings: object; keys: object }
     expect(JSON.stringify(payload.settings)).not.toContain("private-test-value")
     expect(mocks.update).toHaveBeenCalledOnce()
+  })
+  it("preserves fields and replacement keys typed during a pending save", async () => {
+    const response = deferred<DesktopSettings>()
+    mocks.invoke.mockReturnValueOnce(response.promise)
+    useSettings.getState().setKey("primary", "submitted-test-key")
+    const saving = useSettings.getState().save()
+    useSettings.getState().edit(draft => ({ ...draft, dailySpendCapUsd: 27, voice: { ...draft.voice, style: "witty" } }))
+    useSettings.getState().setKey("primary", "newer-test-key")
+    const committed = defaultSettings()
+    committed.revision = 1
+    committed.profiles[0].hasKey = true
+    response.resolve(committed)
+    expect(await saving).toBe(true)
+    const state = useSettings.getState()
+    expect(state.draft).toMatchObject({ revision: 1, dailySpendCapUsd: 27, voice: { style: "witty" } })
+    expect(state.draft.profiles[0].hasKey).toBe(true)
+    expect(state.keys).toEqual({ primary: "newer-test-key" })
+    expect(state.saved).toEqual(committed)
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ dailySpendCapUsd: 5, hasKey: true }))
+    const payload = mocks.invoke.mock.calls[0][1] as { settings: DesktopSettings; keys: Record<string, string> }
+    expect(payload.settings.dailySpendCapUsd).toBe(5)
+    expect(payload.keys).toEqual({ primary: "submitted-test-key" })
+  })
+  it("merges committed metadata without losing nested field edits", async () => {
+    const response = deferred<DesktopSettings>()
+    mocks.invoke.mockReturnValueOnce(response.promise)
+    const saving = useSettings.getState().save()
+    useSettings.getState().edit(draft => ({ ...draft,
+      profiles: draft.profiles.map(profile => ({ ...profile, model: "new-model", fallback: true })),
+      listening: { ...draft.listening, sensitivity: .8 },
+      appearance: { ...draft.appearance, theme: "bright", motion: "reduced" },
+      monitoring: { ...draft.monitoring, previewLimit: 4 },
+    }))
+    const committed = defaultSettings()
+    committed.revision = 3
+    committed.profiles[0].hasKey = true
+    response.resolve(committed)
+    await saving
+    expect(useSettings.getState().draft).toMatchObject({ revision: 3,
+      profiles: [{ id: "primary", model: "new-model", fallback: true, hasKey: true }],
+      listening: { sensitivity: .8 }, appearance: { theme: "bright", motion: "reduced" }, monitoring: { previewLimit: 4 },
+    })
+  })
+  it("preserves provider additions, removal, and current selection during save", async () => {
+    const base = defaultSettings()
+    base.profiles.push({ ...base.profiles[0], id: "second", name: "Second" })
+    useSettings.setState({ saved: structuredClone(base), draft: structuredClone(base) })
+    const response = deferred<DesktopSettings>()
+    mocks.invoke.mockReturnValueOnce(response.promise)
+    const saving = useSettings.getState().save()
+    useSettings.getState().edit(draft => ({ ...draft, activeProfileId: "new",
+      profiles: [draft.profiles[1], { ...draft.profiles[1], id: "new", name: "New" }],
+    }))
+    const committed = structuredClone(base)
+    committed.revision = 1
+    committed.profiles[1].hasKey = true
+    response.resolve(committed)
+    await saving
+    const current = useSettings.getState().draft
+    expect(current.activeProfileId).toBe("new")
+    expect(current.profiles.map(profile => profile.id)).toEqual(["second", "new"])
+    expect(current.profiles[0].hasKey).toBe(true)
+    expect(current.profiles[1].hasKey).toBe(false)
+  })
+  it("clears only acknowledged keys and retains a newer empty key removal", async () => {
+    const response = deferred<DesktopSettings>()
+    mocks.invoke.mockReturnValueOnce(response.promise)
+    useSettings.getState().setKey("primary", "submitted-test-key")
+    const saving = useSettings.getState().save()
+    useSettings.getState().setKey("primary", "")
+    useSettings.getState().setKey("new", "new-profile-test-key")
+    response.resolve({ ...defaultSettings(), revision: 1 })
+    await saving
+    expect(useSettings.getState().keys).toEqual({ primary: "", new: "new-profile-test-key" })
+  })
+  it("saves retained edits against the acknowledged revision on the next save", async () => {
+    const response = deferred<DesktopSettings>()
+    mocks.invoke.mockReturnValueOnce(response.promise)
+    const first = useSettings.getState().save()
+    useSettings.getState().edit(draft => ({ ...draft, dailySpendCapUsd: 27 }))
+    useSettings.getState().setKey("primary", "next-test-key")
+    response.resolve({ ...defaultSettings(), revision: 1 })
+    await first
+    const committed = { ...structuredClone(useSettings.getState().draft), revision: 2 }
+    committed.profiles[0].hasKey = true
+    mocks.invoke.mockResolvedValueOnce(committed)
+    expect(await useSettings.getState().save()).toBe(true)
+    const payload = mocks.invoke.mock.calls[1][1] as { settings: DesktopSettings; keys: Record<string, string> }
+    expect(payload.settings).toMatchObject({ revision: 1, dailySpendCapUsd: 27 })
+    expect(payload.keys).toEqual({ primary: "next-test-key" })
+    expect(useSettings.getState().draft).toEqual(committed)
+    expect(useSettings.getState().keys).toEqual({})
+  })
+  it("does not reapply an older save reply over a newer committed provider selection", async () => {
+    const base = defaultSettings()
+    base.profiles.push({ ...base.profiles[0], id: "second", name: "Second", model: "second-model" })
+    useSettings.setState({ saved: structuredClone(base), draft: structuredClone(base) })
+    const response = deferred<DesktopSettings>()
+    mocks.invoke.mockReturnValueOnce(response.promise)
+    const saving = useSettings.getState().save()
+    const newer = { ...structuredClone(base), revision: 2, activeProfileId: "second" }
+    useSettings.setState({ saved: newer, draft: structuredClone(newer) })
+    response.resolve({ ...base, revision: 1 })
+    await saving
+    expect(useSettings.getState().saved).toBe(newer)
+    expect(useSettings.getState().draft).toEqual(newer)
+    expect(mocks.update).not.toHaveBeenCalled()
   })
   it("rejects invalid models, remote speech, and invalid capacity before writing", () => {
     const settings = defaultSettings()

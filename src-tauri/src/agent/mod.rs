@@ -10,6 +10,9 @@ pub mod perception;
 pub mod review;
 pub mod semantic_router;
 pub mod runs;
+pub mod recovery;
+#[cfg(test)]
+mod continuation_tests;
 
 pub use beast::*;
 pub use browser::*;

@@ -1,0 +1,16 @@
+{
+  "file": "launch-score.wav",
+  "duration_seconds": 36.0,
+  "sample_rate": 48000,
+  "channels": 2,
+  "bits_per_sample": 24,
+  "bpm": 120,
+  "frames": 1728000,
+  "sample_peak_dbfs": -1.304,
+  "true_peak_estimate_dbtp_4x": -1.3,
+  "rms_dbfs": -15.15,
+  "clipped_samples": 0,
+  "finite": true,
+  "seed": 60261106,
+  "provenance": "Original deterministic synthesized composition. No external recordings or sample packs."
+}

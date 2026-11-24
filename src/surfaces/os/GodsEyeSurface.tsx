@@ -21,14 +21,12 @@ import {
   ipcGetOrbitalTelemetry,
   ipcGetMaritimeTelemetry,
   ipcGetGeospatialTelemetry,
-  ipcGetHardwareVitals,
   type NetworkSocketArc,
   type SubmarineCableNode,
   type SatelliteTrack,
   type MaritimeVessel,
   type FlightTrack,
   type SeismicEvent,
-  type LanDevice,
 } from "@/lib/telemetry"
 import type { FridayMapPreset } from "@/lib/map-style"
 import {
@@ -60,6 +58,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { PlacesPanel } from "@/components/map/PlacesPanel"
+import { businessMapCategory } from "@/lib/places"
 import { ALGERIA_CENTER, ALGERIA_CITIES, type MapPlace } from "@/lib/places"
 
 export interface GodsEyeSurfaceProps {
@@ -111,7 +110,6 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
   const [vessels, setVessels] = useState<MaritimeVessel[]>([])
   const [flights, setFlights] = useState<FlightTrack[]>([])
   const [seismic, setSeismic] = useState<SeismicEvent[]>([])
-  const [lanDevices, setLanDevices] = useState<LanDevice[]>([])
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null)
   const [selectedEntity, setSelectedEntity] = useState<DossierEntity | null>(null)
   const [cameraMode, setCameraMode] = useState<"off" | "pip" | "matrix">("off")
@@ -136,7 +134,7 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
           " · " +
           d.toLocaleTimeString("fr-DZ", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Algiers" })
       )
-    }, 1000)
+    }, 30_000)
     return () => clearInterval(timer)
   }, [])
 
@@ -171,10 +169,6 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
         }
       } catch {}
 
-      try {
-        const hw = await ipcGetHardwareVitals()
-        if (mounted && hw) setLanDevices(hw.lan_devices || [])
-      } catch {}
     }
 
     loadData()
@@ -309,20 +303,19 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
     sea: vessels.length,
     air: flights.length,
     seismic: seismic.length,
-    lan: lanDevices.length,
   }
 
   const handleZoomIn = () => setMapZoom((z) => Math.min(Math.round((z + 1) * 10) / 10, 18))
   const handleZoomOut = () => setMapZoom((z) => Math.max(Math.round((z - 1) * 10) / 10, 1))
   const handleResetNorth = () => {
-    setMapZoom(13)
-    setMapCenter(ALGERIA_CENTER)
+    setMapBearing(0)
+    setMapPitch(0)
   }
 
-  const mapMarkers = useMemo<MapMarkerData[]>(() => [...markers, ...visiblePlaces.filter(place => place.locationPrecision !== "area").slice(0, 200).map((place, index) => ({ id: `place:${place.id}`, lat: place.lat, lng: place.lng, title: place.name, active: selectedPlace?.id === place.id, showLabel: selectedPlace?.id === place.id || (index < 20 && place.name !== "Unnamed place") })), ...(selectedPlace && selectedPlace.locationPrecision !== "area" && !visiblePlaces.slice(0, 200).some(place => place.id === selectedPlace.id) ? [{ id: `place:${selectedPlace.id}`, lat: selectedPlace.lat, lng: selectedPlace.lng, title: selectedPlace.name, active: true }] : [])], [markers, visiblePlaces, selectedPlace])
+  const mapMarkers = useMemo<MapMarkerData[]>(() => [...markers, ...visiblePlaces.filter(place => place.locationPrecision !== "area").slice(0, 200).map((place, index) => ({ id: `place:${place.id}`, lat: place.lat, lng: place.lng, title: place.name, businessCategory: businessMapCategory(place), active: selectedPlace?.id === place.id, showLabel: selectedPlace?.id === place.id || (index < 20 && place.name !== "Unnamed place") })), ...(selectedPlace && selectedPlace.locationPrecision !== "area" && !visiblePlaces.slice(0, 200).some(place => place.id === selectedPlace.id) ? [{ id: `place:${selectedPlace.id}`, lat: selectedPlace.lat, lng: selectedPlace.lng, title: selectedPlace.name, businessCategory: businessMapCategory(selectedPlace), active: true }] : [])], [markers, visiblePlaces, selectedPlace])
 
   return (
-    <div className={cn("relative w-full h-full overflow-hidden bg-[#000000]", className)}>
+    <div className={cn("gods-eye-surface relative w-full h-full overflow-hidden bg-[#000000]", className)}>
       {/* High-Performance MapLibre Cartography Engine */}
       <FridayMapCanvas
         center={mapCenter}
@@ -402,10 +395,11 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
         <div className="pointer-events-auto flex items-center gap-2">
           <button type="button" className="map-places-toggle" aria-pressed={placesOpen} onClick={() => setPlacesOpen(open => !open)}>Places</button>
           {/* Basemap Switcher */}
-          <div className="flex items-center p-1 rounded-lg bg-[#161618]/90 border border-white/10 backdrop-blur-2xl shadow-2xl text-[10px] font-mono">
+          <div aria-label="Basemap" className="map-basemap-controls flex items-center p-1 rounded-lg bg-[#161618]/90 border border-white/10 backdrop-blur-2xl shadow-2xl text-[10px] font-mono">
             <button
               type="button"
               onClick={() => setMapStyle("carbon")}
+              aria-pressed={mapStyle === "carbon"}
               className={cn(
                 "px-3 py-1 rounded-lg transition-colors cursor-pointer uppercase",
                 mapStyle === "carbon"
@@ -418,6 +412,7 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
             <button
               type="button"
               onClick={() => setMapStyle("satellite")}
+              aria-pressed={mapStyle === "satellite"}
               className={cn(
                 "px-3 py-1 rounded-lg transition-colors cursor-pointer uppercase",
                 mapStyle === "satellite"
@@ -430,6 +425,7 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
             <button
               type="button"
               onClick={() => setMapStyle("terrain")}
+              aria-pressed={mapStyle === "terrain"}
               className={cn(
                 "px-3 py-1 rounded-lg transition-colors cursor-pointer uppercase",
                 mapStyle === "terrain"
@@ -458,6 +454,7 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
           </button>
         </div>
       </div>
+      <GodsEyeLayerBar activeLayers={activeLayers} onToggleLayer={handleToggleLayer} layerCounts={layerCounts} className="gods-eye-layer-bar absolute right-4 bottom-16 left-auto z-20 max-w-[calc(100%-2rem)] overflow-x-auto pointer-events-auto" />
 
       {/* REAL SURVEILLANCE CAMERA FEEDS (Draggable Framer Motion Matrix) */}
       {cameraMode === "matrix" && (
@@ -492,6 +489,12 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
       {mapStyle === "terrain" && <div className="map-depth-note"><span>3D land use · terrain & buildings</span><button type="button" onClick={() => setMapPitch(current => current > 0 ? 0 : 56)}>{mapPitch > 0 ? "Flatten view" : "Tilt view"}</button></div>}
       {placesOpen && cameraMode !== "matrix" && <PlacesPanel onExploreArea={radius => setMapZoom(current => Math.min(current, radius >= 1500 ? 14 : 16))} mapPlaces={mapPlaces} center={viewCenter} selected={selectedPlace} onSelect={selectPlace} onResults={setVisiblePlaces} onClose={() => setPlacesOpen(false)} onLocate={locate} />}
       {locationError && <p className="map-location-error" role="alert">{locationError}<button type="button" onClick={() => setLocationError(null)} aria-label="Dismiss location error">×</button></p>}
+      <div role="group" aria-label="Map camera" className="map-camera-controls">
+        <button type="button" aria-label="Zoom out" disabled={mapZoom <= 1} onClick={handleZoomOut}><Minus size={16} /></button>
+        <output aria-label="Map zoom">{mapZoom.toFixed(1)}×</output>
+        <button type="button" aria-label="Zoom in" disabled={mapZoom >= 18} onClick={handleZoomIn}><Plus size={16} /></button>
+        <button type="button" aria-label="Reset bearing and tilt" title="Face north and flatten, keeping this location" onClick={handleResetNorth}><Compass size={16} /></button>
+      </div>
     </div>
   )
 }

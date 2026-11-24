@@ -38,6 +38,7 @@ data class PlanStep(
 data class DoingState(
   val activeStep: String = "",
   val elapsedMs: Long = 0L,
+  val startedAtMs: Long? = null,
   val totalSteps: Int = 0,
   val currentStepIndex: Int = 0
 )

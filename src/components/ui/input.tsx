@@ -20,7 +20,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           disabled={disabled}
           className={cn(
-            "w-full h-8 px-3 rounded-[var(--radius-control)] bg-[var(--color-plate)] border border-[var(--color-edge)] text-[var(--text-body)] text-[var(--color-text)] placeholder:text-[var(--color-mute)] transition-colors focus-visible:outline-none focus-visible:border-[var(--color-acid)] focus-visible:ring-1 focus-visible:ring-[var(--color-acid)] disabled:opacity-50 disabled:cursor-not-allowed",
+            "w-full h-8 px-3 rounded-[var(--radius-control)] bg-[var(--color-plate)] border border-[var(--color-edge)] text-[length:var(--text-body)] text-[var(--color-text)] placeholder:text-[var(--color-mute)] transition-[transform,opacity] duration-180 ease-[var(--ease-friday)] focus-visible:outline-none focus-visible:border-[var(--color-acid)] focus-visible:ring-1 focus-visible:ring-[var(--color-acid)] disabled:opacity-50 disabled:cursor-not-allowed",
             icon && "pl-8",
             suffix && "pr-8",
             className

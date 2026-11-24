@@ -1,0 +1,21 @@
+{
+  "error": "TimeoutError: locator.waitFor: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('dialog', { name: 'Add a little possibility' }) to be hidden\u001b[22m\n\u001b[2m    21 × locator resolved to visible <div role=\"dialog\" tabindex=\"-1\" id=\"radix-_r_4_\" data-state=\"open\" class=\"flows-palette\" aria-labelledby=\"radix-_r_5_\" aria-describedby=\"radix-_r_6_\">…</div>\u001b[22m\n",
+  "checks": [
+    {
+      "name": "Initial desktop layout",
+      "viewport": 1440,
+      "pageWidth": 1440,
+      "flowWidth": 1354
+    },
+    {
+      "name": "Inspector keyboard tabs",
+      "passed": true
+    },
+    {
+      "name": "Edit and save/reload owned workflow data",
+      "passed": true
+    }
+  ],
+  "pageErrors": [],
+  "externalRequests": []
+}

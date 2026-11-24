@@ -10,6 +10,7 @@ export const ALGERIA_CITIES = [
   { name: "Tizi Ouzou", center: [4.0497, 36.7169] as [number, number] },
 ]
 export type PlaceCategory = "all" | "shop" | "food" | "health" | "services" | "leisure" | "beauty" | "hotel"
+export type BusinessMapCategory = Exclude<PlaceCategory, "all"> | "other"
 export type BusinessDetailField = "phone" | "email" | "website" | "address" | "openingHours"
 export interface BusinessDetailEvidence { value: string; sourceUrl: string; fetchedAt: number; provider: "wikidata" | "website" | "manual" | "google" }
 export interface MapPlace {
@@ -28,6 +29,38 @@ export interface MapPlace {
   researchSourceUrl?: string
   researchQuery?: string
   researchExcerpt?: string
+}
+
+/** A compact, intentionally broad category cue shared by the map and discovery list. */
+export function businessMapCategory(place: MapPlace): BusinessMapCategory {
+  const tags = place.tags
+  const value = [tags.amenity, tags.shop, tags.tourism, tags.leisure, tags.office, tags.craft, place.category]
+    .filter(Boolean).join(" ").toLocaleLowerCase()
+  if (["hairdresser", "beauty", "cosmetics", "massage", "nail"].some(term => value.includes(term))) return "beauty"
+  if (["restaurant", "cafe", "fast_food", "bar", "pub", "bakery", "food", "confectionery", "butcher", "greengrocer"].some(term => value.includes(term))) return "food"
+  if (["pharmacy", "hospital", "clinic", "dentist", "doctors", "medical", "health"].some(term => value.includes(term))) return "health"
+  if (["hotel", "motel", "guest_house", "hostel", "camp_site"].some(term => value.includes(term))) return "hotel"
+  if (["cinema", "theatre", "library", "arts_centre", "leisure", "sports_centre", "fitness_centre", "attraction", "museum"].some(term => value.includes(term))) return "leisure"
+  if (["bank", "atm", "post_office", "fuel", "office", "craft", "repair", "car_repair", "travel_agency"].some(term => value.includes(term))) return "services"
+  if (tags.shop || value.includes("shop")) return "shop"
+  return "other"
+}
+
+export function businessMapCategoryLabel(category: BusinessMapCategory): string {
+  return ({ shop: "Shop", food: "Food & coffee", beauty: "Beauty", hotel: "Hotel", health: "Health", services: "Service", leisure: "Leisure", other: "Business" })[category]
+}
+
+export function businessDistanceLabel(place: MapPlace, center: [number, number]): string | undefined {
+  if (place.locationPrecision === "area") return undefined
+  const distance = Math.hypot((place.lat - center[1]) * 111_320, (place.lng - center[0]) * 111_320 * Math.cos(center[1] * Math.PI / 180))
+  return distance < 1000 ? `${distance < 15 ? "<15" : Math.round(distance / 10) * 10} m away` : `${(distance / 1000).toFixed(1)} km away`
+}
+
+/** Describes the record scope without implying that a map label is a full listing. */
+export function businessListingSourceLabel(place: MapPlace): string {
+  if (place.locationPrecision === "area") return "Area-level search result"
+  if (place.osmType && place.osmId) return "OpenStreetMap business listing"
+  return "Map label only"
 }
 const savedPlaceSchema = z.object({
   id: z.string().min(1), name: z.string().min(1), category: z.string(),

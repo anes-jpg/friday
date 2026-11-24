@@ -7,11 +7,13 @@
  * - Telemetry tracking (TTFT, token metrics, model performance)
  */
 
+import { normalizeToolResult } from "./chat-tool-history"
 import { invokeCommand, isDesktop } from "./ipc"
 import { useDailyWork, quoteSources, type SharedSource } from "./daily-work"
 import { useProjects } from "./projects"
 import { DEFAULT_AI_URL, DEFAULT_HEAVY_MODEL, validateProviderConfig, isLocalAiEndpoint } from "./ai-config"
 import type { Emotion, ToolCall, PendingPlanBackend } from "./types"
+import type { NativeRecoveryRequest } from "./run-recovery"
 import {
   SF_ITINERARY_OPENUI,
   LOAN_CALCULATOR_OPENUI,
@@ -98,18 +100,33 @@ When providing your final answer, output a single valid JSON object strictly for
 
 Do not wrap the JSON in backticks or markdown code blocks if possible, or provide raw JSON only.`
 
+/** Decode one captured JSON string, repairing only literal outer control characters. */
+function decodeResponseString(value: string): string {
+  const escapedControls = value.replace(/[\u0000-\u001f]/g, character => JSON.stringify(character).slice(1, -1))
+  try {
+    const decoded: unknown = JSON.parse(`"${escapedControls}"`)
+    return typeof decoded === "string" ? decoded : value
+  } catch {
+    return value
+  }
+}
+
 export async function executeAiTurn(
   userPrompt: string,
   history: Array<{ role: string; content: string }> = [],
   mode: string = "command",
-  context: { requestId?: string; threadId?: string; projectId?: string; providerProfileId?: string; sourceIds?: string[]; skillIds?: string[]; taskId?: string; routineId?: string; toolCall?: { name: string; args: Record<string, unknown> }; sharedSources?: SharedSource[]; providerConfig?: ReturnType<typeof getAiConfig> } = {},
+  context: { requestId?: string; threadId?: string; projectId?: string; providerProfileId?: string; expectedProjectRoot?: string; sourceIds?: string[]; skillIds?: string[]; taskId?: string; routineId?: string; nativeRecovery?: NativeRecoveryRequest; toolCall?: { name: string; args: Record<string, unknown> }; sharedSources?: SharedSource[]; providerConfig?: ReturnType<typeof getAiConfig>; signal?: AbortSignal } = {},
 ): Promise<AiTurnResult> {
   const startTime = performance.now()
   const cleanPrompt = userPrompt.trim()
   const config = context.providerConfig || getAiConfig()
+  context.signal?.throwIfAborted()
+
+  if (context.nativeRecovery && !isDesktop) throw new Error("Run recovery requires the Windows app and its saved execution journal.")
 
   if (!isDesktop && !context.toolCall && !context.routineId && !context.sourceIds?.length && !context.sharedSources?.length) {
     const { parseTimerRequest, useLiveActivities } = await import("./live-activities")
+    context.signal?.throwIfAborted()
     const timer = parseTimerRequest(cleanPrompt)
     if (timer) {
       await useLiveActivities.getState().startTimer(timer.seconds, timer.label)
@@ -132,12 +149,19 @@ export async function executeAiTurn(
       pending_plan?: PendingPlanBackend | null
     }
 
-    const res = await invokeCommand<BackendTurnRes>("submit_utterance", {
+    context.signal?.throwIfAborted()
+    const res = await invokeCommand<BackendTurnRes>(context.nativeRecovery ? "continue_recovered_run" : "submit_utterance", context.nativeRecovery ? {
+      runId: context.nativeRecovery.runId, expectedFingerprint: context.nativeRecovery.expectedFingerprint, requestId: context.requestId,
+    } : {
       utterance: cleanPrompt,
       mode,
       requestId: context.requestId, threadId: context.threadId, projectId: context.projectId, providerProfileId: context.providerProfileId,
+      expectedProjectRoot: context.expectedProjectRoot,
       sourceIds: context.sourceIds, skillIds: context.skillIds, taskId: context.taskId, routineId: context.routineId, toolCall: context.toolCall,
     })
+
+    if (context.nativeRecovery && !res?.run_id) throw new Error("The recovery response did not identify a new run. Check run history before continuing again.")
+    if (context.nativeRecovery && !(res.say?.trim() || res.show?.trim())) throw new Error("The continuation returned no usable result. Check the new run in history before continuing again.")
 
       if (res && (res.say || res.show)) {
         const totalMs = Math.round(performance.now() - startTime)
@@ -151,22 +175,9 @@ export async function executeAiTurn(
           ttftMs: typeof res.ttft_ms === "number" ? res.ttft_ms : 250,
           totalMs,
           pendingPlan: res.pending_plan || null,
-          toolCalls: (res.tool_calls || []).map((tc, i) => {
-            const toolName = String(tc.tool_name || tc.name || "tool.run")
-            const rawTier = String(tc.tier || "green").toLowerCase()
-            const tier: ToolCall["tier"] = rawTier === "red" ? "red" : rawTier === "amber" ? "amber" : "green"
-            const outputStr = typeof tc.output === "string" ? tc.output : JSON.stringify(tc.output, null, 2)
-            return {
-              id: String(tc.id || `tc-${Date.now()}-${i}`),
-              name: toolName,
-              tier,
-              status: (tc.status as ToolCall["status"]) || "ok",
-              args: (tc.args as Record<string, unknown>) || {},
-              output: outputStr,
-              duration_ms: typeof tc.duration_ms === "number" ? tc.duration_ms : 120,
-              started_at: String(tc.started_at || new Date().toISOString()),
-              undoable: tc.undoable === true,
-            }
+          toolCalls: (res.tool_calls || []).flatMap((tc, i) => {
+            const call = normalizeToolResult(tc, `${res.run_id || context.requestId || "response"}-tool-${i}`)
+            return call ? [call] : []
           }),
         }
       }
@@ -323,6 +334,7 @@ export async function executeAiTurn(
       method: "POST",
       headers,
       body: JSON.stringify(requestBody),
+      signal: context.signal,
     })
 
     ttftMs = Math.round(performance.now() - fetchStart)
@@ -357,19 +369,22 @@ export async function executeAiTurn(
     const strippedRaw = rawContent.replace(/<think>[\s\S]*?<\/think>/gi, "").trim()
 
     // Try parsing as JSON first
-    const jsonMatch = strippedRaw.match(/\{[\s\S]*"say"[\s\S]*"show"[\s\S]*\}/)
+    const jsonMatch = strippedRaw.match(/\{[\s\S]*\}/)
     if (jsonMatch) {
       try {
-        const parsed = JSON.parse(jsonMatch[0])
-        say = parsed.say || ""
-        show = parsed.show || ""
-        if (parsed.emotion) emotion = parsed.emotion as Emotion
+        const parsed: unknown = JSON.parse(jsonMatch[0])
+        if (parsed && typeof parsed === "object") {
+          const record = parsed as Record<string, unknown>
+          say = typeof record.say === "string" ? record.say : ""
+          show = typeof record.show === "string" ? record.show : ""
+          if (typeof record.emotion === "string") emotion = record.emotion as Emotion
+        }
       } catch {
         // Fallback resilient key matching if strict JSON parse failed
         const sayMatch = strippedRaw.match(/"say"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/)
         const showMatch = strippedRaw.match(/"show"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/)
-        if (sayMatch) say = sayMatch[1].replace(/\\n/g, " ").replace(/\\"/g, '"')
-        if (showMatch) show = showMatch[1].replace(/\\n/g, "\n").replace(/\\"/g, '"')
+        if (sayMatch) say = decodeResponseString(sayMatch[1])
+        if (showMatch) show = decodeResponseString(showMatch[1])
       }
     }
 
@@ -379,9 +394,9 @@ export async function executeAiTurn(
 
       // Strip any residual unparsed JSON wrapper from cleanText
       if (cleanText.startsWith("{") && cleanText.includes('"show"')) {
-        const sMatch = cleanText.match(/"show"\s*:\s*"([\s\S]*)"/)
+        const sMatch = cleanText.match(/"show"\s*:\s*"([^"\\]*(?:\\.[^"\\]*)*)"/)
         if (sMatch) {
-          cleanText = sMatch[1].replace(/\\n/g, "\n").replace(/\\"/g, '"')
+          cleanText = decodeResponseString(sMatch[1])
         }
       }
 
@@ -397,9 +412,6 @@ export async function executeAiTurn(
       say = say || firstSentences || "I've pulled up the full breakdown on your screen."
       show = show || cleanText
     }
-
-    // Clean escaped newlines and tabs if show was stringified
-    show = show.replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"')
 
     const totalMs = Math.round(performance.now() - startTime)
 

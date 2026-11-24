@@ -1,0 +1,19 @@
+{
+  "origin": "http://127.0.0.1:1420",
+  "viewport": {
+    "width": 1720,
+    "height": 1080
+  },
+  "pixelRatio": 1.5,
+  "demonstrationData": true,
+  "appSourceModified": false,
+  "files": [
+    "product-workspace.png",
+    "product-tasks.png",
+    "product-extensions.png",
+    "product-video-studio.png",
+    "product-3d-studio.png",
+    "product-nodes.png"
+  ],
+  "errors": []
+}

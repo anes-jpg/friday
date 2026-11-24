@@ -19,6 +19,8 @@
     "hooks": "@/hooks"
   },
   "registries": {
-    "@watermelon": "https://registry.watermelon.sh/r/{name}.json"
+    "@magicui": "https://magicui.design/r/{name}.json",
+    "@watermelon": "https://registry.watermelon.sh/r/{name}.json",
+    "@editorcn": "https://editorcn.vercel.app/r/{name}.json"
   }
 }

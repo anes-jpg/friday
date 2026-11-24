@@ -2,6 +2,7 @@ import sys
 import os
 import json
 import asyncio
+from urllib.parse import urlencode
 
 core_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if core_dir not in sys.path:
@@ -17,6 +18,11 @@ class BrowserTool:
             os.environ["BROWSER_USE_API_KEY"] = api_key
 
     async def search_and_extract_async(self, objective: str, url: str = None) -> str:
+        # A supplied source page must be read even when the optional autonomous
+        # browser has a key. A task recap cannot replace the requested document.
+        if url:
+            return await self._capture_page(url, objective)
+
         # Check if browser-use can be instantiated with LLM
         has_key = bool(
             os.environ.get("BROWSER_USE_API_KEY") or
@@ -30,41 +36,34 @@ class BrowserTool:
                 from browser_use import Agent
                 agent = Agent(task=objective)
                 history = await agent.run()
-                return str(history.final_result()) if history else "Task completed with no final return value."
+                recap = str(history.final_result()) if history else "No final browser recap was returned."
+                return json.dumps({
+                    "status": "partial", "url": None, "result": recap[:6000], "unverified": True,
+                    "provenance": "Autonomous browser recap only; no observed document URL or captured source fields. Do not treat uncited claims as verified research.",
+                }, ensure_ascii=False)
             except Exception as e:
                 # Fall back to structured web extraction if LLM driver fails
                 pass
 
         # Fallback: direct web search and extraction
+        target_url = "https://html.duckduckgo.com/html/?" + urlencode({"q": objective})
+        return await self._capture_page(target_url, objective)
+
+    async def _capture_page(self, target_url: str, objective: str) -> str:
         from tools.stagehand_scraper import extract_web_data
-        target_url = url or "https://html.duckduckgo.com/html/?q=" + "+".join(objective.split())
+        from tools.web_capture import safe_url
         extracted = await extract_web_data(target_url, objective)
 
         try:
             data = json.loads(extracted)
-            results = data.get("results", [])
-            summary = data.get("summary", "")
-            content = data.get("content", "")
-
-            if results:
-                lines = [f"### Web Findings: {objective}\n"]
-                for r in results:
-                    title = r.get("title", "").strip()
-                    snip = r.get("snippet", "").strip()
-                    link = r.get("url", "").strip()
-                    if link:
-                        lines.append(f"- **{title}** (`{link}`)\n  {snip}")
-                    else:
-                        lines.append(f"- **{title}**\n  {snip}")
-                return "\n\n".join(lines)
-            elif summary:
-                return f"### Web Findings: {objective}\n\n{summary}"
-            elif content:
-                return f"### Web Findings: {objective}\n\n{content}"
-            else:
-                return f"No detailed results found for '{objective}'."
-        except Exception:
-            return extracted
+            if isinstance(data, dict):
+                # core/main.py wraps this string under result. The native host
+                # unwraps that capture and bounds its source-attributed fields.
+                return json.dumps(data, ensure_ascii=False)
+        except (ValueError, TypeError):
+            pass
+        return json.dumps({"status": "error", "url": safe_url(target_url),
+                           "error": "The extractor returned no structured document capture."}, ensure_ascii=False)
 
     def search_and_extract(self, objective: str, url: str = None) -> str:
         try:

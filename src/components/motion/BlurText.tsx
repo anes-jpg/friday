@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { motion, type Transition } from "motion/react";
+import { useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation";
 
 interface BlurTextProps {
   text?: string;
@@ -23,23 +24,23 @@ export const BlurText: React.FC<BlurTextProps> = ({
   }, [text, animateBy]);
 
   // Honor prefers-reduced-motion
-  const prefersReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const { reduced: prefersReduced, transition } = useWorkspaceMotion();
 
   const fromSnapshot = prefersReduced
     ? { opacity: 0 }
-    : { filter: "blur(8px)", opacity: 0, y: direction === "top" ? -12 : 12 };
+    : { opacity: 0, y: direction === "top" ? -8 : 8 };
 
   const toSnapshot = prefersReduced
     ? { opacity: 1 }
-    : { filter: "blur(0px)", opacity: 1, y: 0 };
+    : { opacity: 1, y: 0 };
 
   return (
     <p className={`inline-flex flex-wrap ${className}`}>
       {elements.map((segment, index) => {
         const spanTransition: Transition = {
-          duration: 0.22,
-          delay: (index * delay) / 1000,
-          ease: [0.22, 1, 0.36, 1], // Sub-Frame Law easing
+          ...transition,
+          duration: prefersReduced ? 0 : .16,
+          delay: prefersReduced ? 0 : Math.min(.04, Math.max(0, index * delay / 1000)),
         };
 
         return (
@@ -49,7 +50,7 @@ export const BlurText: React.FC<BlurTextProps> = ({
             animate={toSnapshot}
             transition={spanTransition}
             onAnimationComplete={index === elements.length - 1 ? onAnimationComplete : undefined}
-            style={{ display: "inline-block", willChange: "transform, opacity" }}
+            className="inline-block"
           >
             {segment === " " ? "\u00A0" : segment}
             {animateBy === "words" && index < elements.length - 1 && "\u00A0"}

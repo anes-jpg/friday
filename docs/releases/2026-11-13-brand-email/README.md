@@ -1,0 +1,26 @@
+# FRIDAY brand and email update — 13 November 2026
+
+This update adds seven distinct Brand Studio compositions, six retained original application images, audience/personality inputs and a generation request tailored to the chosen family. The request asks for editable identity studies, applications and full guideline pages through the existing project review flow. Original asset hashes, saved drafts and project ownership remain checked. Static/custom font specimens now identify their supporting type honestly; missing-media guidance follows the selected composition, and missing-logo instructions remain readable.
+
+The project Email view presents a bento workspace with envelope fields, a large message canvas, supplied-field essentials, local output tools and saved drafts. It preserves incomplete drafts and recovery, saves project-owned notes, exports actual UTF-8 plain-text `.eml` files and prepares reviewed refinement. Finite 180ms feedback follows the constitution easing and reduced-motion/idle rules. The Windows Apps view also links saved external accounts to their actual discovered capabilities and exact account-management route.
+
+The production frontend, native release, branded EXE/MSI packages, delivery staging and independent final audit passed. The audit verified 821 source inputs, 2,627 resources, 88 frontend records, 2,629 native output records, 68 staged artifacts and 69 checksums. This is an unsigned local update; it has not been installed or published.
+
+| Artifact | File | SHA-256 |
+| --- | --- | --- |
+| Windows EXE installer | [friday_1.0.0_x64-setup.exe](../../../scratch/releases-2026-11-13-brand-email/delivery/friday_1.0.0_x64-setup.exe) | `62a283cbddb59f35cd7cefd98148ade07e280737cfd0c072910e1b29b1d238f9` |
+| Windows MSI | [friday_1.0.0_x64_en-US.msi](../../../scratch/releases-2026-11-13-brand-email/delivery/friday_1.0.0_x64_en-US.msi) | `b3e525278a3026d89204feb4284198acceb2d25b140e2c6181017d4602bd12b2` |
+
+The embedded application is 69,017,600 bytes, SHA-256 `1099901c5ff6158ce36dc6f0b34439fb5101ec26c4d792f4f7c0a07cbd4ceab3`. Staging verified all six exact approved icon frames. Preserve this delivery and the earlier Client/Brand, quotation and follow-up ownership deliveries separately.
+
+Fresh verification includes TypeScript exit 0; 798 frontend tests across 95 files; 70 distinct native regressions through the supported Windows test wrapper; nine installer and 22 Python companion tests; and integrity verification of all 2,605 portable speech files. Actual browser verification completed 90 brand/client assertions, 35 family assertions, 50 email assertions, six app scenario groups and four font assertions. The combined report retains the original report hashes and 45 captures plus 15 real downloads. All seven artwork families, font studies and representative desktop/narrow light/dark captures were inspected. An independent parser checked the new French/Arabic `.eml` download with eight assertions and zero defects.
+
+Evidence: [root release gate](../../../scratch/daytime-resume-2026-11-13/release-checks.json), [staged manifest](../../../scratch/releases-2026-11-13-brand-email/delivery/delivery-verification.json), [checksums](../../../scratch/releases-2026-11-13-brand-email/delivery/SHA256SUMS.txt), [combined browser report](../../../scratch/daytime-resume-2026-11-13/rendered-final/report.json), [email audit](../../../scratch/email-composition-2026-11-13/resumed-audit/audit.md), [font audit](../../../scratch/brand-layout-families-2026-11-13/editorial-audit.md), and [build log](../../../scratch/daytime-resume-2026-11-13/windows-build.log). Source freeze contains 821 inputs and 22 changed paths against the preceding follow-up ownership release.
+
+[Independent final audit](../../../scratch/daytime-resume-2026-11-13/independent-release-audit.json) and [original-evidence comparison](../../../scratch/daytime-resume-2026-11-13/independent-completed-evidence-audit.json) confirm the package identities and all 45 capture/15 export bytes remain identical to the inspected originals. No build or task-owned preview process remains active.
+
+The browser fixtures use synthetic native IPC and application images. They prove composition, original-byte retention, draft behavior and actual exports; they do not prove customer photography generation, full generated guideline files, live email sending or connected external account calls. The guideline board is an overview; complete readable pages are requested by the reviewed generation action and were not produced by this packaging run. Physical speech budgets, clean-machine installation and Android hardware remain separate. Generic workspace writers retain their existing non-atomic conflict guarantees.
+
+The frontend retains existing large-chunk and mixed-import warnings. MSI compilation retained four WiX ICE warnings about the bootstrap action string, REINSTALLMODE, the uninstall shortcut and upgrade range. The supported package validation and nine installer regressions passed; a clean-machine installation was not performed.
+
+The installed application remains the preceding follow-up ownership release. No private backup or installation was performed here. A future authorized update must use a new independently verified private database/profile backup generation before running the checked installer.

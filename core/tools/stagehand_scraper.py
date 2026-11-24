@@ -1,127 +1,122 @@
-import sys
-import os
+"""HTTP extraction with a compatible JSON-string receipt for the native bridge."""
 import asyncio
 import json
-import html
+import os
+import sys
+import zlib
+from urllib.parse import urlsplit
 
-# Ensure standard output uses UTF-8 encoding on Windows
+# Retain the standalone Windows/vendor import behavior of this optional bridge.
 if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-
 vendor_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../vendor'))
 if vendor_path not in sys.path:
     sys.path.insert(0, vendor_path)
 
-async def extract_web_data(url: str, instruction: str = "") -> str:
-    """
-    Extracts structured DOM text, headers, and data from a given URL.
-    Handles search engine results (DuckDuckGo), documentation, and standard web pages.
-    """
-    if not url.startswith("http://") and not url.startswith("https://"):
-        url = "https://" + url
+if __package__:
+    from .web_capture import MAX_HTML_BYTES, capture_document, safe_url
+else:
+    from web_capture import MAX_HTML_BYTES, capture_document, safe_url
 
+
+async def bounded_body(response):
+    """Cap wire bytes and decompressed output before retaining either body."""
+    encoding = response.headers.get("content-encoding", "identity").strip().lower()
+    if encoding not in ("identity", "gzip", "x-gzip", "deflate"):
+        raise ValueError("The document uses an unsupported content encoding")
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS) if encoding in ("gzip", "x-gzip") else None
+    prefix = bytearray()
+    body = bytearray()
+    wire_size = 0
+
+    def retain(chunk):
+        if len(body) + len(chunk) > MAX_HTML_BYTES:
+            raise ValueError("Webpage exceeds the 2 MB extraction limit")
+        body.extend(chunk)
+
+    # aiter_bytes decodes a whole incoming compressed chunk before yielding.
+    # Raw iteration and zlib's max_length also bound an expansion within a chunk.
+    async for raw in response.aiter_raw():
+        wire_size += len(raw)
+        if wire_size > MAX_HTML_BYTES:
+            raise ValueError("Webpage exceeds the 2 MB extraction limit")
+        if encoding == "identity":
+            retain(raw)
+            continue
+        if decoder is None:
+            prefix.extend(raw)
+            if len(prefix) < 2:
+                continue
+            wrapped = prefix[0] & 15 == 8 and (prefix[0] * 256 + prefix[1]) % 31 == 0
+            decoder = zlib.decompressobj(zlib.MAX_WBITS if wrapped else -zlib.MAX_WBITS)
+            raw = bytes(prefix)
+            prefix.clear()
+        pending = raw
+        while pending:
+            if decoder.eof:
+                if encoding not in ("gzip", "x-gzip"):
+                    raise ValueError("The compressed document has trailing data")
+                decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            try:
+                decoded = decoder.decompress(pending, MAX_HTML_BYTES-len(body)+1)
+            except zlib.error as error:
+                raise ValueError("The compressed document is invalid") from error
+            retain(decoded)
+            pending = decoder.unconsumed_tail or decoder.unused_data
+    if encoding != "identity" and (decoder is None or not decoder.eof):
+        raise ValueError("The compressed document did not finish")
+    return bytes(body)
+
+
+async def extract_web_data(url: str, instruction: str = "") -> str:
+    # Preserve the historic bare-host convenience, without repairing unsafe schemes.
+    candidate = url
+    try:
+        if isinstance(url, str) and not urlsplit(url).scheme:
+            candidate = "https://" + url
+    except ValueError:
+        candidate = None
+    target = safe_url(candidate)
+    if target is None:
+        return json.dumps({"status": "error", "error": "Extraction requires an HTTP(S) URL without credentials.", "url": None})
+    source_url = target
     try:
         import httpx
-        from bs4 import BeautifulSoup
 
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
             "Accept-Language": "en-US,en;q=0.9,fr;q=0.8,ar;q=0.7",
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Encoding": "gzip, deflate",
         }
+        # HTTPX automatic redirects read each intermediate body in full. Close
+        # those responses without reading them and follow only safe page URLs.
+        async with httpx.AsyncClient(timeout=12.0, follow_redirects=False, headers=headers) as client:
+            for _redirect in range(11):
+                async with client.stream("GET", target) as response:
+                    source_url = safe_url(str(response.url))
+                    if source_url is None:
+                        return json.dumps({"status": "error", "error": "The returned document URL is unsupported.", "url": target})
+                    if response.status_code in (301, 302, 303, 307, 308):
+                        destination = safe_url(response.headers.get("location"), source_url)
+                        if destination is None:
+                            return json.dumps({"status": "error", "error": "The document redirect has no supported destination.", "url": source_url})
+                        target = destination
+                        continue
+                    if response.status_code < 200 or response.status_code >= 300:
+                        return json.dumps({"status": "error", "error": f"HTTP {response.status_code} while fetching the document.", "url": source_url})
+                    body = await bounded_body(response)
+                    result = capture_document(body.decode(response.encoding or "utf-8", errors="replace"), source_url)
+                    result["instruction"] = instruction
+                    return json.dumps(result, ensure_ascii=False)
+            return json.dumps({"status": "error", "error": "The document exceeded the redirect limit.", "url": source_url})
+    except Exception as error:
+        return json.dumps({"status": "error", "error": f"Failed to extract document: {error}", "url": source_url}, ensure_ascii=False)
 
-        async with httpx.AsyncClient(timeout=12.0, follow_redirects=True, headers=headers) as client:
-            resp = await client.get(url)
-            if resp.status_code >= 400:
-                return json.dumps({
-                    "error": f"HTTP {resp.status_code} while fetching {url}",
-                    "url": url
-                }, ensure_ascii=False)
-
-            soup = BeautifulSoup(resp.text, "html.parser")
-
-            # Remove scripts, styles, svg
-            for tag in soup(["script", "style", "noscript", "svg"]):
-                tag.decompose()
-
-            raw_title = soup.title.string.strip() if soup.title and soup.title.string else url
-            title = html.unescape(raw_title)
-
-            # Detect DuckDuckGo search results
-            is_ddg = "duckduckgo.com" in url or bool(soup.find(class_="results") or soup.find(class_="web-result"))
-            search_items = []
-
-            if is_ddg:
-                result_elements = soup.find_all(class_=lambda c: c and ("web-result" in c or "result__body" in c or "result" in c))
-                seen_snippets = set()
-                for el in result_elements:
-                    t_el = el.find(class_="result__title") or el.find(class_="result__a")
-                    s_el = el.find(class_="result__snippet")
-                    u_el = el.find(class_="result__url")
-
-                    t_text = html.unescape(t_el.get_text(" ", strip=True)) if t_el else ""
-                    s_text = html.unescape(s_el.get_text(" ", strip=True)) if s_el else ""
-                    u_text = u_el.get_text(strip=True) if u_el else ""
-
-                    if s_text and s_text not in seen_snippets:
-                        seen_snippets.add(s_text)
-                        search_items.append({
-                            "title": t_text or "Search Result",
-                            "snippet": s_text,
-                            "url": u_text
-                        })
-                    if len(search_items) >= 8:
-                        break
-
-            # Extract main headings
-            headings = [html.unescape(h.get_text(strip=True)) for h in soup.find_all(["h1", "h2", "h3"]) if h.get_text(strip=True)]
-            headings_preview = headings[:10]
-
-            # Extract paragraphs and content sections
-            paragraphs = []
-            for p in soup.find_all(["p", "article", "section", "li", "tr"]):
-                txt = html.unescape(p.get_text(" ", strip=True))
-                if len(txt) > 30 and txt not in paragraphs:
-                    paragraphs.append(txt)
-                if len(paragraphs) >= 15:
-                    break
-
-            body_sample = "\n\n".join(paragraphs)
-            if len(body_sample) > 4000:
-                body_sample = body_sample[:4000] + "... [truncated]"
-
-            # Build human-readable summary
-            summary_lines = []
-            if search_items:
-                for item in search_items:
-                    line = f"• **{item['title']}**"
-                    if item['url']:
-                        line += f" ({item['url']})"
-                    line += f"\n  {item['snippet']}"
-                    summary_lines.append(line)
-            elif paragraphs:
-                summary_lines = paragraphs[:6]
-
-            readable_summary = "\n\n".join(summary_lines)
-
-            return json.dumps({
-                "title": title,
-                "url": url,
-                "headings": headings_preview,
-                "results": search_items,
-                "summary": readable_summary,
-                "content": readable_summary if search_items else body_sample,
-                "instruction": instruction
-            }, indent=2, ensure_ascii=False)
-
-    except Exception as e:
-        return json.dumps({"error": f"Failed to extract from {url}: {str(e)}", "url": url}, ensure_ascii=False)
 
 if __name__ == "__main__":
     res = asyncio.run(extract_web_data("https://html.duckduckgo.com/html/?q=prix+sony+xperia+1+mark+3+en+algerie", "check price"))
     print(res)
-
-

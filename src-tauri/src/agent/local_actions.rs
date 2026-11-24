@@ -68,7 +68,8 @@ impl LocalActionEngine {
 
     /// Queries local Git repository status and branch directly using git2 (<10ms)
     pub fn handle_git(action: &str) -> Result<LocalActionResult, String> {
-        let repo = git2::Repository::discover(".").map_err(|e| format!("Not inside a Git repository: {}", e))?;
+        let root = super::runs::inspection_root()?;
+        let repo = git2::Repository::discover(root).map_err(|e| format!("Not inside the selected project's Git repository: {}", e))?;
 
         match action.to_lowercase().as_str() {
             "branch" | "current_branch" => {
@@ -326,11 +327,9 @@ mod tests {
 
     #[test]
     fn test_local_action_git() {
-        // Run in repository root
-        let res = LocalActionEngine::handle_git("branch");
-        assert!(res.is_ok());
-        let val = res.unwrap();
-        assert_eq!(val.tool_name, "git.branch");
+        // An unscoped action must not inspect FRIDAY's process directory.
+        let error = LocalActionEngine::handle_git("branch").unwrap_err();
+        assert!(error.contains("Select a project"));
     }
 
     #[test]

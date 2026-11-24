@@ -15,7 +15,13 @@ Recognition and synthesis remain local. Do not introduce cloud speech or a paid 
 
 Multiple historical paths and names coexist (including Kokoro, Whisper and wake-word modules). Trace the live caller before replacing one. README currently marks wake-word activation unavailable and some spatial/telemetry behavior as demonstration code. A module's existence or a readiness label does not prove a feature works.
 
+The 9 November cancellation repair uses per-utterance abort ownership across `speakFriday`, phrase-bank reads, fetches, playback and Web Speech callbacks. Native Piper first reserves a ticket with synchronous `piper_prepare`, then callers recheck ownership before sending `piper_speak` with `requestId`. Stop invalidates unused tickets and active playback independently of inference. Do not restore a direct unticketed Speak call or share a resettable cancellation boolean across turns. Main and onboarding callers are integrated; focused tests use synthetic audio and do not measure physical barge-in latency.
+
 ## Runtime discovery
+
+**10 November update:** release speech now goes through `voice/runtime.rs`, preferring `resources/speech/` (or Tauri's `_up_/resources/speech/`). It does not discover arbitrary system Python in release mode. `FRIDAY_PYTHON` is an explicit advanced override; companion setup still calls the separate `discovery::python_runtime`. The compile-time `.venv` fallback is debug-only. `voice/service.rs` owns Piper startup, readiness and cleanup. Settings → Voice can inspect/retry without microphone/playback. See `docs/speech-verification-2026-11-10.md` for the bundle, commands and limitations; the older discovery bullets below describe the external/development path.
+
+Prepare the ignored bundle using `scripts/prepare_speech_runtime.py` with existing locked inputs; it never downloads or modifies the source Python/cache. Managed children receive explicit Whistle paths, no user-site packages, Needle telemetry off and Hub offline; the download-only Hub package is omitted entirely. Windows packaging verifies every bundled file. Public distribution must replace the local validation Python 3.12.0 with a maintained patch and resolve upstream source/license materials. Live voice and clean-machine checks remain separate from the passing relocated synthetic test.
 
 `src-tauri/src/voice/discovery.rs` implements:
 

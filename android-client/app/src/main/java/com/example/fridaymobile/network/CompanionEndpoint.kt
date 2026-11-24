@@ -10,7 +10,10 @@ fun companionEndpoint(raw: String): HttpUrl {
     "Use the desktop's base address without passwords, paths or query parameters."
   }
   val host = url.host
-  val pieces = host.split('.').mapNotNull { it.toIntOrNull()?.takeIf { octet -> octet in 0..255 } }
+  val labels = host.split('.')
+  val pieces = if (labels.size == 4 && labels.all { label ->
+      label.isNotEmpty() && label.all { it in '0'..'9' } && (label.toIntOrNull() ?: -1) in 0..255
+    }) labels.map { it.toInt() } else emptyList()
   val privateAddress = host == "localhost" || host == "::1" ||
     (pieces.size == 4 && (pieces[0] == 10 || pieces[0] == 127 ||
       (pieces[0] == 192 && pieces[1] == 168) || (pieces[0] == 172 && pieces[1] in 16..31) ||

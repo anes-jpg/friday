@@ -1,0 +1,16 @@
+{
+  "tool": "FFmpeg 9.0",
+  "source": "assets/signal-score.wav",
+  "analysis": "loudnorm=I=-14:TP=-1:LRA=11:print_format=json to null output; input values measure the delivered WAV. No normalization replaced the source.",
+  "input_i": "-16.92",
+  "input_tp": "-1.50",
+  "input_lra": "6.20",
+  "input_thresh": "-27.57",
+  "output_i": "-13.48",
+  "output_tp": "-1.00",
+  "output_lra": "3.50",
+  "output_thresh": "-23.95",
+  "normalization_type": "dynamic",
+  "target_offset": "-0.52",
+  "exit_code": 0
+}

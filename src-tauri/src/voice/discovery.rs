@@ -6,7 +6,8 @@ pub fn python_runtime() -> Result<PathBuf, String> {
         let path = PathBuf::from(value);
         return if path.is_file() { Ok(path) } else { Err("FRIDAY_PYTHON does not point to an installed Python executable".into()) };
     }
-    let mut candidates = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/Scripts/python.exe")];
+    let mut candidates = vec![];
+    if cfg!(debug_assertions) { candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/Scripts/python.exe")); }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         if let Ok(entries) = std::fs::read_dir(PathBuf::from(local).join("Programs/Python")) {
             let mut installed: Vec<_> = entries.filter_map(Result::ok).map(|entry|entry.path().join("python.exe")).collect();

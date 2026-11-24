@@ -13,7 +13,7 @@ import { StudioToolbar } from "./StudioToolbar"
 type Mode = "translate" | "rotate" | "scale"
 type Viewer = { scene: THREE.Scene; root: THREE.Group; camera: THREE.PerspectiveCamera; orbit: OrbitControls; transform: TransformControls; render: () => void; renderer: THREE.WebGLRenderer }
 export function SceneStudio() {
-  const doc = useCreative(s => s.document)!, edit = useCreative(s => s.edit)
+  const doc = useCreative(s => s.document)!, edit = useCreative(s => s.edit), activation = useCreative(s => s.activation)
   const [selected, setSelected] = useState<string>(), [geometry, setGeometry] = useState<SceneObject["geometry"]>("box"), [mode, setMode] = useState<Mode>("translate"), [issue, setIssue] = useState<string | null>(null), [busy, setBusy] = useState(false), [version, setVersion] = useState(0)
   const host = useRef<HTMLDivElement>(null), file = useRef<HTMLInputElement>(null), viewer = useRef<Viewer | null>(null), selection = useRef(selected)
   selection.current = selected
@@ -77,7 +77,7 @@ export function SceneStudio() {
   const add = (object: SceneObject) => { edit(d => ({ ...d, scene: { ...d.scene, objects: [...d.scene.objects, object] } })); setSelected(object.id) }
   const importModel = async (file: File) => {
     setBusy(true)
-    try { if(file.size > 32_000_000)throw new Error("Use an embedded GLB model under 32 MB"); const owner = doc.id, model = await readGlb(await file.arrayBuffer()); disposeScene(model); if (useCreative.getState().document?.id !== owner) throw new Error("Project changed during import"); const assetId = await useCreative.getState().addAsset(file); if (useCreative.getState().document?.id !== owner) throw new Error("Project changed during import"); add({ ...newSceneObject("imported", file.name.slice(0, 120)), assetId, position: [0, 0, 0], color: "#ffffff" }); setIssue(null) } catch (e) { setIssue(String(e)) } finally { setBusy(false) }
+    try { if(file.size > 32_000_000)throw new Error("Use an embedded GLB model under 32 MB"); const owner = doc.id, model = await readGlb(await file.arrayBuffer()); disposeScene(model); if (useCreative.getState().document?.id !== owner || useCreative.getState().activation !== activation) throw new Error("Project changed during import"); const assetId = await useCreative.getState().addAsset(file); if (useCreative.getState().document?.id !== owner || useCreative.getState().activation !== activation) throw new Error("Project changed during import"); add({ ...newSceneObject("imported", file.name.slice(0, 120)), assetId, position: [0, 0, 0], color: "#ffffff" }); setIssue(null) } catch (e) { setIssue(String(e)) } finally { setBusy(false) }
   }
   const exportModel = async () => { setBusy(true); try { downloadBlob(await exportGlb(doc), `${doc.name}.glb`); setIssue(null) } catch (e) { setIssue(String(e)) } finally { setBusy(false) } }
   const focus = () => { const v = viewer.current; if (!v) return; const bounds = new THREE.Box3().setFromObject(v.root); if (bounds.isEmpty()) return; const center = bounds.getCenter(new THREE.Vector3()), distance = Math.max(2, bounds.getSize(new THREE.Vector3()).length()*1.3); v.orbit.target.copy(center); v.camera.position.copy(center).add(new THREE.Vector3(distance, distance*0.65, distance)); v.orbit.update(); v.render() }

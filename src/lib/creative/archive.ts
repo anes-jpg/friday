@@ -34,7 +34,7 @@ export function readCreativeArchive(bytes: Uint8Array): { document: CreativeDocu
 }
 export async function importCreativeArchive(file: File): Promise<CreativeDocument> {
   const { document, files } = readCreativeArchive(new Uint8Array(await file.arrayBuffer()))
-  const imported = { ...document, id: crypto.randomUUID(), projectId: undefined, revision: 0, name: `${document.name.slice(0, 108)} (imported)` }
+  const imported = { ...document, workflow: undefined, id: crypto.randomUUID(), projectId: undefined, revision: 0, name: `${document.name.slice(0, 108)} (imported)` }
   for (const asset of imported.assets) await putAsset(imported.id, asset.id, new Blob([files[`assets/${asset.id}`].slice().buffer as ArrayBuffer], { type: asset.mime }))
   return parseCreative(imported)
 }

@@ -6,12 +6,23 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { WorkspaceNavigation, useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation"
-import { useMcp, registryConfig, readRegistry, parseArgumentList, parseEnvironment, type McpConfig, type RegistryServer } from "@/lib/mcp"
+import { useMcp, registryConfig, readRegistry, parseArgumentList, parseEnvironment, parseMcpHeaders, type McpConfig, type RegistryServer } from "@/lib/mcp"
+import { filterMcpCatalog, identifyMcpPreset, mcpCategories, mcpPresetConfig, type McpCategory, type McpPreset } from "@/lib/mcp-catalog"
+import { parseMcpArguments } from "@/lib/mcp-tool-form"
+import { filterMcpConnections, filterMcpTools, mcpConnectionOverview, mcpNeedsAttention, mcpStateLabel, type McpConnectionFilter } from "@/lib/mcp-view"
 import { isDesktop } from "@/lib/ipc"
 import { requestFileAction } from "@/lib/workbench-files"
 import { useProjects } from "@/lib/projects"
+import { McpGuidedSetup } from "./McpGuidedSetup"
+import { McpSignIn } from "./McpSignIn"
+import { McpToolForm } from "./McpToolForm"
+import { McpServiceMark } from "./McpServiceMark"
+import { McpContentBrowser } from "./McpContentBrowser"
+import "@/styles/mcp-hub.css"
 
-export function McpSection({ view, query, visible, addRequest, onSaved }: { view: string; query: string; visible: boolean; addRequest: number; onSaved?: () => void }) {
+export interface McpManageRequest { id: string; sequence: number }
+
+export function McpSection({ view, query, visible, addRequest, manageRequest, onSaved, onBrowse, onClearSearch }: { view: string; query: string; visible: boolean; addRequest: number; manageRequest?: McpManageRequest | null; onSaved?: () => void; onBrowse?: () => void; onClearSearch?: () => void }) {
   const { servers, error, ready, busy } = useMcp()
   const { reduced, transition } = useWorkspaceMotion()
   const [catalog, setCatalog] = useState<RegistryServer[]>([])
@@ -21,27 +32,35 @@ export function McpSection({ view, query, visible, addRequest, onSaved }: { view
   const [notice, setNotice] = useState("")
   const [draft, setDraft] = useState<McpConfig | null>(null)
   const [metadata, setMetadata] = useState<RegistryServer | null>(null)
+  const [preset, setPreset] = useState<McpPreset | null>(null)
+  const [category, setCategory] = useState<McpCategory>("All")
   const [args, setArgs] = useState("[]")
   const [bearer, setBearer] = useState("")
   const [env, setEnv] = useState("{}")
+  const [headers, setHeaders] = useState("{}")
+  const [showHeaders, setShowHeaders] = useState(false)
   const [replaceCredentials, setReplaceCredentials] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
   const [tool, setTool] = useState("")
   const [toolArgs, setToolArgs] = useState("{}")
+  const [toolQuery, setToolQuery] = useState("")
+  const [connectionFilter, setConnectionFilter] = useState<McpConnectionFilter>("all")
+  const [navigationNotice, setNavigationNotice] = useState("")
+  const handledManageRequest = useRef<number | null>(null)
   const generation = useRef(0)
   const controller = useRef<AbortController | null>(null)
-  const openSetup = (config: McpConfig, entry: RegistryServer | null = null) => {
-    setDraft(config); setMetadata(entry); setArgs(JSON.stringify(config.args, null, 2)); setBearer(""); setEnv("{}"); setReplaceCredentials(false); setNotice("")
+  const openSetup = (config: McpConfig, entry: RegistryServer | null = null, vendor: McpPreset | null = null) => {
+    setDraft(config); setMetadata(entry); setPreset(vendor); setArgs(JSON.stringify(config.args, null, 2)); setBearer(""); setEnv("{}"); setHeaders("{}"); setShowHeaders(false); setReplaceCredentials(false); setNotice("")
   }
-  const closeSetup = () => { setDraft(null); setMetadata(null); setBearer(""); setEnv("{}"); setNotice("") }
+  const closeSetup = () => { setDraft(null); setMetadata(null); setPreset(null); setBearer(""); setEnv("{}"); setHeaders("{}"); setNotice("") }
   useEffect(() => { if (addRequest) openSetup(registryConfig()) }, [addRequest])
   useEffect(() => {
     void useMcp.getState().hydrate()
-    if (!isDesktop) return
+    if (!isDesktop || !visible) return
     const timer = window.setInterval(() => { if (document.visibilityState === "visible") void useMcp.getState().hydrate() }, 2500)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [visible])
   const load = async (next: string | null, request: number) => {
     controller.current?.abort(); const abort = new AbortController(); controller.current = abort
     setLoading(true); setRegistryError("")
@@ -65,14 +84,38 @@ export function McpSection({ view, query, visible, addRequest, onSaved }: { view
   const report = async (action: () => Promise<void>) => { setNotice(""); try { await action() } catch (e) { setNotice(String(e)) } }
   const server = servers.find(s => s.config.id === selected)
   const selectedTool = server?.status.tools.find(t => t.name === tool)
-  const installed = servers.filter(s => `${s.config.name} ${s.config.source} ${s.config.url} ${s.config.program}`.toLowerCase().includes(query.toLowerCase()))
+  const installed = filterMcpConnections(servers, query, connectionFilter)
+  const overview = mcpConnectionOverview(servers)
+  const visibleTools = filterMcpTools(server?.status.tools || [], toolQuery)
+  const curated = filterMcpCatalog(query, category)
+  useEffect(() => { setTool(""); setToolArgs("{}"); setToolQuery(""); setNotice("") }, [server?.config.id, server?.status.sessionId])
+  useEffect(() => {
+    if (!manageRequest || !ready || !visible || view !== "installed" || handledManageRequest.current === manageRequest.sequence) return
+    handledManageRequest.current = manageRequest.sequence
+    setConnectionFilter("all"); setNavigationNotice(""); setTool(""); setToolArgs("{}"); setToolQuery("")
+    const target = useMcp.getState().servers.find(item => item.config.id === manageRequest.id)
+    setSelected(target?.config.id || null)
+    if (!target) setNavigationNotice("This connection is no longer saved. Choose a connection from the current list.")
+  }, [manageRequest, ready, view, visible])
+  useEffect(() => {
+    if (!selected || !ready || servers.some(item => item.config.id === selected)) return
+    setSelected(null); setNavigationNotice("This connection is no longer saved. Choose a connection from the current list.")
+  }, [selected, ready, servers])
   return <>
     {visible && <motion.section key={view} className="mcp-section" aria-label="MCP servers" initial={{opacity:0,y:reduced ? 0 : 8}} animate={{opacity:1,y:0}} transition={transition}>
-      <div className="market-section-heading"><div><span className="instrument-label">{view === "marketplace" ? "Open ecosystem" : "Your connections"}</span><h2>MCP servers <span>{view === "marketplace" ? catalog.length : installed.length}</span></h2></div><Button variant="outline" size="sm" onClick={() => openSetup(registryConfig())}><Plus />Custom server</Button></div>
-      <p className="market-section-copy">{view === "marketplace" ? "Browse the official MCP Registry. Review the publisher’s setup, then connect the tools you need." : "Connections start when you choose Connect. Discovered tools are available to FRIDAY through reviewed calls."}</p>
+      <div className="market-section-heading"><div><span className="instrument-label">{view === "marketplace" ? "Open ecosystem" : "Your connections"}</span><h2>Connections Hub <span>{view === "marketplace" ? "" : installed.length}</span></h2></div><Button variant="outline" size="sm" onClick={() => openSetup(registryConfig())}><Plus />Custom server</Button></div>
+      <p className="market-section-copy">{view === "marketplace" ? "Find a service, review its setup and connect the tools you need." : "Search by service or discovered tool. Open a connection to review a tool call or read its sources."}</p>
+      {navigationNotice && <p className="settings-notice" role="status">{navigationNotice}</p>}
       {!isDesktop && <p className="market-runtime-note"><Server size={15} />Browse here. Connect servers and store credentials in the Windows app.</p>}
       {(notice || error) && <p className="settings-notice" role="status">{notice || error}</p>}
       {view === "marketplace" ? <>
+        <section className="mcp-curated-catalog" aria-label="Vendor connectors"><div className="mcp-catalog-heading"><div><span className="instrument-label">Vendor connections</span><h3>Connect the services you use</h3></div><span className="market-kind">{curated.length} available</span></div><p className="market-section-copy">Official remote endpoints with setup requirements. Choose a service, save its connection and authorize the access you need.</p>
+          <div className="mcp-category-filter" aria-label="Connector categories">{mcpCategories.map(item => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div>
+          <div className="market-grid mcp-vendor-grid">{curated.map(entry => {
+            const saved = servers.find(item => identifyMcpPreset(item.config.url)?.id === entry.id)
+            return <article className="market-card mcp-vendor-card" key={entry.id}><div className="market-card-top"><span className="market-icon"><McpServiceMark id={entry.id}/></span><span className="market-kind">{entry.category}</span></div><h3>{entry.name}</h3><p>{entry.description}</p><div className="market-card-meta"><span>{entry.auth === "none" ? "Public documentation" : entry.auth === "bearer" ? "Token setup" : entry.auth === "oauth-or-bearer" ? "Sign-in or token" : "Browser sign-in"}</span><span className="market-status" data-state={saved?.status.state || "available"}>{saved ? mcpStateLabel(saved) : "Available"}</span></div><small className="market-provenance">{entry.publisher} · vendor endpoint</small><Button type="button" variant="ghost" className="market-card-action" onClick={() => {if(saved){setSelected(saved.config.id);setTool("");setToolArgs("{}");setNotice("")}else openSetup(mcpPresetConfig(entry),null,entry)}}>{saved ? "Manage connection" : "Review setup"}<ArrowUpRight size={16}/></Button></article>
+          })}</div>{!curated.length && <p className="market-section-copy">No vendor connectors match this search and category. The registry below may have more options.</p>}
+        </section><div className="mcp-catalog-heading"><div><span className="instrument-label">Official MCP Registry</span><h3>Explore more servers</h3></div></div>
         <div className="market-grid">{catalog.map(entry => <article className="market-card mcp-card" key={`${entry.name}@${entry.version}`}>
           <div className="market-card-top"><span className="market-icon"><Cable size={22} /></span><span className="market-kind">MCP server</span></div>
           <h3>{entry.title || entry.name.split("/").at(-1)}</h3><p>{entry.description}</p>
@@ -86,26 +129,35 @@ export function McpSection({ view, query, visible, addRequest, onSaved }: { view
         {cursor && <Button variant="outline" disabled={loading} onClick={() => void load(cursor, generation.current)}>Load more servers</Button>}
         <p className="market-footnote">Source: registry.modelcontextprotocol.io · Publisher descriptions are unverified. Registry listing does not grant tool permissions.</p>
       </> : <>
+        <section className="mcp-connection-overview" aria-label="Connection overview"><div><strong>{overview.connected}</strong><span>connected</span></div><div><strong>{overview.tools}</strong><span>tools available</span></div><div><strong>{overview.attention}</strong><span>need attention</span></div>{overview.connecting > 0 && <p role="status">{overview.connecting} connecting</p>}</section>
+        <div className="mcp-category-filter" role="group" aria-label="Connection status">{([{id:"all",label:"All saved",count:overview.total},{id:"connected",label:"Connected",count:overview.connected},{id:"attention",label:"Needs attention",count:overview.attention},{id:"offline",label:"Not connected",count:overview.offline}] as const).map(item => <button type="button" key={item.id} aria-pressed={connectionFilter === item.id} onClick={() => setConnectionFilter(item.id)}>{item.label}<span className="mcp-filter-count">{item.count}</span></button>)}</div>
+        {!ready && <p className="market-loading" role="status">Loading saved connections…</p>}
         <div className="market-grid">{installed.map(item => <article className="market-card" key={item.config.id}>
-          <div className="market-card-top"><span className="market-icon">{item.config.transport === "http" ? <Globe /> : <Terminal />}</span><span className="market-status" data-state={item.status.state}>{item.status.state}</span></div>
+          <div className="market-card-top"><span className="market-icon">{item.config.transport === "http" ? <McpServiceMark id={identifyMcpPreset(item.config.url)?.id}/> : <Terminal />}</span><span className="market-status" data-state={item.status.state}>{mcpStateLabel(item)}</span></div>
           <h3>{item.config.name}</h3><p className="market-provenance">{item.config.transport === "http" ? item.config.url : item.config.program}</p>
           <div className="market-card-meta"><span>{item.status.state === "connected" ? `${item.status.tools.length} tools discovered` : item.hasCredentials ? "Credentials saved" : "No credentials"}</span><span>{item.config.transport === "http" ? "HTTP" : "stdio"}</span></div>
           {item.status.error && <p className="wb-error">{item.status.error}</p>}
+          {mcpNeedsAttention(item) && item.status.state === "connected" && <p className="mcp-discovery-notice">Some sources could not be discovered. Open Manage for details.</p>}
           <div className="market-card-footer"><Button variant="outline" size="sm" onClick={() => {setSelected(item.config.id); setTool(""); setToolArgs("{}"); setNotice("")}}>Manage</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => void report(() => useMcp.getState().connection(item.config.id, !["connected", "connecting"].includes(item.status.state)))}>{["connected", "connecting"].includes(item.status.state) ? <><Unplug />Disconnect</> : <><Cable />Connect</>}</Button></div>
         </article>)}</div>
-        {ready && !installed.length && <div className="market-empty"><Cable size={28} /><h3>Your tools, connected.</h3><p>Add a server from the registry or use your own MCP endpoint.</p><Button variant="outline" onClick={() => openSetup(registryConfig())}>Add MCP server</Button></div>}
+        {ready && !installed.length && <div className="market-empty"><Cable size={28} /><h3>{servers.length ? "No matching connections" : "Add your first connection"}</h3><p>{servers.length ? "Try another search or connection status." : "Choose a service from the catalog or use your own MCP endpoint."}</p>{servers.length ? <Button variant="outline" onClick={() => {setConnectionFilter("all");onClearSearch?.()}}>Clear filters</Button> : <>{onBrowse && <Button variant="outline" onClick={onBrowse}>Browse connectors</Button>}<Button variant="ghost" onClick={() => openSetup(registryConfig())}>Add custom server</Button></>}</div>}
       </>}
     </motion.section>}
     <Dialog open={Boolean(draft)} onOpenChange={open => {if (!open) closeSetup()}}><DialogContent className="market-dialog"><DialogHeader><DialogTitle>{draft?.name || "Add MCP server"}</DialogTitle><DialogDescription>Save a connection, then connect explicitly from Installed. Local servers run with your Windows user permissions.</DialogDescription></DialogHeader>
       {draft && <form className="market-form" onSubmit={event => {event.preventDefault(); void report(async () => {
-        await useMcp.getState().save({...draft, args: draft.transport === "stdio" ? parseArgumentList(args) : []}, replaceCredentials || bearer || env !== "{}" ? {bearer:bearer || null,env:parseEnvironment(env)} : null)
+        const savedId = draft.id
+        await useMcp.getState().save({...draft, args: draft.transport === "stdio" ? parseArgumentList(args) : []}, replaceCredentials || (draft.transport === "http" ? bearer || headers !== "{}" : env !== "{}") ? {bearer:draft.transport === "http" ? bearer || null : null,env:draft.transport === "stdio" ? parseEnvironment(env) : {},headers:draft.transport === "http" ? parseMcpHeaders(headers) : {}} : null)
         closeSetup()
         onSaved?.()
+        setSelected(savedId)
       })}}>
         <label>Name<Input required maxLength={160} value={draft.name} onChange={e => setDraft({...draft,name:e.target.value})} /></label>
+        {preset && <section className="mcp-setup-requirements" aria-label="Service setup requirements"><div><McpServiceMark id={preset.id}/><strong>{preset.publisher} setup</strong></div><ul>{preset.requirements.map(requirement => <li key={requirement}>{requirement}</li>)}</ul><a href={preset.docs} target="_blank" rel="noopener noreferrer">Read the vendor’s setup guide <ArrowUpRight size={14}/></a></section>}
+        {draft.transport === "stdio" && <McpGuidedSetup key={draft.id} metadata={metadata} onPrepared={recipe => {setDraft({...draft,...recipe});setArgs(JSON.stringify(recipe.args,null,2))}} />}
         <WorkspaceNavigation label="MCP transport" items={[{id:"http",label:"Remote HTTP",icon:<Globe size={16}/>},{id:"stdio",label:"Local process",icon:<Terminal size={16}/>}]} value={draft.transport} onChange={transport => setDraft({...draft,transport})} />
-        {draft.transport === "http" ? <><label>MCP endpoint<Input required type="url" placeholder="https://service.example/mcp" value={draft.url} onChange={e => setDraft({...draft,url:e.target.value})} /></label><label>Bearer token <small>Optional · Credential Manager</small><Input type="password" autoComplete="new-password" value={bearer} onChange={e => setBearer(e.target.value)} placeholder="Leave blank to keep saved credentials" /></label><p>Streamable HTTP with an optional bearer token. OAuth sign-in and custom HTTP headers are not supported yet.</p></> : <><label>Executable<Input required placeholder="C:\path\to\node.exe" value={draft.program} onChange={e => setDraft({...draft,program:e.target.value})} /></label><label>Arguments · JSON array<Textarea rows={3} value={args} onChange={e => setArgs(e.target.value)} spellCheck={false}/></label><label>Environment variables · JSON object<Textarea rows={3} value={env} onChange={e => setEnv(e.target.value)} spellCheck={false}/></label><p>Use an installed runtime executable and separate arguments. Put tokens in environment variables, which are stored in Credential Manager. FRIDAY does not install packages automatically.</p></>}
+        {draft.transport === "http" ? <><label>MCP endpoint<Input required type="url" placeholder="https://service.example/mcp" value={draft.url} onChange={e => setDraft({...draft,url:e.target.value})} /></label><label>Bearer token <small>Optional · Credential Manager</small><Input type="password" autoComplete="new-password" value={bearer} onChange={e => setBearer(e.target.value)} placeholder="Optional service token" /></label><details className="mcp-header-editor"><summary>Custom HTTP headers · stored securely</summary><p>Supply a service-specific API key header when required. Authorization and transport headers are reserved. Values stay in Credential Manager.</p><label>Custom headers · JSON object{showHeaders ? <Textarea aria-label="Custom headers · JSON object" rows={3} value={headers} onChange={event => setHeaders(event.target.value)} spellCheck={false}/> : <Input type="password" autoComplete="new-password" aria-label="Custom headers · JSON object" value={headers} onChange={event => setHeaders(event.target.value)} />}</label><Button type="button" size="sm" variant="ghost" onClick={() => setShowHeaders(current => !current)}>{showHeaders ? "Hide header values" : "Show header values"}</Button></details><p>Streamable HTTP. After saving, open Manage to sign in through your browser, or use the service’s documented token setup.</p></> : <><label>Executable<Input required placeholder="C:\path\to\node.exe" value={draft.program} onChange={e => setDraft({...draft,program:e.target.value})} /></label><label>Arguments · JSON array<Textarea rows={3} value={args} onChange={e => setArgs(e.target.value)} spellCheck={false}/></label><label>Environment variables · JSON object<Textarea rows={3} value={env} onChange={e => setEnv(e.target.value)} spellCheck={false}/></label><p>Use an installed runtime executable and separate arguments. Put tokens in environment variables, which are stored in Credential Manager. FRIDAY does not install packages automatically.</p></>}
         {servers.some(s => s.config.id === draft.id && s.hasCredentials) && <label className="market-checkbox"><input type="checkbox" checked={replaceCredentials} onChange={e => setReplaceCredentials(e.target.checked)}/>Replace saved credentials (empty fields clear them)</label>}
+        {servers.some(s => s.config.id === draft.id && s.hasCredentials) && <p>Leave all credential fields untouched to keep saved access. Entering new credentials replaces the saved credential set; empty fields in that replacement are cleared.</p>}
         {metadata && <details className="market-metadata"><summary>Publisher setup · {metadata.version}</summary><pre>{JSON.stringify(metadata, null, 2)}</pre></details>}
         <p className="market-provenance">{draft.source}</p>
         {(notice || error) && <p role="alert" className="wb-error">{notice || error}</p>}
@@ -116,19 +168,27 @@ export function McpSection({ view, query, visible, addRequest, onSaved }: { view
     <Dialog open={Boolean(server)} onOpenChange={open => {if (!open) setSelected(null)}}><DialogContent className="market-dialog"><DialogHeader><DialogTitle>{server?.config.name}</DialogTitle><DialogDescription>Inspect discovered tools and prepare a call for FRIDAY’s confirmation flow.</DialogDescription></DialogHeader>{server && <>
       <div className="market-card-meta"><span className="market-status" data-state={server.status.state}>{server.status.state}</span><span>{server.status.serverVersion}</span></div>
       <p className="market-provenance">{server.config.url || server.config.program}</p>
+      <ol className="mcp-connection-steps" aria-label="Connection setup"><li data-complete="true"><span>1</span>Saved</li><li data-complete={server.status.state === "connected"}><span>2</span>{server.status.state === "connected" ? "Connected" : "Connect"}</li><li><span>3</span>Use tools & sources</li></ol>
+      {server.config.transport === "http" && !["none","bearer"].includes(identifyMcpPreset(server.config.url)?.auth || "oauth") && <McpSignIn key={server.config.id} server={server} />}
+      {identifyMcpPreset(server.config.url) && <section className="mcp-setup-requirements" aria-label="Service setup requirements"><ul>{identifyMcpPreset(server.config.url)?.requirements.map(requirement => <li key={requirement}>{requirement}</li>)}</ul><a href={identifyMcpPreset(server.config.url)?.docs} target="_blank" rel="noopener noreferrer">Vendor setup guide <ArrowUpRight size={14}/></a></section>}
       {server.status.error && <p role="status" className="wb-error">{server.status.error}</p>}
-      <div className="market-tool-list">{server.status.tools.map(t => <button type="button" key={t.name} aria-pressed={tool === t.name} onClick={() => {setTool(t.name); setToolArgs("{}")}}><strong>{t.name}</strong><span>{t.description || "No description supplied"}</span></button>)}</div>
-      {selectedTool && <div className="market-form"><details><summary>Input schema</summary><pre>{JSON.stringify(selectedTool.inputSchema,null,2)}</pre></details><label>Tool arguments · JSON object<Textarea aria-label="Tool arguments · JSON object" rows={5} value={toolArgs} onChange={e => setToolArgs(e.target.value)} spellCheck={false}/></label><Button variant="outline" onClick={() => void report(async () => {
-        const args: unknown = JSON.parse(toolArgs)
-        if (!args || typeof args !== "object" || Array.isArray(args)) throw new Error("Tool arguments must be a JSON object")
-        if (!server.status.sessionId || server.status.state !== "connected") throw new Error("Reconnect and select the tool again")
-        await requestFileAction(`${server.config.name}: ${tool}`, "mcp.call", {serverId:server.config.id,sessionId:server.status.sessionId,tool,arguments:args},useProjects.getState().activeId || undefined)
+      <div className="mcp-protocol-summary"><span>{server.status.tools.length} tools</span><span>{server.status.resources?.length || 0} resources</span><span>{server.status.prompts?.length || 0} prompts</span>{server.status.protocolVersion && <span>Protocol {server.status.protocolVersion}</span>}</div>
+      {server.status.tools.length > 0 && <label className="mcp-tool-search">Find a tool<Input value={toolQuery} onChange={event => setToolQuery(event.target.value)} placeholder="Search names and descriptions"/><span>{visibleTools.length} of {server.status.tools.length} tools</span></label>}
+      <div className="market-tool-list">{visibleTools.map(t => <button type="button" key={t.name} aria-pressed={tool === t.name} onClick={() => {setTool(t.name); setToolArgs("{}");setNotice("")}}><strong>{t.title || t.name}</strong><span>{t.description || "No description supplied"}</span></button>)}</div>
+      {!!server.status.tools.length && !visibleTools.length && <p className="market-section-copy">No tools match this search. <button type="button" className="mcp-text-action" onClick={() => setToolQuery("")}>Clear tool search</button></p>}
+      {selectedTool && <div className="market-form"><details><summary>Tool schema and metadata</summary><pre>{JSON.stringify(selectedTool,null,2)}</pre></details><McpToolForm key={`${server.status.sessionId}:${selectedTool.name}`} schema={selectedTool.inputSchema} value={toolArgs} onChange={value=>{setToolArgs(value);setNotice("")}}/><p>Prepare this exact tool call, then approve or deny it in FRIDAY’s review. Server hints do not grant permission.</p><Button variant="outline" onClick={() => void report(async () => {
+        const args = parseMcpArguments(toolArgs, selectedTool.inputSchema)
+        const live = useMcp.getState().servers.find(item => item.config.id === server.config.id)
+        if (!live?.status.sessionId || live.status.state !== "connected" || live.status.sessionId !== server.status.sessionId || !live.status.tools.some(item => item.name === tool)) throw new Error("Reconnect and select the tool again")
+        await requestFileAction(`${server.config.name}: ${tool}`, "mcp.call", {serverId:server.config.id,sessionId:live.status.sessionId,tool,arguments:args},useProjects.getState().activeId || undefined)
         setSelected(null)
       })}><ShieldCheck />Review tool call</Button></div>}
       {!server.status.tools.length && <p className="market-section-copy">{server.status.state === "connected" ? "This server advertised no tools." : "Connect to discover this server’s tools."}</p>}
+      {server.status.state === "connected" && <McpContentBrowser key={`${server.config.id}:${server.status.sessionId}`} server={server} onDraftAdded={() => setSelected(null)}/>}
+      {server.status.capabilities && <details><summary>Server capabilities</summary><pre>{JSON.stringify(server.status.capabilities,null,2)}</pre></details>}
       {notice && <p role="alert" className="wb-error">{notice}</p>}
       <div className="market-dialog-actions"><Button variant="ghost" onClick={() => {setRemoving(server.config.id); setSelected(null)}}>Remove</Button><Button variant="outline" disabled={["connected","connecting"].includes(server.status.state)} onClick={() => {openSetup(server.config); setSelected(null)}}>Edit connection</Button><Button disabled={busy} onClick={() => void report(() => useMcp.getState().connection(server.config.id, !["connected","connecting"].includes(server.status.state)))}>{["connected","connecting"].includes(server.status.state) ? "Disconnect" : "Connect"}</Button></div>
     </>}</DialogContent></Dialog>
-    <Dialog open={Boolean(removing)} onOpenChange={open => {if (!open) setRemoving(null)}}><DialogContent><DialogHeader><DialogTitle>Remove MCP connection?</DialogTitle><DialogDescription>Disconnect this server and remove its saved configuration and credentials.</DialogDescription></DialogHeader>{notice && <p role="alert">{notice}</p>}<Button variant="outline" disabled={busy} onClick={() => void report(async () => {if (removing) await useMcp.getState().remove(removing); setRemoving(null)})}>Remove connection</Button></DialogContent></Dialog>
+    <Dialog open={Boolean(removing)} onOpenChange={open => {if (!open) setRemoving(null)}}><DialogContent><DialogHeader><DialogTitle>Remove MCP connection?</DialogTitle><DialogDescription>Disconnect this server and remove its saved configuration and credentials.</DialogDescription></DialogHeader>{notice && <p role="alert">{notice}</p>}<div className="market-dialog-actions"><Button variant="ghost" disabled={busy} onClick={() => setRemoving(null)}>Cancel</Button><Button variant="outline" disabled={busy} onClick={() => void report(async () => {if (removing) await useMcp.getState().remove(removing); setRemoving(null)})}>Remove connection</Button></div></DialogContent></Dialog>
   </>
 }

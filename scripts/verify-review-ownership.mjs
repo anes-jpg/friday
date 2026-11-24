@@ -1,0 +1,37 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+const { chromium } = createRequire(resolve(process.argv[2], "../package.json"))("playwright")
+const browser = await chromium.launch({ headless: true, executablePath: process.argv[3] })
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+const errors = []
+page.on("pageerror", error => errors.push(error.message))
+try {
+  await page.goto(`${process.argv[4] || "http://127.0.0.1:1421"}/tests/fixtures/review-ownership.html`, { waitUntil: "domcontentloaded", timeout: 90_000 })
+  await page.waitForFunction(() => window.reviewOwnership?.calls.length === 2)
+  assert((await page.evaluate(() => window.reviewOwnership.calls)).every(call => call.projectId === "project-a"))
+  await page.evaluate(() => window.reviewOwnership.project("project-b"))
+  await page.waitForFunction(() => window.reviewOwnership.calls.length === 4)
+  assert((await page.evaluate(() => window.reviewOwnership.calls.slice(2))).every(call => call.projectId === "project-b"))
+  await page.evaluate(() => window.reviewOwnership.complete(2, "project-b.ts"))
+  await page.getByRole("heading", { name: "project-b.ts", exact: true }).waitFor()
+  await page.evaluate(() => window.reviewOwnership.complete(0, "late-project-a.ts"))
+  await page.waitForTimeout(100)
+  assert.equal(await page.getByText("late-project-a.ts", { exact: true }).count(), 0)
+  await page.getByRole("button", { name: /Scan Diff/ }).click()
+  await page.waitForFunction(() => window.reviewOwnership.calls.length === 6)
+  await page.evaluate(() => window.reviewOwnership.complete(4, null))
+  await page.getByText("Select a file from the left to inspect its diff hunks").waitFor()
+  assert.equal(await page.getByRole("heading", { name: "project-b.ts", exact: true }).count(), 0)
+  await page.getByRole("button", { name: /Scan Diff/ }).click()
+  await page.waitForFunction(() => window.reviewOwnership.calls.length === 8)
+  await page.evaluate(() => window.reviewOwnership.fail(6))
+  await page.getByRole("alert").filter({ hasText: "fixture failure" }).waitFor()
+  await page.getByRole("button", { name: /Scan Diff/ }).click()
+  await page.waitForFunction(() => window.reviewOwnership.calls.length === 10)
+  await page.evaluate(() => window.reviewOwnership.complete(8, "recovered.ts"))
+  await page.getByRole("heading", { name: "recovered.ts", exact: true }).waitFor()
+  assert.equal(await page.getByRole("alert").count(), 0)
+  assert.deepEqual(errors, [])
+  console.log("Review ownership checks passed: captured project arguments, stale response rejection, empty selection and failure recovery.")
+} finally { await browser.close() }

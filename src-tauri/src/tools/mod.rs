@@ -345,6 +345,37 @@ pub mod win32 {
             Ok(false)
         }
     }
+    pub fn focus_window_exact(hwnd: isize, pid: u32) -> Result<(), String> {
+        let windows = list_windows();
+        super::select_exact_window(&windows, hwnd, pid)?;
+        let mut current_pid = 0;
+        if unsafe { GetWindowThreadProcessId(hwnd, &mut current_pid) } == 0
+            || current_pid != pid
+            || unsafe { IsWindowVisible(hwnd) } == 0
+        {
+            return Err(super::STALE_WINDOW_TARGET.into());
+        }
+        if unsafe { GetForegroundWindow() } == hwnd {
+            return Ok(());
+        }
+        unsafe { ShowWindow(hwnd, 9) }; // SW_RESTORE
+        if unsafe { GetWindowThreadProcessId(hwnd, &mut current_pid) } == 0
+            || current_pid != pid
+            || unsafe { IsWindowVisible(hwnd) } == 0
+        {
+            return Err(super::STALE_WINDOW_TARGET.into());
+        }
+        if unsafe { SetForegroundWindow(hwnd) } == 0 {
+            return Err("Windows declined to focus the selected window; try again from Windows apps".into());
+        }
+        if unsafe { GetForegroundWindow() } != hwnd {
+            return Err("The selected window did not become foreground; try again from Windows apps".into());
+        }
+        if unsafe { GetWindowThreadProcessId(hwnd, &mut current_pid) } == 0 || current_pid != pid {
+            return Err(super::STALE_WINDOW_TARGET.into());
+        }
+        Ok(())
+    }
 
     pub fn set_window_state(query: &str, state: &str) -> Result<bool, String> {
         let windows = list_windows();
@@ -752,6 +783,9 @@ pub mod win32 {
     pub fn focus_window(_query: &str) -> Result<bool, String> {
         Ok(true)
     }
+    pub fn focus_window_exact(_hwnd: isize, _pid: u32) -> Result<(), String> {
+        Err("Exact window focus requires Windows".into())
+    }
 
     pub fn set_window_state(_query: &str, _state: &str) -> Result<bool, String> {
         Ok(true)
@@ -828,12 +862,25 @@ pub mod win32 {
 
 /// Resolves user folder aliases ('Desktop', 'Downloads', '~', '%USERPROFILE%') to full filesystem paths.
 pub fn resolve_user_path(raw: &str) -> std::path::PathBuf {
-    if let Some(context)=crate::agent::runs::current() {
-        if let Some(root)=&context.project_root {
-            let path=std::path::Path::new(raw.trim());
-            if path.is_relative() && !raw.starts_with('~') && !raw.starts_with('%') {
-                return root.join(path);
-            }
+    let context = crate::agent::runs::current();
+    resolve_user_path_for_project(raw, context.as_ref().and_then(|context| context.project_root.as_deref()))
+}
+
+pub(crate) fn resolve_inspection_file(raw: &str, project_root: Option<&std::path::Path>) -> Result<std::path::PathBuf, String> {
+    let trimmed = raw.trim().trim_matches('"').trim_matches('\'');
+    if project_root.is_none() && std::path::Path::new(trimmed).is_relative() && !trimmed.starts_with(['~', '%']) {
+        return Err("Select a project with an attached folder, or supply an absolute source file path.".into());
+    }
+    Ok(resolve_user_path_for_project(raw, project_root))
+}
+
+/// Preview and execution must resolve against the same captured project root,
+/// including when preview runs outside the task-local execution scope.
+pub(crate) fn resolve_user_path_for_project(raw: &str, project_root: Option<&std::path::Path>) -> std::path::PathBuf {
+    if let Some(root) = project_root {
+        let path = std::path::Path::new(raw.trim());
+        if path.is_relative() && !raw.starts_with('~') && !raw.starts_with('%') {
+            return root.join(path);
         }
     }
     let trimmed = raw.trim().trim_matches('"').trim_matches('\'').trim();
@@ -938,6 +985,16 @@ pub fn resolve_user_path(raw: &str) -> std::path::PathBuf {
 
 mod activities;
 mod mcp;
+
+const MAX_SAFE_WINDOW_HANDLE: i64 = 9_007_199_254_740_991;
+const STALE_WINDOW_TARGET: &str = "Selected window is no longer available; refresh Windows apps";
+fn select_exact_window(windows: &[win32::WindowInfo], hwnd: isize, pid: u32) -> Result<&win32::WindowInfo, String> {
+    if hwnd <= 0 || (hwnd as i64) > MAX_SAFE_WINDOW_HANDLE || pid == 0 {
+        return Err(STALE_WINDOW_TARGET.into());
+    }
+    windows.iter().find(|window| window.hwnd == hwnd && window.pid == pid)
+        .ok_or_else(|| STALE_WINDOW_TARGET.into())
+}
 
 pub struct ToolRegistry {
     tools: HashMap<String, ToolDefinition>,
@@ -1076,6 +1133,10 @@ impl ToolRegistry {
                 },
                 "required": ["query", "state"]
             }),
+        });
+        self.register(ToolDefinition {
+            name:"window.focus_exact".into(),description:"Focus the exact freshly discovered Windows window by HWND and process ID, without a title fallback".into(),tier:RiskTier::Green,
+            schema:json!({"type":"object","properties":{"hwnd":{"type":"integer","minimum":1,"maximum":MAX_SAFE_WINDOW_HANDLE},"pid":{"type":"integer","minimum":1,"maximum":4294967295_u64}},"required":["hwnd","pid"],"additionalProperties":false}),
         });
 
         self.register(ToolDefinition {
@@ -1275,6 +1336,19 @@ impl ToolRegistry {
                 },
                 "required": ["target"]
             }),
+        });
+
+        self.register(ToolDefinition {
+            name: "app.list".into(),
+            description: "Read the real Windows Start-menu app inventory with exact app IDs. Does not install or launch apps.".into(),
+            tier: RiskTier::Green,
+            schema: json!({"type":"object","properties":{},"additionalProperties":false}),
+        });
+        self.register(ToolDefinition {
+            name: "app.open".into(),
+            description: "Ask Windows to open an exact appId from app.list. Requires review; dispatch does not verify app readiness.".into(),
+            tier: RiskTier::Amber,
+            schema: json!({"type":"object","properties":{"appId":{"type":"string","minLength":1,"maxLength":2048}},"required":["appId"],"additionalProperties":false}),
         });
 
         self.register(ToolDefinition {
@@ -1657,6 +1731,7 @@ impl ToolRegistry {
             let id = context.before_tool(definition, &args)?;
             let receipt = context.db.lock().map_err(|e|e.to_string())?.prepare_inverse(&context.run.id,&id,&definition.name,&args)?;
             let mut result = self.invoke_unchecked(name, args).await;
+            if name=="browser.download" {if let Ok(result)=&mut result {if let Some(id)=result.output["receiptId"].as_str(){result.receipt_id=Some(id.to_string());result.undoable=true;}}}
             if let Some(receipt) = receipt {
                 context.db.lock().map_err(|e|e.to_string())?.finish_inverse(&receipt,result.is_ok())?;
                 if let Ok(result)=&mut result {result.receipt_id=Some(receipt);result.undoable=true;}
@@ -1676,10 +1751,10 @@ impl ToolRegistry {
         let start = Instant::now();
 
         let output = match canonical_name.as_str() {
-            "mcp.tools" | "mcp.call" => mcp::execute(&canonical_name, &args).await?,
+            "mcp.tools" | "mcp.call" | "mcp.resources" | "mcp.prompts" | "mcp.read_resource" | "mcp.get_prompt" => mcp::execute(&canonical_name, &args).await?,
             "timer.start" | "timer.control" | "timer.list" | "media.control" => activities::execute(self, &canonical_name, &args).await?,
-            "browser.sessions" | "browser.open" | "browser.read" | "browser.interact" => browser::execute(&canonical_name, &args).await?,
-            "workspace.save" | "project.command" => daily::execute(&canonical_name,&args).await?,
+            "browser.sessions" | "browser.open" | "browser.read" | "browser.interact" | "browser.download" | "browser.choose_upload" => browser::execute(&canonical_name, &args).await?,
+            "workspace.save" | "project.command" | "project.terminal" | "project.knowledge" | "website.caretaker" | "project.better_tstack" | "project.website_preview" => daily::execute(&canonical_name,&args).await?,
             "os.settings" => {
                 #[cfg(target_os = "windows")]
                 {
@@ -1882,6 +1957,14 @@ impl ToolRegistry {
                     "query": query,
                 })
             }
+            "window.focus_exact" => {
+                let hwnd = isize::try_from(args["hwnd"].as_i64().ok_or("Choose a valid exact window handle")?)
+                    .map_err(|_| "Window handle exceeds this platform's range")?;
+                let pid = u32::try_from(args["pid"].as_u64().ok_or("Choose a valid exact process ID")?)
+                    .map_err(|_| "Process ID exceeds its range")?;
+                win32::focus_window_exact(hwnd, pid)?;
+                json!({"status":"focused","hwnd":hwnd,"pid":pid})
+            }
 
             "window.state" => {
                 let query = args.get("query").and_then(|q| q.as_str()).unwrap_or("");
@@ -2051,18 +2134,16 @@ impl ToolRegistry {
                     .as_secs() as i64;
 
                 let db_fact = crate::memory::db::DbFact {
-                    id: format!("fact-{}", now_sec),
+                    id: uuid::Uuid::now_v7().to_string(),
                     content: content.clone(),
                     confidence: 0.98,
                     source_message_id: None,
                     created_at: now_sec,
                 };
 
-                if let Some(ref db_mutex) = self.db {
-                    if let Ok(db) = db_mutex.lock() {
-                        let _ = db.insert_fact(&db_fact);
-                    }
-                }
+                let db_mutex = self.db.as_ref().ok_or("Memory database is unavailable; the fact was not saved")?;
+                let db = db_mutex.lock().map_err(|e| e.to_string())?;
+                db.insert_fact(&db_fact).map_err(|e| format!("Could not save memory: {e}"))?;
 
                 json!({
                     "status": "saved",
@@ -2138,7 +2219,7 @@ impl ToolRegistry {
                     .and_then(|l| l.as_bool())
                     .unwrap_or(false);
 
-                let searcher = crate::agent::beast::BeastSearcher::new(".");
+                let searcher = crate::agent::beast::BeastSearcher::new(crate::agent::runs::inspection_root()?);
                 let hits = searcher.search(query, max_results, literal);
                 json!({
                     "query": query,
@@ -2157,7 +2238,7 @@ impl ToolRegistry {
                     .and_then(|m| m.as_u64())
                     .unwrap_or(30) as usize;
 
-                let searcher = crate::agent::beast::BeastSearcher::new(".");
+                let searcher = crate::agent::beast::BeastSearcher::new(crate::agent::runs::inspection_root()?);
                 let symbols = searcher.find_symbols(query, max_results);
                 json!({
                     "query": query,
@@ -2400,6 +2481,9 @@ impl ToolRegistry {
                 })
             }
 
+            "app.list" => json!({"status":"ok","apps":crate::desktop_apps::desktop_app_inventory().await?}),
+            "app.open" => crate::desktop_apps::open_app(args.get("appId").and_then(Value::as_str).ok_or("Missing appId")?).await?,
+
             "text.process" => {
                 let action = args
                     .get("action")
@@ -2493,12 +2577,8 @@ impl ToolRegistry {
             }
 
             "review.diff" => {
-                let output_bytes = crate::hidden_cmd("git")
-                    .args(["diff", "HEAD"])
-                    .output()
-                    .map(|o| o.stdout)
-                    .unwrap_or_default();
-                let raw_diff = String::from_utf8_lossy(&output_bytes);
+                let root = crate::agent::runs::inspection_root()?;
+                let raw_diff = crate::agent::review::workspace_diff(&root, args["path"].as_str())?;
                 let diff_files = crate::agent::review::CodeReviewEngine::parse_git_diff(&raw_diff);
                 let bundles = crate::agent::review::CodeReviewEngine::bundle_files(&diff_files);
                 json!({
@@ -2509,12 +2589,8 @@ impl ToolRegistry {
             }
 
             "review.scan" => {
-                let output_bytes = crate::hidden_cmd("git")
-                    .args(["diff", "HEAD"])
-                    .output()
-                    .map(|o| o.stdout)
-                    .unwrap_or_default();
-                let raw_diff = String::from_utf8_lossy(&output_bytes);
+                let root = crate::agent::runs::inspection_root()?;
+                let raw_diff = crate::agent::review::workspace_diff(&root, args["path"].as_str())?;
                 let diff_files = crate::agent::review::CodeReviewEngine::parse_git_diff(&raw_diff);
                 let findings = crate::agent::review::CodeReviewEngine::review_diff(&diff_files);
                 json!({
@@ -2528,12 +2604,13 @@ impl ToolRegistry {
                     .get("path")
                     .and_then(|p| p.as_str())
                     .ok_or("Missing path")?;
-                let content =
-                    std::fs::read_to_string(path_str).map_err(|e| format!("Read error: {}", e))?;
-                let searcher = crate::agent::beast::BeastSearcher::new(".");
-                let chunks = searcher.chunk_file(path_str, &content);
+                let context = crate::agent::runs::current();
+                let path = resolve_inspection_file(path_str, context.as_ref().and_then(|run| run.project_root.as_deref()))?;
+                let content = std::fs::read_to_string(&path).map_err(|e| format!("Read error: {}", e))?;
+                let searcher = crate::agent::beast::BeastSearcher::new(path.parent().ok_or("Source file folder is unavailable")?);
+                let chunks = searcher.chunk_file(&path.to_string_lossy(), &content);
                 json!({
-                    "path": path_str,
+                    "path": path.to_string_lossy(),
                     "chunks_count": chunks.len(),
                     "chunks": chunks
                 })
@@ -2562,9 +2639,10 @@ impl ToolRegistry {
 
                 if let Some(res) = mcp_result {
                     res
+                } else if !url.is_empty() {
+                    native_web_page_receipt(url, task).await
                 } else {
-                    let query = if !task.is_empty() { task } else { url };
-                    match native_web_search(query).await {
+                    match native_web_search(task).await {
                         Ok(val) => val,
                         Err(e) => json!({ "status": "error", "message": e }),
                     }
@@ -2611,55 +2689,8 @@ impl ToolRegistry {
 
                 if let Some(res) = mcp_result {
                     res
-                } else if !url.is_empty() {
-                    let client = reqwest::Client::builder()
-                        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
-                        .timeout(std::time::Duration::from_secs(4))
-                        .build()
-                        .map_err(|e| e.to_string())?;
-                    let resp_res = client.get(url).send().await;
-                    match resp_res {
-                        Ok(resp) => {
-                            let status = resp.status();
-                            if !status.is_success() {
-                                json!({
-                                    "status": "partial",
-                                    "url": url,
-                                    "instruction": instruction,
-                                    "content": format!("HTTP {} on target URL. Proceeding with indexed search excerpts.", status)
-                                })
-                            } else {
-                                let final_url = resp.url().to_string();
-                                let mut response = resp;
-                                let mut bytes = Vec::new();
-                                while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
-                                    if bytes.len() + chunk.len() > 2_000_000 { return Err("Webpage exceeds the 2 MB extraction limit".into()); }
-                                    bytes.extend_from_slice(&chunk);
-                                }
-                                let text = String::from_utf8_lossy(&bytes);
-                                let content = web_content::research_page_text(&text);
-                                let images = web_content::page_images(&text, &final_url);
-                                if content.trim().is_empty() {
-                                    json!({"status":"partial","url":final_url,"instruction":instruction,"content":"No readable page text was returned.","images":images})
-                                } else {
-                                    json!({"status":"success","url":final_url,"instruction":instruction,"content":content,"images":images})
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            json!({
-                                "status": "partial",
-                                "url": url,
-                                "instruction": instruction,
-                                "content": format!("Connection notice for URL: {}. Proceeding with indexed search excerpts.", e)
-                            })
-                        }
-                    }
                 } else {
-                    json!({
-                        "status": "error",
-                        "message": "Missing url"
-                    })
+                    native_web_page_receipt(url, instruction).await
                 }
             }
 
@@ -2821,6 +2852,7 @@ impl ToolRegistry {
             return Err(serde_json::to_string_pretty(&output).map_err(|e|e.to_string())?);
         }
 
+        let allowed = !(canonical_name == "mcp.call" && output["isError"].as_bool() == Some(true));
         Ok(ToolExecutionResult {
             receipt_id: None,
             undoable: false,
@@ -2828,7 +2860,7 @@ impl ToolRegistry {
             output,
             duration_ms,
             tier: tool.tier,
-            allowed: true,
+            allowed,
             args,
         })
     }
@@ -2939,6 +2971,47 @@ async fn execute_python_locally(code: &str) -> serde_json::Value {
     })
 }
 
+/// Browse with an explicit document URL and extract share the same bounded
+/// native capture. An extraction failure never becomes an unrelated search.
+async fn native_web_page_receipt(url: &str, instruction: &str) -> Value {
+    match native_web_page(url, instruction).await {
+        Ok(evidence) => evidence,
+        Err(message) => json!({"status":"error","message":message,
+            "url":crate::daily_work::validate_url(url).ok().map(|url|url.to_string())}),
+    }
+}
+
+async fn native_web_page(url: &str, instruction: &str) -> Result<Value, String> {
+    if url.is_empty() { return Err("Missing url".into()); }
+    if url.len() > 2000 || url.chars().any(char::is_control) { return Err("The document URL is too long or contains control characters".into()); }
+    let requested = crate::daily_work::validate_url(url)?;
+    requested.host_str().ok_or("The document URL has no host")?;
+    let client = reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+        .timeout(std::time::Duration::from_secs(4))
+        .build().map_err(|error|error.to_string())?;
+    let mut response = client.get(requested.clone()).send().await
+        .map_err(|error|format!("Could not read the supplied page: {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!("HTTP {} while reading the supplied page",response.status()));
+    }
+    let final_url = crate::daily_work::validate_url(response.url().as_str())?.to_string();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error|format!("Could not finish reading the supplied page: {error}"))? {
+        if bytes.len() + chunk.len() > 2_000_000 { return Err("Webpage exceeds the 2 MB extraction limit".into()); }
+        bytes.extend_from_slice(&chunk);
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let content = web_content::research_page_text(&text);
+    let mut evidence = web_content::page_metadata(&text, &final_url);
+    evidence["requested_url"] = json!(requested.to_string());
+    evidence["instruction"] = json!(instruction);
+    evidence["status"] = json!(if content.trim().is_empty() {"partial"} else {"success"});
+    if content.trim().is_empty() { evidence["message"] = json!("No readable page text was returned."); }
+    evidence["content"] = json!(content);
+    Ok(evidence)
+}
+
 async fn native_web_search(query: &str) -> Result<serde_json::Value, String> {
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
@@ -3021,6 +3094,110 @@ async fn native_web_search(query: &str) -> Result<serde_json::Value, String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn exact_window_focus_selects_handles_and_pids_with_duplicate_titles_and_processes() {
+        let windows = [(11, 101), (12, 101), (13, 102)].map(|(hwnd, pid)| win32::WindowInfo {
+            hwnd,
+            pid,
+            title: "Shared document".into(),
+            process_name: "editor.exe".into(),
+            is_active: false,
+        });
+        for window in &windows {
+            let selected = select_exact_window(&windows, window.hwnd, window.pid).unwrap();
+            assert_eq!((selected.hwnd, selected.pid), (window.hwnd, window.pid));
+        }
+        // A PID matching another row cannot rescue a stale handle/PID pair.
+        for (hwnd, pid) in [(11, 102), (13, 101), (14, 101)] {
+            assert_eq!(select_exact_window(&windows, hwnd, pid).unwrap_err(), STALE_WINDOW_TARGET);
+        }
+        assert_eq!(select_exact_window(&[], 11, 101).unwrap_err(), STALE_WINDOW_TARGET);
+    }
+
+    #[test]
+    fn exact_window_focus_rejects_invalid_identity_bounds() {
+        let windows = [win32::WindowInfo {
+            hwnd: 1,
+            pid: 1,
+            title: "Fixture".into(),
+            process_name: "fixture.exe".into(),
+            is_active: false,
+        }];
+        for (hwnd, pid) in [(0, 1), (-1, 1), (1, 0)] {
+            assert_eq!(select_exact_window(&windows, hwnd, pid).unwrap_err(), STALE_WINDOW_TARGET);
+        }
+        #[cfg(target_pointer_width = "64")]
+        {
+            let unsafe_handle = (MAX_SAFE_WINDOW_HANDLE + 1) as isize;
+            let unsafe_windows = [win32::WindowInfo { hwnd: unsafe_handle, ..windows[0].clone() }];
+            assert!(select_exact_window(&unsafe_windows, unsafe_handle, 1).is_err());
+            let boundary_handle = MAX_SAFE_WINDOW_HANDLE as isize;
+            let boundary_windows = [win32::WindowInfo {
+                hwnd: boundary_handle, pid: u32::MAX, ..windows[0].clone()
+            }];
+            assert!(select_exact_window(&boundary_windows, boundary_handle, u32::MAX).is_ok());
+        }
+    }
+
+    #[tokio::test]
+    async fn exact_window_focus_validates_arguments_without_actuation() {
+        let registry = ToolRegistry::new();
+        let definition = registry.get("window.focus_exact").unwrap();
+        assert_eq!(definition.tier, RiskTier::Green);
+        assert!(validate_tool_args(&definition.schema, &json!({"hwnd":1,"pid":1})).is_ok());
+        assert!(validate_tool_args(&definition.schema, &json!({"hwnd":MAX_SAFE_WINDOW_HANDLE,"pid":u32::MAX})).is_ok());
+        for args in [
+            json!({"hwnd":0,"pid":1}),
+            json!({"hwnd":-1,"pid":1}),
+            json!({"hwnd":MAX_SAFE_WINDOW_HANDLE + 1,"pid":1}),
+            json!({"hwnd":1.25,"pid":1}),
+            json!({"hwnd":"1","pid":1}),
+            json!({"hwnd":1,"pid":0}),
+            json!({"hwnd":1,"pid":4_294_967_296_u64}),
+            json!({"hwnd":1}),
+            json!({"hwnd":1,"pid":1,"query":"Shared document"}),
+        ] {
+            assert!(registry.invoke("window.focus_exact", args.clone()).await.is_err(), "{args}");
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn exact_window_focus_invalid_handle_is_an_error_without_actuation() {
+        assert_eq!(win32::focus_window_exact(0, 1).unwrap_err(), STALE_WINDOW_TARGET);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn exact_window_focus_is_unavailable_outside_windows() {
+        assert_eq!(win32::focus_window_exact(1, 1).unwrap_err(), "Exact window focus requires Windows");
+    }
+
+    #[tokio::test]
+    async fn native_continuation_code_chunk_preserves_explicit_files_and_refuses_unowned_relative_paths() {
+        let file = std::env::temp_dir().join(format!("friday-explicit-chunk-{}.rs", uuid::Uuid::now_v7()));
+        std::fs::write(&file, "pub fn explicit_fixture() {}\n").unwrap();
+        let registry = ToolRegistry::new();
+        let result = registry.invoke("code.chunk", json!({"path":file.to_string_lossy()})).await.unwrap();
+        assert!(result.output.to_string().contains("explicit_fixture"));
+        let error = registry.invoke("code.chunk",json!({"path":"sample.rs"})).await.unwrap_err();
+        assert!(error.contains("Select a project"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn native_continuation_memory_saves_keep_distinct_facts_and_report_errors() {
+        let db = Arc::new(Mutex::new(crate::memory::db::Database::open_in_memory().unwrap()));
+        let registry = ToolRegistry::new().with_db(db.clone());
+        let first = registry.invoke("memory.save", json!({"fact":"Use bounded local fixtures"})).await.unwrap();
+        let second = registry.invoke("memory.save", json!({"fact":"Preserve request ownership"})).await.unwrap();
+        assert_ne!(first.output["id"], second.output["id"]);
+        assert_eq!(db.lock().unwrap().get_all_facts().unwrap().len(), 2);
+        db.lock().unwrap().conn.execute_batch("CREATE TRIGGER reject_memory BEFORE INSERT ON facts BEGIN SELECT RAISE(FAIL, 'fixture storage failure'); END;").unwrap();
+        let error = registry.invoke("memory.save", json!({"fact":"Must not claim saved"})).await.unwrap_err();
+        assert!(error.contains("fixture storage failure"), "{error}");
+        assert!(ToolRegistry::new().invoke("memory.save", json!({"fact":"Missing database"})).await.is_err());
+    }
+
     #[tokio::test]
     async fn test_tool_registry_defaults() {
         let reg = ToolRegistry::new();
@@ -3068,6 +3245,24 @@ mod tests {
 
         let p4 = resolve_user_path("");
         assert!(p4.is_absolute());
+    }
+
+    #[test]
+    fn test_resolve_user_path_for_project_normalizes_targets_without_requiring_existing_files() {
+        let root_a = std::env::temp_dir().join("friday-project-a");
+        let root_b = std::env::temp_dir().join("friday-project-b");
+        for raw in ["sample.txt", " sample.txt", "sample.txt ", " \t sample.txt \r\n"] {
+            assert_eq!(resolve_user_path_for_project(raw, Some(&root_a)), root_a.join("sample.txt"));
+            assert_eq!(resolve_user_path_for_project(raw, Some(&root_b)), root_b.join("sample.txt"));
+        }
+
+        let absolute = root_a.join("new-file.txt");
+        assert_eq!(resolve_user_path_for_project(&format!(" {} ", absolute.display()), Some(&root_b)), absolute);
+        assert_eq!(resolve_user_path_for_project("Desktop", Some(&root_a)), root_a.join("Desktop"));
+        for raw in ["~/sample.txt", "%USERPROFILE%/sample.txt"] {
+            assert_eq!(resolve_user_path_for_project(raw, Some(&root_a)), resolve_user_path_for_project(raw, None));
+        }
+        assert_eq!(resolve_user_path_for_project(" sample.txt ", None), resolve_user_path("sample.txt"));
     }
 
     #[tokio::test]

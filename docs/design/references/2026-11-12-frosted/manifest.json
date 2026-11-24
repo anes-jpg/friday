@@ -1,0 +1,45 @@
+{
+  "previousDesign": {
+    "sha256": "d0961dcedab23025fcfcd5836dc9261e244202229b4b44fe26ff504c44c130be",
+    "file": "../../archive/DESIGN-atmospheric-halftone-before-frosted-2026-11-12.md"
+  },
+  "date": "2026-11-12",
+  "references": [
+    {
+      "file": "frosted-materials.jpg",
+      "bytes": 49639,
+      "originalName": "by mr_SJ ❤️_🔥.jpg",
+      "sha256": "10e136f90b4066a8a23695b00e8083902e2bbb9dbbfc4e99ce1223f67fc68e83"
+    },
+    {
+      "file": "retreat-booking.jpg",
+      "bytes": 52356,
+      "originalName": "Instagram (1).jpg",
+      "sha256": "87937bf94a92aa6d8553f24e738142d3d39469e93cb11ebf50f4b4ca8ff8281c"
+    },
+    {
+      "file": "profile-comparison.jpg",
+      "bytes": 38619,
+      "originalName": "1004513891897329586.jpg",
+      "sha256": "e94f7c87febcb5e3d83aedbbcf0eabf1e3f2b6ae62ce0c5fd72a5ae6ba597261"
+    },
+    {
+      "file": "activity-instruments.jpg",
+      "bytes": 42340,
+      "originalName": "#mobileappdesign #helthyapp #uxuidesign #webdesign.jpg",
+      "sha256": "745126c00b2ecc33068fe5cde24cd48a5c6de5326ebb362f9d45aed2442e7372"
+    },
+    {
+      "file": "warm-booking-widgets.jpg",
+      "bytes": 51711,
+      "originalName": "Tattoo booking.jpg",
+      "sha256": "25946ed9c026034dfec22d07b527b76250130d2664cb0e8254a008125750af9a"
+    },
+    {
+      "file": "amber-energy-card.jpg",
+      "bytes": 25223,
+      "originalName": "Martin Strba on Muzli.jpg",
+      "sha256": "a722892416b8ecdd709fc542d7f7513f5811047ff0a1a95995aeda2faa9e904e"
+    }
+  ]
+}

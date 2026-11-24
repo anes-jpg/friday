@@ -93,7 +93,7 @@ export const GOLDEN_PHRASES: Record<string, { say: string; emotion: Emotion }> =
 let cachedVoices: SpeechSynthesisVoice[] = []
 let activeUtterance: SpeechSynthesisUtterance | null = null
 const activeUtterances = new Set<SpeechSynthesisUtterance>()
-let bargeInRequested = false
+let activeSpeechController: AbortController | null = null
 let speakingIntervalId: number | null = null
 let cancelDelayTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -309,7 +309,8 @@ export function normalizeForSpeech(raw: string): string {
 
 /* ── Sub-200ms Barge-In (§05 Latency Budgets) ─────────────────────────── */
 export function stopFridayVoice() {
-  bargeInRequested = true
+  activeSpeechController?.abort()
+  activeSpeechController = null
   stopKokoroAudio()
   ipcPiperStop().catch(() => {})
   if (cancelDelayTimer !== null) {
@@ -378,7 +379,16 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
   }
 
   stopFridayVoice()
-  bargeInRequested = false
+  const controller = new AbortController()
+  activeSpeechController = controller
+  const { signal } = controller
+  const originalOptions = options
+  options = {
+    ...originalOptions,
+    onStart: originalOptions.onStart ? () => { if (!signal.aborted) originalOptions.onStart?.() } : undefined,
+    onLevel: originalOptions.onLevel ? (level) => { if (!signal.aborted) originalOptions.onLevel?.(level) } : undefined,
+    onEnd: originalOptions.onEnd ? () => { if (!signal.aborted) originalOptions.onEnd?.() } : undefined,
+  }
 
   const profile = options.profile || DEFAULT_VOICE_SETTINGS.profile
   const kokoroVoice = resolveKokoroVoice(profile)
@@ -390,23 +400,27 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
     const played = await playPhraseInstant(matchedPhrase, {
       onLevel: options.onLevel,
       onEnd: options.onEnd,
+      signal,
     })
+    if (signal.aborted) return
     if (played) {
       return
     }
   }
 
   // 1.5 In-Process Piper TTS Fast Path (Blueprint §3 — <55ms TTFA into Rodio, zero HTTP networking)
-  if (isDesktop && !bargeInRequested) {
+  if (isDesktop && !signal.aborted) {
     try {
       options.onStart?.()
       const piperStyle = options.emotion === "bright" ? "witty" : options.emotion === "calm-concerned" ? "whisper" : "calm"
       const res = await ipcPiperSpeak(clean, piperStyle, options.pace || 1.0, options.onLevel)
-      if (res.sample_count > 0 && !bargeInRequested) {
+      if (signal.aborted || res.cancelled) return
+      if (res.sample_count > 0) {
         options.onEnd?.()
         return
       }
     } catch {
+      if (signal.aborted) return
       // Fall through gracefully to sentence-pipelined audio or web speech
     }
   }
@@ -426,12 +440,13 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
       let buffer = dynamicSentenceCache.get(cacheKey)
       if (!buffer) {
         buffer = (await fetchKokoroSpeech(sentences[0], kokoroVoice, endpoint)) ?? undefined
+        if (signal.aborted) return
         if (buffer && dynamicSentenceCache.size < MAX_SENTENCE_CACHE) {
           dynamicSentenceCache.set(cacheKey, buffer)
         }
       }
 
-      if (buffer && !bargeInRequested) {
+      if (buffer && !signal.aborted) {
         options.onStart?.()
         await playKokoroBuffer(buffer, {
           enableWarmth: options.warmth ?? DEFAULT_VOICE_SETTINGS.warmth,
@@ -441,11 +456,12 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
         return
       }
     } catch (err) {
+      if (signal.aborted) return
       console.warn("[FRIDAY Voice] Kokoro speech error, falling back to natural system voice:", err)
     }
 
     // Kokoro server offline or unreachable: fall back to natural neural system voice
-    speakViaWebSpeech(clean, options, profile)
+    speakViaWebSpeech(clean, options, profile, signal)
     return
   }
 
@@ -457,7 +473,7 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
     let kokoroAvailable = true
 
     for (let i = 0; i < sentences.length; i++) {
-      if (bargeInRequested) break
+      if (signal.aborted) return
 
       const currentSentence = sentences[i]
       const currentKey = normalizeSentenceKey(currentSentence, kokoroVoice)
@@ -469,12 +485,15 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
       if (!currentBuffer && phraseMatch) {
         try {
           const pbBuffer = await fetchKokoroSpeech(phraseMatch.text, kokoroVoice, endpoint)
+          if (signal.aborted) return
           if (pbBuffer) currentBuffer = pbBuffer
         } catch {}
       }
+      if (signal.aborted) return
 
       if (!currentBuffer) {
         currentBuffer = (await fetchKokoroSpeech(currentSentence, kokoroVoice, endpoint)) ?? undefined
+        if (signal.aborted) return
         if (currentBuffer && dynamicSentenceCache.size < MAX_SENTENCE_CACHE) {
           dynamicSentenceCache.set(currentKey, currentBuffer)
         }
@@ -485,7 +504,8 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
         break
       }
 
-      if (bargeInRequested || !currentBuffer) break
+      if (signal.aborted) return
+      if (!currentBuffer) break
 
       if (!hasStarted) {
         hasStarted = true
@@ -500,7 +520,7 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
         if (!dynamicSentenceCache.has(nextKey)) {
           nextPrefetchPromise = fetchKokoroSpeech(nextSentence, kokoroVoice, endpoint)
             .then((buf) => {
-              if (buf && dynamicSentenceCache.size < MAX_SENTENCE_CACHE) {
+              if (!signal.aborted && buf && dynamicSentenceCache.size < MAX_SENTENCE_CACHE) {
                 dynamicSentenceCache.set(nextKey, buf)
               }
               return buf
@@ -516,6 +536,7 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
         onLevel: options.onLevel,
         onEnd: isLast ? options.onEnd : undefined,
       })
+      if (signal.aborted) return
 
       // Ensure next sentence prefetch completes before next loop iteration
       if (nextPrefetchPromise) {
@@ -527,14 +548,16 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
       return
     }
   } catch (err) {
+    if (signal.aborted) return
     console.warn("[FRIDAY Voice] Pipelined speech error, falling back to natural system voice:", err)
   }
 
   // Graceful fallback to natural system neural voice when Kokoro local server is offline
-  speakViaWebSpeech(clean, options, profile)
+  speakViaWebSpeech(clean, options, profile, signal)
 }
 
-function speakViaWebSpeech(clean: string, options: SpeakOptions, profile: VoiceProfile): void {
+function speakViaWebSpeech(clean: string, options: SpeakOptions, profile: VoiceProfile, signal: AbortSignal): void {
+  if (signal.aborted) return
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     options.onEnd?.()
     return

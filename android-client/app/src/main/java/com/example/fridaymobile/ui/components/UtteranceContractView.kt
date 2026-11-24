@@ -1,5 +1,6 @@
 package com.example.fridaymobile.ui.components
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -10,6 +11,10 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -170,6 +175,10 @@ fun UtteranceContractView(
 
     // 3. DOING CARD (Desktop Step Execution)
     utterance.doing?.let { doing ->
+      val elapsedMs by remember(doing.startedAtMs, doing.elapsedMs, controlsEnabled) {
+        if (controlsEnabled) doingElapsedTimeFlow(doing.elapsedMs, SystemClock::elapsedRealtime)
+        else flowOf(doing.elapsedMs)
+      }.collectAsStateWithLifecycle(initialValue = doing.elapsedMs)
       Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -206,7 +215,7 @@ fun UtteranceContractView(
               .padding(horizontal = 7.dp, vertical = 2.dp)
           ) {
             Text(
-              text = "${doing.elapsedMs}ms",
+              text = "${elapsedMs}ms",
               color = if (controlsEnabled) ColorSignal else TextMuted,
               fontFamily = FontFamily.Monospace,
               fontSize = 11.sp,

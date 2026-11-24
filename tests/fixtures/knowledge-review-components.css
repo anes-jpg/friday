@@ -1,0 +1,3 @@
+.knowledge-review-fixture { width: 100%; height: 100vh; overflow: hidden; }
+.knowledge-review-fixture > .workspace-route { width: 100%; height: 100%; }
+.knowledge-review-project { height: 100%; overflow-y: auto; padding: 24px; container: project-pane / inline-size; }

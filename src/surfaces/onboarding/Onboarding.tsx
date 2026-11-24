@@ -64,7 +64,9 @@ export function Onboarding({ onDone }: { onDone?: () => void }) {
     setAudition(true); setError(null); setNotice(null)
     useFriday.getState().setOrb("speaking")
     try {
-      const result = await invokeCommand<PiperSpeakResult>("piper_speak", { text: "I'm ready to help you make something useful. You can interrupt me whenever you need to.", style: "calm", speed: useFriday.getState().voicePace })
+      const requestId = await invokeCommand<string>("piper_prepare")
+      if (speechId.current !== id) return
+      const result = await invokeCommand<PiperSpeakResult>("piper_speak", { requestId, text: "I'm ready to help you make something useful. You can interrupt me whenever you need to.", style: "calm", speed: useFriday.getState().voicePace })
       if (speechId.current !== id) return
       if (!result.success || result.sample_count <= 0) throw new Error("Local speech returned no audio. Check the voice model in Settings.")
       setNotice("The local engine returned audio. Check that you heard the sample.")

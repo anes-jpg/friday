@@ -81,7 +81,7 @@ impl FactExtractor {
                 .unwrap_or_default()
                 .as_secs() as i64;
             return Some(DbFact {
-                id: format!("fact-name-{}", now_sec),
+                id: uuid::Uuid::now_v7().to_string(),
                 content: format!(
                     "The user's name is {}. Always address the user as {}.",
                     name, name
@@ -233,7 +233,7 @@ impl FactExtractor {
         };
 
         Some(DbFact {
-            id: format!("fact-{}", now_sec),
+            id: uuid::Uuid::now_v7().to_string(),
             content: final_content,
             confidence,
             source_message_id,

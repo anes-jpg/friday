@@ -1,0 +1,32 @@
+{
+  "checkedAt": "2026-11-09T22:47:22.918Z",
+  "origin": "http://127.0.0.1:1430",
+  "checks": [
+    {
+      "name": "All demo source imports stay in its source tree or declared existing packages; no native/network execution",
+      "passed": true
+    },
+    {
+      "name": "Default route opens Light with a separate sample-state context",
+      "passed": true
+    }
+  ],
+  "layouts": [
+    {
+      "label": "1440 home",
+      "viewport": {
+        "width": 1440,
+        "height": 1000
+      },
+      "pageWidth": 1440,
+      "overflow": []
+    }
+  ],
+  "screenshots": [
+    "C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\light\\desktop-home.png"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "message": "TimeoutError: locator.click: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Retry', exact: true })\u001b[22m\n",
+  "stack": "locator.click: Timeout 12000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Retry', exact: true })\u001b[22m\n\n    at C:\\Users\\anesx\\Desktop\\friday\\experiments\\friday-air\\qa\\verify-light.mjs:127:66"
+}

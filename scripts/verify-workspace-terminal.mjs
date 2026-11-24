@@ -1,0 +1,73 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+import { mkdir, writeFile } from "node:fs/promises"
+
+const {chromium}=createRequire(resolve(process.argv[2]||"C:/Users/anesx/package.json"))("playwright")
+const browser=await chromium.launch({headless:true,executablePath:process.argv[3]})
+const origin=process.argv[4]||"http://127.0.0.1:1448",output=process.argv[5]||"scratch/ui-consistency-2026-11-11"
+await mkdir(output,{recursive:true})
+const page=await browser.newPage({viewport:{width:1200,height:900}}),checks=[],errors=[]
+page.on("pageerror",error=>errors.push(error.message));page.setDefaultTimeout(20000)
+const check=(name,value)=>{assert.ok(value,name);checks.push(name)}
+const calls=command=>page.evaluate(command=>window.workspaceTerminalFixture.requests.filter(request=>request.command===command),command)
+const rows=()=>page.locator(".xterm-accessibility-tree").textContent()
+const input=page.getByRole("textbox",{name:"Interactive project terminal",exact:true})
+try{
+  await page.goto(`${origin}/tests/fixtures/workspace-terminal.html`,{waitUntil:"domcontentloaded",timeout:45000})
+  await input.waitFor()
+  await page.waitForFunction(()=>document.querySelector(".xterm-accessibility-tree")?.textContent?.includes("café"))
+  check("Actual xterm renders Unicode and PowerShell prompt",(await rows()).includes("مرحبا")&&(await rows()).includes("PS C:/fixture/atlas>"))
+  const ansi=await page.locator(".xterm-rows").evaluate(element=>element.textContent?.includes("FRIDAY")&&[...element.querySelectorAll("span")].some(span=>getComputedStyle(span).fontWeight==="700"))
+  check("ANSI sequences are parsed into styled output",ansi&&!(await rows()).includes("\u001b"))
+  await page.screenshot({path:`${output}/terminal-dark.png`})
+  await input.focus();await page.keyboard.type("bonjour ")
+  await input.evaluate(element=>{const data=new DataTransfer();data.setData("text/plain","مرحبا");element.dispatchEvent(new ClipboardEvent("paste",{clipboardData:data,bubbles:true,cancelable:true}))})
+  await page.keyboard.press("Enter")
+  await page.waitForFunction(()=>window.workspaceTerminalFixture.requests.filter(request=>request.command==="workspace_terminal_input").map(request=>request.args.input).join("").includes("bonjour مرحبا\r"))
+  check("Keyboard text, Unicode paste and Enter dispatch to the captured mock session",(await calls("workspace_terminal_input")).every(request=>request.args.sessionId==="terminal-a"&&request.args.projectId==="550e8400-e29b-41d4-a716-446655440011"))
+  const priorResize=(await calls("workspace_terminal_resize")).length
+  await page.setViewportSize({width:620,height:800})
+  await page.waitForFunction(count=>window.workspaceTerminalFixture.requests.filter(request=>request.command==="workspace_terminal_resize").length>count,priorResize)
+  check("Resize sends bounded columns and rows",(await calls("workspace_terminal_resize")).every(request=>request.args.cols>=20&&request.args.cols<=240&&request.args.rows>=6&&request.args.rows<=100))
+  const dark=await page.locator(".workspace-terminal").evaluate(element=>({background:getComputedStyle(element).backgroundColor,color:getComputedStyle(element).color,rows:getComputedStyle([...element.querySelectorAll(".xterm-rows > div")].find(row=>row.textContent?.includes("French")).querySelector("span")).color}))
+  await page.getByRole("button",{name:"Toggle terminal fixture theme",exact:true}).click()
+  await page.waitForFunction(previous=>getComputedStyle(document.querySelector(".workspace-terminal")).backgroundColor!==previous,dark.background)
+  const bright=await page.locator(".workspace-terminal").evaluate(element=>({background:getComputedStyle(element).backgroundColor,color:getComputedStyle(element).color,rows:getComputedStyle([...element.querySelectorAll(".xterm-rows > div")].find(row=>row.textContent?.includes("French")).querySelector("span")).color}))
+  check("Theme changes redraw the live terminal",bright.background!==dark.background&&bright.color!==dark.color&&bright.rows!==dark.rows)
+  await page.screenshot({path:`${output}/terminal-bright-narrow.png`})
+  await page.getByRole("button",{name:"Shell 1 · stopped",exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector(".xterm-accessibility-tree")?.textContent?.includes("terminal-a-stopped"))
+  const stoppedInputs=(await calls("workspace_terminal_input")).length
+  await input.focus();await page.keyboard.type("z");await page.waitForTimeout(250)
+  check("Stopped sessions disable terminal input",(await calls("workspace_terminal_input")).length===stoppedInputs)
+  await page.getByRole("button",{name:"Shell 2 · running",exact:true}).click()
+  await page.waitForFunction(()=>{const text=document.querySelector(".xterm-accessibility-tree")?.textContent;return text?.includes("FRIDAY fixture terminal-a")&&!text.includes("terminal-a-stopped")})
+  await page.evaluate(()=>{window.workspaceTerminalFixture.clearRequests();window.workspaceTerminalFixture.holdNextInput()})
+  await input.focus();await page.keyboard.type("ab")
+  await page.waitForFunction(()=>window.workspaceTerminalFixture.inputPending)
+  await page.getByRole("button",{name:"Switch terminal fixture project",exact:true}).click()
+  await page.waitForFunction(()=>document.querySelector(".xterm-accessibility-tree")?.textContent?.includes("terminal-b"))
+  await page.evaluate(()=>window.workspaceTerminalFixture.releaseInput());await page.waitForTimeout(250)
+  const queued=await calls("workspace_terminal_input")
+  check("Project switch discards queued input without redirecting it",queued.length===1&&queued[0].args.input==="a"&&queued[0].args.sessionId==="terminal-a")
+  await input.focus();await page.keyboard.type("x")
+  await page.waitForFunction(()=>window.workspaceTerminalFixture.requests.some(request=>request.command==="workspace_terminal_input"&&request.args.sessionId==="terminal-b"&&request.args.input==="x"))
+  check("The newly selected project's terminal remains interactive",true)
+  await page.getByRole("button",{name:"Hide terminal fixture",exact:true}).click()
+  await input.waitFor({state:"hidden"});await page.waitForTimeout(200)
+  const hiddenRequests=await page.evaluate(()=>window.workspaceTerminalFixture.requests.length)
+  await page.waitForTimeout(1750)
+  check("Hidden terminal stops output and session polling",await page.evaluate(()=>window.workspaceTerminalFixture.requests.length)===hiddenRequests)
+  await page.getByRole("button",{name:"Show terminal fixture",exact:true}).click()
+  await input.waitFor();await page.waitForTimeout(150)
+  await page.getByRole("button",{name:"Unmount terminal fixture",exact:true}).click()
+  await input.waitFor({state:"hidden"});await page.waitForTimeout(200)
+  const unmountedRequests=await page.evaluate(()=>window.workspaceTerminalFixture.requests.length)
+  await page.waitForTimeout(1750)
+  check("Unmounting terminal disposes output and session polling",await page.evaluate(()=>window.workspaceTerminalFixture.requests.length)===unmountedRequests)
+  check("No browser exceptions",errors.length===0)
+  await writeFile(`${output}/terminal-browser-report.json`,JSON.stringify({checks,errors},null,2))
+  console.log(JSON.stringify({checks,errors}))
+}catch(error){await page.screenshot({path:`${output}/terminal-browser-failure.png`});const requests=await page.evaluate(()=>window.workspaceTerminalFixture?.requests);await writeFile(`${output}/terminal-browser-failure.json`,JSON.stringify({error:String(error),checks,errors,requests},null,2));throw error}
+finally{await browser.close()}

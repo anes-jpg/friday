@@ -1,0 +1,476 @@
+/* Frosted Shell workspace instruments. Existing layouts, source ownership and
+   state colors remain in their domain styles; only material and hierarchy change. */
+
+:root :is(.project-workspace, .settings-workspace, .monitor-workspace, .records-workspace, .marketplace-workspace, .legacy-workspace),
+:root .project-workspace .project-main,
+:root .settings-workspace :is(.settings-main, .settings-scroll) {
+  background: transparent;
+}
+
+:root :is(.settings-workspace, .monitor-workspace, .records-workspace, .legacy-workspace) {
+  border-radius: 24px;
+}
+
+:root :is(.project-switcher, .settings-index) {
+  background: linear-gradient(145deg, var(--glass-highlight), transparent 64%), var(--glass-fill);
+  border-color: var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  backdrop-filter: blur(24px) saturate(1.12);
+}
+
+:root .project-switcher h1 {
+  font-family: var(--font-sans);
+  font-size: 32px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -.04em;
+}
+
+:root :is(.project-heading h2, .today-heading h2, .settings-page-title > h2, .records-heading h1, .monitor-heading h1) {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -.035em;
+}
+
+:root :is(.project-first-workspace h2, .market-hero h1) {
+  font-family: var(--font-sans);
+  font-size: clamp(32px, 4cqi, 48px);
+  line-height: 1.12;
+  font-weight: 600;
+  letter-spacing: -.04em;
+}
+
+:root :is(.project-brief h3, .project-items-view h3, .project-execution h3, .provider-detail-title h3, .memory-detail h2, .place-detail h3, .project-setup-review h3) {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+:root :is(.records-empty h2, .monitor-empty h2) {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -.035em;
+}
+
+/* First-level instruments share the atmosphere rather than a separate scene. */
+:root :is(
+  .project-brief,
+  .project-execution,
+  .project-context-plates > section,
+  .project-notes > article,
+  .today-capture,
+  .today-section,
+  .market-card,
+  .market-hero-index,
+  .mcp-connection-overview,
+  .desktop-app-list article,
+  .camera-preview,
+  .records-empty,
+  .monitor-empty,
+  .service-catalog > button
+) {
+  border-radius: 24px;
+  border-color: var(--glass-edge);
+  background: linear-gradient(145deg, var(--glass-highlight), transparent 64%), var(--glass-fill);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  backdrop-filter: blur(24px) saturate(1.12);
+}
+
+:root .project-context-plates > section {
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+:root :is(.today-metric, .market-icon, .project-provider-context, .service-panel-tabs, .project-discard-draft, .run-inspector) {
+  border-radius: 16px;
+  border-color: var(--glass-edge);
+  background: hsl(var(--surface-raised) / .8);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+:root :is(.project-counter, .today-metric strong, .mcp-connection-overview strong) {
+  font-family: var(--font-dots);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+
+:root .today-metric strong {
+  font-size: 28px;
+  line-height: 32px;
+}
+
+:root .mcp-connection-overview strong {
+  font-size: 28px;
+  line-height: 32px;
+}
+
+:root .project-counter {
+  font-size: 32px;
+  line-height: 36px;
+}
+
+:root .project-counter small {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* Reading and editing planes are deliberately opaque inside their glass frame. */
+:root :is(
+  .project-task-table,
+  .provider-detail,
+  .settings-section,
+  .memory-detail,
+  .service-panel,
+  .service-checklist,
+  .service-feedback-card,
+  .desktop-active-windows,
+  .plugin-command-row,
+  .mcp-setup-requirements,
+  .mcp-source-document,
+  .service-source-list,
+  .service-check-results details
+) {
+  background: var(--content-plate);
+  border: 1px solid hsl(var(--line));
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root .provider-detail {
+  border-radius: 24px;
+}
+
+:root .settings-section {
+  padding: 24px;
+}
+
+:root :is(.market-card-footer, .market-card .market-card-action, .camera-preview > header, .camera-preview > footer) {
+  background: hsl(var(--surface-raised) / .86);
+  border-color: hsl(var(--line));
+}
+
+:root :is(.market-dialog pre, .market-dialog .mcp-source-document pre, .mcp-source-document > div, .service-check-results pre, .website-readiness-history pre, .work-record-preview) {
+  background: var(--content-plate);
+  color: hsl(var(--ink));
+  border-radius: 12px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root :is(.market-runtime-note, .settings-notice, .service-notice, .plugin-command-empty) {
+  background: hsl(var(--surface-raised) / .92);
+  border-radius: 16px;
+}
+
+:root :is(.project-list > button, .settings-index nav button, .provider-item, .service-panel-tabs button, .market-categories > button, .mcp-category-filter button, .mcp-content-tabs button, .desktop-apps-sort select, .place-result) {
+  border-radius: 12px;
+  min-height: 36px;
+}
+
+:root :is(.project-list > .is-current, .settings-index nav .is-selected, .provider-item.is-selected) {
+  background: hsl(var(--surface-raised) / .96);
+  border-color: hsl(var(--line-strong));
+  color: hsl(var(--ink));
+}
+
+:root :is(.settings-search, .records-search, .records-textarea, .service-file-input, .settings-field input, .settings-field select, .settings-row-control input:not([type=range]), .settings-row-control select) {
+  border-radius: 12px;
+  background: hsl(var(--surface-raised));
+}
+
+:root :is(.settings-field input, .settings-field select, .settings-row-control input:not([type=range]), .settings-row-control select) {
+  min-height: 40px;
+}
+
+:root :is(.service-actions > button, .service-panel > button, .service-draft-actions > button, .today-rows li > button, .provider-index-header button, .market-tool-list button, .map-places-toggle) {
+  min-height: 36px;
+}
+
+:root .settings-save-bar {
+  background: hsl(var(--surface) / .9);
+  border-color: hsl(var(--line));
+}
+
+/* Map overlays keep the actual map sharp, with one readable local frost layer. */
+.map-camera-controls { position: absolute; right: 16px; bottom: 16px; z-index: 20; display: flex; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--glass-edge); border-radius: 16px; background: var(--glass-overlay); color: hsl(var(--ink)); box-shadow: var(--glass-rim); }
+.map-camera-controls button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 12px; cursor: pointer; }
+.map-camera-controls button:hover { background: var(--glass-control); }
+.map-camera-controls button:disabled { opacity: .35; cursor: default; }
+.map-camera-controls output { min-width: 40px; text-align: center; font: 11px/16px var(--font-mono); font-variant-numeric: tabular-nums; }
+.gods-eye-surface .map-depth-note { bottom: 112px; right: 16px; }
+.map-basemap-controls button[aria-pressed=true], .map-places-toggle[aria-pressed=true] { background: color-mix(in oklch, var(--color-acid) 20%, var(--content-plate)); color: hsl(var(--ink)); box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-acid) 55%, transparent); }
+.gods-eye-layer-bar { scrollbar-width: none; }
+.gods-eye-layer-bar::-webkit-scrollbar { display: none; }
+.gods-eye-layer[aria-pressed=true] { background: color-mix(in oklch, var(--color-acid) 16%, #171819); border-color: color-mix(in oklch, var(--color-acid) 58%, transparent); color: #f4efff; }
+.gods-eye-layer[aria-pressed=true] svg { color: var(--color-acid); }
+@media (max-width: 1400px) { .gods-eye-surface .map-city-controls { display: none; } }
+@media (max-width: 720px) { .gods-eye-surface .map-top-controls { flex-wrap: wrap; gap: 8px; } .gods-eye-surface .places-panel { top: 112px; max-height: calc(100% - 176px); } }
+:root .places-panel {
+  background: linear-gradient(145deg, var(--glass-highlight), transparent 64%), var(--glass-fill);
+  border-color: var(--glass-edge);
+  border-radius: 24px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  backdrop-filter: blur(24px) saturate(1.12);
+}
+
+:root .places-panel h2 {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+:root :is(.map-places-toggle, .map-place-label, .map-location-error) {
+  background: var(--content-plate);
+  border-color: hsl(var(--line));
+  border-radius: 12px;
+}
+
+:root .map-place-point.is-selected {
+  background: var(--color-acid);
+  box-shadow: 0 0 0 3px hsl(var(--surface)), 0 0 0 4px var(--color-acid);
+}
+
+/* Category tint keeps its existing documented meaning; it is never an activity signal. */
+:root .service-catalog > button[aria-pressed=true] {
+  border-color: hsl(var(--service-color) / .65);
+  background: linear-gradient(145deg, hsl(var(--service-color) / .12), transparent 68%), var(--glass-fill);
+}
+
+:root .service-category-icon {
+  border-radius: 12px;
+}
+
+:root .service-next-step {
+  border-radius: 16px;
+}
+
+:root .website-project-dialog .website-bento-card {
+  background: var(--content-plate);
+  border-radius: 16px;
+  border-color: hsl(var(--line));
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+:root .website-project-dialog .website-bento-business {
+  background: linear-gradient(145deg, var(--glass-highlight), transparent 64%), var(--content-plate);
+}
+
+:root :is(.service-comparison img, .memory-globe, .camera-image) {
+  border-radius: 16px;
+}
+
+/* Selected choices and ordinary keyboard focus are neutral, not activity violet. */
+:root .market-tool-list button[aria-pressed=true] {
+  border-color: hsl(var(--ink));
+  background: hsl(var(--surface-raised));
+}
+
+:root :is(.project-setup-steps button:focus-visible, .desktop-apps-sort select:focus-visible, .website-language-options label:focus-within) {
+  outline: 2px solid hsl(var(--ink));
+  outline-offset: 3px;
+}
+
+/* The live Work command center uses a glass frame around an opaque task queue. */
+:root :is(.work-command-center, .operations-workspace) {
+  background: transparent;
+}
+
+:root .work-command-center .work-center-heading h2 {
+  font: 600 28px/34px var(--font-sans);
+  letter-spacing: -.035em;
+}
+
+:root .work-command-center .work-launch-strip .wm-action-card,
+:root .work-command-center .work-context-stack > section,
+:root .operations-panel,
+:root .operations-metrics > section {
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: linear-gradient(145deg, var(--glass-highlight), transparent 64%), var(--glass-fill);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  backdrop-filter: blur(24px) saturate(1.12);
+}
+
+:root .work-command-center .work-context-stack > section {
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+
+:root .work-command-center .work-context-stack h3 {
+  font: 600 14px/20px var(--font-sans);
+}
+
+:root .work-command-center .work-queue.wm-card {
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: var(--content-plate);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root .work-command-center .work-queue > header h3 {
+  font: 600 18px/24px var(--font-sans);
+  letter-spacing: -.025em;
+}
+
+:root .work-command-center .work-task-queue {
+  background: var(--content-plate);
+}
+
+:root .work-command-center .work-task-queue > li {
+  border-radius: 12px;
+  border-color: hsl(var(--line));
+}
+
+:root .work-command-center .work-task-queue > li:hover {
+  background: hsl(var(--surface-raised));
+}
+
+:root .work-command-center :is(.work-task-title, .work-task-actions button, .work-task-composer button, .work-context-stack header > button, .work-context-links button, .work-queue-filters > button) {
+  min-height: 36px;
+}
+
+:root .work-command-center .work-complete {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 8px;
+}
+
+:root .work-command-center select,
+:root .operations-workspace :is(.operations-toolbar select, .operations-range button) {
+  min-height: 36px;
+  border-radius: 12px;
+}
+
+:root .work-command-center .work-queue-filters {
+  background: hsl(var(--surface-raised) / .7);
+}
+
+:root .operations-metrics > section > p {
+  font: 700 32px/36px var(--font-dots);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.035em;
+}
+
+:root .operations-metrics > section > div > p {
+  font: 500 11px/16px var(--font-sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+:root .operations-chart {
+  background: var(--content-plate);
+  border: 1px solid hsl(var(--line));
+  border-radius: 16px;
+  padding: 16px;
+}
+
+:root .operations-chart .chart-bar {
+  fill: color-mix(in srgb, var(--atmosphere-cool) 72%, hsl(var(--ink)));
+  opacity: 1;
+}
+
+:root .operations-workspace .run-inspector,
+:root .operations-readings {
+  background: var(--content-plate);
+  border-radius: 16px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root .operations-workspace :focus-visible {
+  outline: 2px solid hsl(var(--ink));
+  outline-offset: 3px;
+}
+
+/* Task widgets remain readable within the drawer without changing Music sizing. */
+:root .widget-drawer .widget-task-list.live-widget {
+  background: var(--content-plate);
+  border-color: hsl(var(--line));
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root .widget-task-list > button:not([data-slot=button]) {
+  min-height: 36px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+@container project-pane (max-width: 620px) {
+  :root .settings-section { padding: 16px; }
+}
+
+@container workspace-route (max-width: 680px) {
+  :root .settings-section { padding: 16px; }
+}
+
+@media (max-width: 800px) {
+  :root .settings-section { padding: 16px; }
+}
+
+/* Without transparency support, keep the same content hierarchy on solid plates. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root :is(.project-switcher, .settings-index, .project-brief, .project-execution, .project-context-plates > section, .project-notes > article, .today-capture, .today-section, .market-card, .market-hero-index, .mcp-connection-overview, .desktop-app-list article, .camera-preview, .records-empty, .monitor-empty, .service-catalog > button, .service-catalog > button[aria-pressed=true], .places-panel) {
+    background: var(--content-plate);
+  }
+
+  :root .work-command-center .work-launch-strip .wm-action-card,
+  :root .work-command-center .work-context-stack > section,
+  :root .operations-panel,
+  :root .operations-metrics > section {
+    background: var(--content-plate);
+  }
+}
+
+@media (forced-colors: active) {
+  :root :is(.project-switcher, .settings-index, .project-brief, .project-execution, .project-context-plates > section, .project-notes > article, .today-capture, .today-section, .today-metric, .market-card, .market-hero-index, .mcp-connection-overview, .desktop-app-list article, .camera-preview, .records-empty, .monitor-empty, .service-catalog > button, .places-panel, .project-task-table, .provider-detail, .settings-section, .memory-detail, .service-panel, .service-checklist, .service-feedback-card, .desktop-active-windows, .plugin-command-row, .mcp-setup-requirements, .mcp-source-document, .website-bento-card) {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root .map-place-point.is-selected { background: Highlight; box-shadow: none; }
+
+  :root .work-command-center .work-launch-strip .wm-action-card,
+  :root .work-command-center .work-context-stack > section,
+  :root .work-command-center .work-queue.wm-card,
+  :root .work-command-center .work-task-queue,
+  :root .operations-panel,
+  :root .operations-metrics > section,
+  :root .operations-chart,
+  :root .widget-drawer .widget-task-list.live-widget {
+    background: Canvas !important;
+    color: CanvasText !important;
+    border-color: CanvasText !important;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root .operations-chart .chart-bar { fill: CanvasText; }
+}

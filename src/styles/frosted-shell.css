@@ -1,0 +1,280 @@
+/* FRIDAY Frosted Shell. Static material over one shared atmospheric field.
+   Existing HSL channel/RGB tuple contracts stay compatible with copied controls. */
+:root {
+  --canvas: 202 37% 10%;
+  --surface: 206 22% 12.5%;
+  --surface-raised: 206 17% 19%;
+  --ink: 90 18% 96%;
+  --muted: 194 10% 75%;
+  --line: 180 12% 95% / .18;
+  --line-strong: 180 12% 95% / .32;
+
+  --glass-fill: rgb(25 33 39 / .8);
+  --glass-scrim: rgb(25 33 39 / .45);
+  --glass-edge: rgb(236 249 249 / .24);
+  --glass-highlight: rgb(255 255 255 / .1);
+  --glass-overlay: rgb(25 33 39 / .96);
+  --glass-control: rgb(44 57 64 / .94);
+  --control-edge: rgb(186 196 199 / .62);
+  --content-plate: #172126;
+  --atmosphere-cool: #79aebf;
+  --atmosphere-warm: #d5a16c;
+  --atmosphere-coral: #cc806f;
+  --atmosphere-field:
+    radial-gradient(ellipse at 88% 8%, rgb(91 164 190 / .62), transparent 58%),
+    radial-gradient(ellipse at 10% 96%, rgb(213 161 108 / .31), transparent 43%),
+    radial-gradient(ellipse at 65% 85%, rgb(66 104 122 / .4), transparent 58%),
+    linear-gradient(135deg, #172a31, #14222c 52%, #203039);
+  --glass-shadow: 0 20px 40px -15px rgb(0 0 0 / .6);
+  --glass-rim: inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgb(0 0 0 / .12);
+  --radius-shell: 32px;
+  --radius-panel: 24px;
+  --radius-surface: 24px;
+  --radius-control: 12px;
+  --radius-compact: 8px;
+  --radius: .75rem;
+  --text-body: .875rem;
+
+  --color-void: hsl(var(--canvas));
+  --color-hull: hsl(var(--surface));
+  --color-plate: hsl(var(--surface-raised));
+  --color-edge: hsl(var(--line-strong));
+  --color-text: hsl(var(--ink));
+  --color-mute: hsl(var(--muted));
+  --background: hsl(var(--canvas));
+  --foreground: hsl(var(--ink));
+  --card: var(--glass-fill);
+  --card-foreground: hsl(var(--ink));
+  --popover: var(--glass-overlay);
+  --popover-foreground: hsl(var(--ink));
+  --secondary: hsl(var(--surface-raised));
+  --secondary-foreground: hsl(var(--ink));
+  --muted-foreground: hsl(var(--muted));
+  --accent: var(--glass-control);
+  --accent-foreground: hsl(var(--ink));
+  --border: hsl(var(--line));
+  --input: var(--control-edge);
+  --ring: hsl(var(--ink));
+
+  --ground: #101c23;
+  --ground-rgb: 16, 28, 35;
+  --surface-rgb: 25, 33, 39;
+  --surface-elevated: #283138;
+  --surface-elevated-rgb: 40, 49, 56;
+  --ink-rgb: 244, 246, 242;
+  --ink-muted: #bac4c7;
+  --border-hairline: rgb(236 249 249 / .18);
+}
+
+.light, :root[data-theme="bright"], :root[data-theme="light"] {
+  --canvas: 180 18% 89%;
+  --surface: 150 17% 95%;
+  --surface-raised: 75 22% 97%;
+  --ink: 200 25% 12%;
+  --muted: 197 13% 33%;
+  --line: 200 25% 12% / .16;
+  --line-strong: 200 25% 12% / .3;
+  --glass-fill: rgb(247 248 244 / .84);
+  --glass-scrim: rgb(241 245 243 / .5);
+  --glass-edge: rgb(255 255 255 / .76);
+  --glass-highlight: rgb(255 255 255 / .72);
+  --glass-overlay: rgb(247 248 244 / .97);
+  --glass-control: rgb(230 237 235 / .96);
+  --control-edge: rgb(73 88 94 / .7);
+  --content-plate: #f4f6f2;
+  --atmosphere-field:
+    radial-gradient(ellipse at 88% 8%, rgb(121 174 191 / .68), transparent 58%),
+    radial-gradient(ellipse at 10% 96%, rgb(213 161 108 / .38), transparent 43%),
+    radial-gradient(ellipse at 68% 85%, rgb(172 197 205 / .48), transparent 58%),
+    linear-gradient(135deg, #d8e7e6, #dae4e7 52%, #ecece3);
+  --glass-shadow: 0 20px 40px -15px rgb(37 60 69 / .2);
+  --glass-rim: inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgb(58 85 95 / .08);
+  --ground: #dee8e8;
+  --ground-rgb: 222, 232, 232;
+  --surface-rgb: 241, 245, 243;
+  --surface-elevated: #f7f8f4;
+  --surface-elevated-rgb: 247, 248, 244;
+  --ink-rgb: 23, 33, 38;
+  --ink-muted: #49585e;
+  --border-hairline: rgb(23 33 38 / .16);
+}
+
+body { background: hsl(var(--canvas)); }
+
+:root :focus-visible {
+  --tw-ring-color: var(--color-acid);
+  outline: 2px solid var(--color-acid) !important;
+  outline-offset: 2px;
+}
+:root .settings-workspace .settings-search:focus-within { outline: 2px solid hsl(var(--ink)); }
+:root .memory-node:focus-visible .memory-node-target { stroke: hsl(var(--ink)); }
+:root :is(input, select, textarea, .settings-search, .records-search) { border-color: var(--control-edge); }
+
+.friday-workspace {
+  isolation: isolate;
+  background: hsl(var(--canvas));
+  padding: 16px;
+  gap: 16px;
+  border-radius: var(--radius-shell);
+}
+
+.friday-workspace > .workspace-atmosphere {
+  opacity: 1;
+  background: var(--atmosphere-field);
+  border-radius: inherit;
+}
+
+/* The inherited halftone remains a quiet texture, outside dense reading plates. */
+.workspace-atmosphere img { opacity: .04; mix-blend-mode: luminosity; }
+
+.workspace-body { gap: 0; }
+
+.friday-workspace .instrument-rail {
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-shell);
+  background: var(--glass-fill);
+  backdrop-filter: blur(24px) saturate(1.18);
+  -webkit-backdrop-filter: blur(24px) saturate(1.18);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+}
+
+.rail-core { border-radius: 16px; margin-bottom: 24px; }
+.rail-core .contour-core { opacity: 1; }
+.rail-destination { border-radius: 16px; }
+.rail-destination span { font: 500 10px/14px var(--font-sans); text-transform: none; letter-spacing: 0; }
+.rail-destination.is-selected { background: hsl(var(--ink)); color: hsl(var(--canvas)); }
+
+.friday-workspace .workspace-header {
+  min-height: 64px;
+  height: auto;
+  flex-basis: auto;
+  padding: 8px 16px;
+  gap: 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-panel);
+  background: var(--glass-fill);
+  backdrop-filter: blur(24px) saturate(1.18);
+  -webkit-backdrop-filter: blur(24px) saturate(1.18);
+  box-shadow: var(--glass-rim), 0 8px 24px -16px rgb(0 0 0 / .3);
+}
+
+.workspace-identity { gap: 12px; }
+.workspace-name { font: 500 12px/16px var(--font-sans); letter-spacing: 0; text-transform: none; color: hsl(var(--muted)); }
+.workspace-status { font: 500 11px/16px var(--font-sans); }
+.workspace-header .workspace-identity .wordmark { font: 700 20px/24px var(--font-sans); letter-spacing: -.04em; }
+.workspace-header .workspace-command-trigger { min-width: 36px; min-height: 36px; border-radius: 12px; background: var(--glass-control); color: hsl(var(--muted)); border-color: hsl(var(--line)); }
+.workspace-command-trigger kbd { opacity: 1; }
+.workspace-header .window-actions { flex-shrink: 0; }
+.window-actions button { width: 36px; height: 36px; border-radius: 12px; }
+.window-actions button:not(.window-close):hover { background: var(--glass-control); }
+
+.friday-workspace .workspace-content {
+  margin-top: 16px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-panel);
+  background: hsl(var(--surface) / .24);
+  box-shadow: var(--glass-rim);
+}
+
+.friday-workspace .workspace-local-nav { padding: 12px 0 0; }
+.workspace-local-nav .wm-navigation { gap: 4px; padding: 4px; border: 1px solid var(--glass-edge); border-radius: 16px; background: var(--glass-fill); box-shadow: var(--glass-rim); }
+.workspace-local-nav button { min-height: 36px; padding: 8px 16px; border-radius: 12px; background: transparent; font: 500 12px/16px var(--font-sans); }
+.wm-navigation-selection { background: color-mix(in oklch, var(--color-acid) 18%, var(--content-plate)); border-radius: 12px; box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-acid) 55%, transparent); }
+.wm-navigation-hover { background: var(--glass-control); border-radius: 12px; }
+.friday-workspace .wm-navigation-item.is-selected { color: hsl(var(--ink)); }
+.friday-workspace .rail-destinations .wm-navigation-item.is-selected::after { background: var(--color-acid); }
+.status-point.is-active { background: var(--color-acid); }
+.instrument-rail .wm-navigation-item { border-radius: 16px; }
+.instrument-rail .wm-navigation-selection, .instrument-rail .wm-navigation-hover { border-radius: 16px; }
+.instrument-rail .wm-navigation-label > span { font: 500 10px/14px var(--font-sans); letter-spacing: 0; text-transform: none; }
+
+.page-heading { font: 600 28px/34px var(--font-sans); letter-spacing: -.035em; }
+.instrument-label { font: 500 11px/16px var(--font-sans); letter-spacing: 0; }
+.primary-action, .quiet-action { min-height: 36px; border-radius: 12px; font-size: 12px; }
+.quiet-action { background: var(--glass-control); }
+.quiet-action:not(:disabled):hover { color: hsl(var(--ink)); }
+
+.watermelon-surface, .friday-motion-surface, .mica-backdrop, .acrylic-bar {
+  background: var(--glass-fill);
+  border-color: var(--glass-edge);
+  border-radius: var(--radius-panel);
+  backdrop-filter: blur(24px) saturate(1.18);
+  -webkit-backdrop-filter: blur(24px) saturate(1.18);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+}
+
+.friday-dialog, .activity-popover, .widget-drawer {
+  background: var(--glass-overlay);
+  color: hsl(var(--ink));
+  border-color: var(--glass-edge);
+  border-radius: var(--radius-panel);
+  backdrop-filter: blur(32px) saturate(1.12);
+  -webkit-backdrop-filter: blur(32px) saturate(1.12);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
+}
+
+.friday-dialog-overlay { background: hsl(var(--canvas) / .6); }
+.activity-popover input { background: var(--content-plate); }
+.activity-bar-button, .activity-add { min-height: 36px; border-radius: 12px; }
+.workspace-ai-work, .workspace-widgets { min-height: 36px; border-radius: 12px; }
+.widget-choices label { min-height: 36px; border-radius: 12px; }
+.widget-task-list > button { min-height: 36px; }
+.live-widget:not(.music-widget) { background: var(--glass-fill); border-color: var(--glass-edge); border-radius: 16px; box-shadow: var(--glass-rim); }
+.live-widget:not(.music-widget) .activity-control { width: 36px; height: 36px; }
+.activity-time { font-family: var(--font-dots); font-size: 32px; font-weight: 700; }
+
+/* Compact Music keeps its validated 264/296 x 64 geometry and 24px transport. */
+.music-inline, .music-widget:not(.music-widget-compact) { border-color: var(--glass-edge); }
+.action-shelf { grid-template-columns: 36px minmax(0, 1fr) 36px; }
+.action-shelf .action-shelf-scroll { width: 36px; height: 36px; min-width: 36px; border-radius: 12px; }
+.action-shelf::before { left: 36px; }
+.action-shelf::after { right: 36px; }
+.action-shelf-viewport :focus-visible { outline-offset: -2px; }
+
+.control-room-shell { background: var(--atmosphere-field); }
+.control-room-header { background: var(--glass-fill); border-color: var(--glass-edge); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); box-shadow: var(--glass-rim); }
+.control-room-header nav button { min-height: 36px; border-radius: 12px; }
+.control-room-header .control-room-exit { min-width: 36px; min-height: 36px; border-radius: 12px; }
+.control-room-footer { background: var(--glass-overlay); border-color: var(--glass-edge); }
+.window-error { background: var(--glass-overlay); border-radius: 24px; }
+.boot-screen { background: var(--atmosphere-field); }
+.boot-content h1 { font: 600 40px/46px var(--font-sans); letter-spacing: -.04em; }
+
+@media (max-width: 1000px) {
+  .friday-workspace { padding: 8px; gap: 8px; }
+  .friday-workspace .workspace-header { padding: 8px 12px; gap: 8px; }
+  .friday-workspace .workspace-content { margin-top: 8px; }
+}
+
+@media (max-width: 560px) {
+  .friday-workspace { border-radius: 24px; }
+  .friday-workspace .instrument-rail { border-radius: 24px; }
+  .friday-workspace .workspace-header { border-radius: 16px; }
+  .workspace-identity { gap: 8px; }
+  .workspace-name, .workspace-divider { display: none; }
+  .workspace-local-nav .wm-navigation { width: max-content; }
+  .workspace-local-nav button { padding-inline: 12px; }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root :is(.instrument-rail, .workspace-header, .watermelon-surface, .friday-motion-surface,
+  .mica-backdrop, .acrylic-bar, .friday-dialog, .activity-popover, .widget-drawer,
+  .music-inline, .music-widget:not(.music-widget-compact), .control-room-header) {
+    background: var(--content-plate);
+  }
+}
+
+@media (forced-colors: active) {
+  :root, :root.light, :root[data-theme] { --content-plate: Canvas; --glass-fill: Canvas; --glass-overlay: Canvas; --glass-control: ButtonFace; --control-edge: ButtonText; --glass-edge: CanvasText; --glass-highlight: transparent; --glass-shadow: none; --glass-rim: none; }
+  .workspace-atmosphere { display: none; }
+  .friday-workspace, .control-room-shell, .boot-screen { background: Canvas; color: CanvasText; }
+  :root :is(.instrument-rail, .workspace-header, .workspace-content, .watermelon-surface,
+  .friday-motion-surface, .mica-backdrop, .acrylic-bar, .friday-dialog,
+  .activity-popover, .widget-drawer, .control-room-header) {
+    background: Canvas; color: CanvasText; border-color: CanvasText;
+    backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;
+  }
+  .wm-navigation-selection, .rail-destination.is-selected { background: Highlight; color: HighlightText; }
+  .friday-workspace .wm-navigation-item.is-selected { color: HighlightText; }
+  :root :focus-visible { outline-color: Highlight !important; }
+}
