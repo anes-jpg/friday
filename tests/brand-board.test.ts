@@ -57,9 +57,12 @@ describe("board metadata and scoped exports", () => {
     expect(() => brandBoardSchema.parse({ ...board, texture: { ...asset, sha256: "missing" } })).toThrow()
     expect(() => brandBoardSchema.parse({ ...board, unknown: "do not silently drop metadata" })).toThrow()
   })
-  it("exports exact ramp values to CSS and versioned JSON without shell tokens", () => {
-    const board = snapshot().board, tokens = brandBoardTokens(board, "atelier"), json = JSON.parse(tokens.json) as { colors: Record<string, string>; base: string; version: number }
+  it("exports exact ramp values and the supporting typeface label without shell tokens", () => {
+    const board = { ...snapshot().board, supportingTypeface: "Atkinson Hyperlegible Next" }, tokens = brandBoardTokens(board, "atelier"), json = JSON.parse(tokens.json) as { colors: Record<string, string>; base: string; version: number; font: { supportingTypeface: string; supportingFamily: string } }
     expect(json.version).toBe(1); expect(json.base).toBe(board.baseColor)
+    expect(json.font.supportingTypeface).toBe("Atkinson Hyperlegible Next")
+    expect(json.font.supportingFamily).toBe("Segoe UI")
+    expect(tokens.css).toContain('--font-atelier-supporting: "Segoe UI"')
     for (const shade of SHADES) expect(tokens.css).toContain(`--color-atelier-${shade}: ${json.colors[shade]};`)
     expect(tokens.css).not.toContain("--color-acid:")
     for (const prefix of ["acid", "friday", "a;}", "1brand", "Brand", "bad space", "a".repeat(41)]) expect(() => brandBoardTokens(board, prefix)).toThrow()
@@ -92,6 +95,19 @@ describe("managed media integrity", () => {
     const board = { ...snapshot().board, logo: asset, layout: "personal" as const }, key = brandBoardMediaKey(board)
     expect(brandBoardMediaKey({ ...board, baseColor: "#000000", industry: "New industry", logoMode: "monochrome", screenshot: asset, assetImports: 4 })).toBe(key)
     for (const change of [{ logo: { ...asset, sha256: "1".repeat(64) } }, { font: "Archivo Black" as const }, { assetNamespace: crypto.randomUUID() }, { layout: "portrait" as const, screenshot: asset }]) expect(brandBoardMediaKey({ ...board, ...change })).not.toBe(key)
+  })
+  it("loads, renders and releases an imported supporting font without changing the primary font", async () => {
+    const blob = new Blob(["supporting-font"], { type: "font/ttf" }), sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())), value => value.toString(16).padStart(2, "0")).join("")
+    const font: BrandBoardAsset = { id: "44444444-4444-4444-8444-444444444444", name: "Atkinson Hyperlegible Next.ttf", mime: "font/ttf", bytes: blob.size, sha256 }
+    const board = { ...snapshot().board, layout: "personal" as const, supportingTypeface: "Atkinson Hyperlegible Next", supportingFont: font }
+    const added: FontFace[] = [], deleted: FontFace[] = []
+    vi.stubGlobal("FontFace", class { family: string; constructor(family: string) { this.family = family } load() { return Promise.resolve(this) } } as unknown as typeof FontFace)
+    vi.stubGlobal("document", { fonts: { load: vi.fn().mockResolvedValue([]), ready: Promise.resolve(), add: (face: FontFace) => added.push(face), delete: (face: FontFace) => { deleted.push(face); return true } } })
+    const media = new BrandBoardMedia()
+    await media.load({ board, name: "Atelier" }, async () => blob, new AbortController().signal)
+    expect(added).toHaveLength(1); expect(added[0].family).toMatch(/^BrandSupporting_4444/)
+    media.dispose()
+    expect(deleted).toEqual(added)
   })
   it("does not let an unused missing image blank the selected composition", async () => {
     const input = snapshot(); input.board.layout = "personal"; input.board.screenshot = asset

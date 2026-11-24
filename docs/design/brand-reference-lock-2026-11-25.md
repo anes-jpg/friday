@@ -28,6 +28,8 @@ Brand Studio already maps these lessons to selectable, exportable layouts:
 
 Original uploads stay separate from the flattened board export. PSD templates remain an external-editor handoff: FRIDAY can validate, retain and package the original PSD plus artwork, but it does not claim to edit proprietary smart objects without a verified PSD editor integration. Finished PNG/JPEG applications can be imported into the board and exported as a client set.
 
+The Brand Studio now keeps that type relationship explicit: a supporting typeface may be recorded as a reference label, or its verified TTF/WOFF2 file may be imported and carried into the board preview and token export. A label without a font file is rendered with a local fallback and identified as such; it is never presented as a loaded client typeface.
+
 ## Hub observations
 
 The seven `hub/*.mp4` references consistently use dark grounds, high contrast, logo construction, editorial grids, vivid accent bands and identity-in-motion. The local frame analysis is retained in `scratch/hub-reference-analysis-2026-11-24/`; it is evidence for direction only. The workflow must inspect all seven references when making a future reference-led pass and must preserve provenance and license boundaries.

@@ -22,6 +22,7 @@ Make FRIDAY's approved website content handoff trigger a complete research/build
 - Strengthen the approved website content request to build, inspect and fix the generated site using the project's actual commands and local preview.
 - Add the portable automatic-development skill and prompt eval set.
 - Keep the Brand Studio output grounded in the reference lock: usable layout families, role-based tokens, real application images and an honest external PSD-editor handoff.
+- Follow-up: Brand Studio now records and optionally imports a supporting typeface, verifies the original font bytes, renders the exact imported face in the supporting specimen, and exports its asset metadata; legacy boards retain the local fallback.
 
 ## Verification
 

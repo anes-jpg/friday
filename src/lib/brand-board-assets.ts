@@ -1,7 +1,7 @@
 import type { BrandBoard, BrandBoardAsset } from "./brand-board"
 import { getAsset, putAsset, removeAsset } from "./creative/storage"
 
-export type BrandAssetRole = "logo" | "screenshot" | "texture" | "customFont" | "application"
+export type BrandAssetRole = "logo" | "screenshot" | "texture" | "customFont" | "supportingFont" | "application"
 export type BrandAssetImporter = (board: BrandBoard, role: BrandAssetRole, file: File) => Promise<BrandBoardAsset>
 export type BrandAssetPublisher = (commit: () => boolean | void) => void
 const elements = new Set(["svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "defs", "linearGradient", "radialGradient", "stop", "clipPath", "mask", "use", "title", "desc"])
@@ -126,10 +126,10 @@ export async function importBrandAsset(board: BrandBoard, role: BrandAssetRole, 
   const check = () => { if (signal.aborted) throw new DOMException("Import cancelled", "AbortError") }
   check()
   if (board.assetImports >= 128) throw new Error("This board has reached its 128-upload storage limit. Export your work before creating a new board.")
-  if (file.size === 0 || file.size > (role === "customFont" ? 8_000_000 : 12_000_000)) throw new Error("Use a nonempty image up to 12 MB, or font up to 8 MB.")
+  if (file.size === 0 || file.size > (["customFont", "supportingFont"].includes(role) ? 8_000_000 : 12_000_000)) throw new Error("Use a nonempty image up to 12 MB, or font up to 8 MB.")
   const header = new Uint8Array(await file.slice(0, 16).arrayBuffer())
   let mime: BrandBoardAsset["mime"] | "" = "", width: number | undefined, height: number | undefined
-  if (role === "customFont") {
+  if (role === "customFont" || role === "supportingFont") {
     if (header[0] === 0x77 && header[1] === 0x4f && header[2] === 0x46 && header[3] === 0x32) mime = "font/woff2"
     else if (header[0] === 0 && header[1] === 1 && header[2] === 0 && header[3] === 0) mime = "font/ttf"
     else throw new Error("Use a valid WOFF2 or TrueType font file.")

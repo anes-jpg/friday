@@ -34,6 +34,13 @@ describe("reference-specific editorial brand boards", () => {
     expect(c.texts).toContain("RGB 250 / 72 / 33"); expect(c.texts).toContain("HEX #FA4821")
     expect(c.spies.save).toHaveBeenCalled(); expect(c.spies.restore.mock.calls.length).toBe(c.spies.save.mock.calls.length)
   })
+  it("keeps a supporting typeface label honest when no second font file is loaded", () => {
+    const c = canvas(), source = input("typography")
+    source.board.supportingTypeface = "Atkinson Hyperlegible Next"
+    renderEditorialBoard(c.context, source, new BrandBoardMedia(), brandColorRamp(source.board.baseColor), "Manrope")
+    expect(c.texts.join(" ")).toContain("Atkinson Hyperlegible Next")
+    expect(c.texts.join(" ")).toContain("Reference label")
+  })
   it("derives construction bounds from the actual logo and uses all three uploaded application media", () => {
     const c = canvas(), m = uploadedMedia(), source = input("architecture")
     renderEditorialBoard(c.context, source, m.media, brandColorRamp(source.board.baseColor), "Manrope")

@@ -1,4 +1,4 @@
-import type { BrandBoardMedia, BrandBoardSnapshot, BrandColorRamp } from "./brand-board"
+import { brandBoardSupportingFont, brandBoardSupportingTypeface, type BrandBoardMedia, type BrandBoardSnapshot, type BrandColorRamp } from "./brand-board"
 
 type Rect = { x: number; y: number; width: number; height: number }
 const ink = "#111211", paper = "#f4f3ef"
@@ -89,7 +89,7 @@ function colorLedger(context: CanvasRenderingContext2D, rect: Rect, color: strin
 }
 
 function renderTypography(context: CanvasRenderingContext2D, input: BrandBoardSnapshot, media: BrandBoardMedia, ramp: BrandColorRamp, font: string) {
-  const board = input.board, name = input.name.trim() || "Your brand", screen = media.items.get("screenshot"), texture = media.items.get("texture"), logo = media.items.get("logo"), application = media.items.get("application:0")
+  const board = input.board, name = input.name.trim() || "Your brand", screen = media.items.get("screenshot"), texture = media.items.get("texture"), logo = media.items.get("logo"), application = media.items.get("application:0"), supportingTypeface = brandBoardSupportingTypeface(board), supportingFont = board.supportingFont ? brandBoardSupportingFont(board) : "Segoe UI"
   plate(context, { x: 0, y: 0, width: 1200, height: 1800 }, "#080a09")
   if (application) imageIn(context, application, { x: 0, y: 0, width: 1200, height: 592 }, "cover")
   else if (texture) imageIn(context, texture, { x: 0, y: 0, width: 1200, height: 592 }, "cover")
@@ -118,13 +118,21 @@ function renderTypography(context: CanvasRenderingContext2D, input: BrandBoardSn
   // the single Archivo Black file do not establish a multi-weight family.
   const weights = board.font === "Manrope"
     ? [{ name: "Regular", detail: "400", value: 400, family: font, glyph: "a", size: 360 }, { name: "Medium", detail: "500", value: 500, family: font, glyph: "a", size: 360 }, { name: "SemiBold", detail: "600", value: 600, family: font, glyph: "a", size: 360 }]
-    : [{ name: "Display", detail: "Selected face", value: 400, family: font, glyph: "a", size: 360 }, { name: "Supporting", detail: "Segoe UI fallback", value: 400, family: "Segoe UI", glyph: "a", size: 360 }, { name: "Body", detail: "Segoe UI fallback", value: 400, family: "Segoe UI", glyph: "Aa 0123", size: 96 }]
+    : [{ name: "Primary", detail: "Selected face", value: 400, family: font, glyph: "a", size: 360 }, { name: "Supporting", detail: board.supportingFont ? "Imported font file" : "Reference label · Segoe UI preview", value: 400, family: supportingFont, glyph: "a", size: 360 }, { name: "Body", detail: "Segoe UI fallback", value: 400, family: "Segoe UI", glyph: "Aa 0123", size: 96 }]
   for (const [index, weight] of weights.entries()) {
     const x = left.width + index * (680 / 3), width = 680 / 3
     line(context, x, 592, x, 1296, "#434644")
     text(context, weight.name, x + 20, 624, 16, paper, font, width - 40)
     text(context, weight.detail, x + 20, 672, 13, "#a4aba8", font, width - 40)
+    if (weight.name === "Supporting") {
+      text(context, weight.detail, x + 20, 692, 10, "#a4aba8", font, width - 40)
+      text(context, supportingTypeface, x + 20, 708, 11, "#a4aba8", font, width - 40)
+    }
     text(context, weight.glyph, x + 10, 1000, weight.size, paper, weight.family, width - 20, weight.value)
+  }
+  if (board.supportingTypeface?.trim() && board.font === "Manrope") {
+    text(context, board.supportingFont ? "Imported font file" : "Reference label · Segoe UI preview", 40, 1240, 10, "#a4aba8", font, 440)
+    text(context, supportingTypeface, 40, 1258, 11, "#a4aba8", supportingFont, 440)
   }
   const palette = context.createLinearGradient(0, 0, 1200, 0)
   palette.addColorStop(0, ramp[950]); palette.addColorStop(.48, ramp[600]); palette.addColorStop(1, ramp[100])
@@ -209,7 +217,7 @@ function renderArchitecture(context: CanvasRenderingContext2D, input: BrandBoard
 }
 
 function renderGuidelines(context: CanvasRenderingContext2D, input: BrandBoardSnapshot, media: BrandBoardMedia, ramp: BrandColorRamp, font: string) {
-  const name = input.name.trim() || "Your brand", logo = media.items.get("logo"), screen = media.items.get("screenshot"), texture = media.items.get("texture"), board = input.board
+  const name = input.name.trim() || "Your brand", logo = media.items.get("logo"), screen = media.items.get("screenshot"), texture = media.items.get("texture"), board = input.board, supportingTypeface = brandBoardSupportingTypeface(board)
   plate(context, { x: 0, y: 0, width: 1200, height: 1600 }, ink)
   text(context, name, 32, 48, 56, paper, font, 880, 600)
   text(context, "BRAND GUIDELINES / WORKING PROPOSAL", 32, 128, 15, "#b8bcb9", font, 1104)
@@ -268,7 +276,7 @@ function renderGuidelines(context: CanvasRenderingContext2D, input: BrandBoardSn
   text(context, board.font === "custom" ? board.customFont?.name || "Custom font" : board.font, type.x + 16, type.y + 64, 26, paper, font, 336, 500)
   text(context, "Aa", type.x + 16, type.y + 112, 80, ramp[500], font, 150, 400)
   text(context, "Aa", type.x + 184, type.y + 112, 80, ramp[500], board.font === "Manrope" ? font : "Segoe UI", 150, board.font === "Manrope" ? 600 : 400)
-  text(context, board.font === "Manrope" ? "Regular 400 / SemiBold 600" : "Selected face / Segoe UI fallback", type.x + 16, type.y + 220, 12, paper, font, 336)
+  text(context, board.font === "Manrope" ? `Regular 400 / SemiBold 600 · Supporting: ${supportingTypeface}` : `Selected face / Supporting: ${supportingTypeface} · Segoe UI fallback`, type.x + 16, type.y + 220, 12, paper, font, 336)
   const scale = tile(11, "12 / Type hierarchy")
   for (const [index, size] of [32, 24, 18, 14].entries()) text(context, `${size}px / ${index === 0 ? name : ["", "Heading", "Body", "Caption"][index]}`, scale.x + 16, scale.y + 60 + index * 44, size, index === 0 ? paper : ramp[300], font, 336, index === 0 ? 600 : 400)
   const digital = tile(12, "13 / Screen application", paper)

@@ -20,6 +20,8 @@ export type BrandBoardAsset = z.infer<typeof brandBoardAssetSchema>
 export const brandBoardSchema = z.object({
   version: z.literal(1), projectId: z.string().min(1).max(200).refine(value => value.trim() === value, "Project identity cannot contain surrounding whitespace."), assetNamespace: z.string().uuid(), assetImports: z.number().int().min(0).max(128).default(0),
   baseColor: z.string().regex(/^#[0-9a-f]{6}$/), industry: z.string().max(120), tagline: z.string().max(200), specimen: z.string().max(600),
+  supportingTypeface: z.string().max(120).optional(),
+  supportingFont: brandBoardAssetSchema.optional(),
   font: z.enum(BRAND_BOARD_FONTS), screenshotFit: z.enum(["cover", "contain"]), logoMode: z.enum(["original", "monochrome"]), layout: z.enum(BRAND_BOARD_LAYOUTS).optional(),
   audience: z.string().max(400).optional(), personality: z.string().max(400).optional(),
   applications: z.array(brandBoardAssetSchema).max(6).optional(),
@@ -33,6 +35,7 @@ export const brandBoardSchema = z.object({
   if (new Set(applicationIds).size !== applicationIds.length) context.addIssue({ code: "custom", path: ["applications"], message: "Application assets must have distinct identities." })
   if (board.customFont && !board.customFont.mime.startsWith("font/")) context.addIssue({ code: "custom", path: ["customFont"], message: "Choose a TTF or WOFF2 font." })
   if (board.font === "custom" && !board.customFont) context.addIssue({ code: "custom", path: ["customFont"], message: "Import the selected custom font first." })
+  if (board.supportingFont && !board.supportingFont.mime.startsWith("font/")) context.addIssue({ code: "custom", path: ["supportingFont"], message: "Choose a TTF or WOFF2 supporting font." })
 })
 export type BrandBoard = z.infer<typeof brandBoardSchema>
 export interface BrandBoardSnapshot { board: BrandBoard; name: string }
@@ -102,6 +105,12 @@ function cssString(value: string): string {
 export function brandBoardFont(board: BrandBoard): string {
   return board.font === "custom" ? `BrandCustom_${board.customFont?.id.replaceAll("-", "")}` : board.font
 }
+export function brandBoardSupportingTypeface(board: BrandBoard): string {
+  return board.supportingTypeface?.trim() || board.supportingFont?.name.replace(/\.(ttf|woff2)$/i, "") || "Segoe UI"
+}
+export function brandBoardSupportingFont(board: BrandBoard): string {
+  return board.supportingFont ? `BrandSupporting_${board.supportingFont.id.replaceAll("-", "")}` : "Segoe UI"
+}
 /** Only the selected composition's visible originals should gate its preview/export. */
 export function brandBoardMediaEntries(board: BrandBoard): Array<[BrandBoardImageRole, BrandBoardAsset]> {
   const applications = board.applications || [], layout = board.layout || "landscape"
@@ -117,14 +126,15 @@ export function brandBoardMediaEntries(board: BrandBoard): Array<[BrandBoardImag
   })
 }
 export function brandBoardMediaKey(board: BrandBoard): string {
-  return JSON.stringify([board.assetNamespace, board.font, board.font === "custom" ? board.customFont : null, brandBoardMediaEntries(board)])
+  return JSON.stringify([board.assetNamespace, board.font, board.font === "custom" ? board.customFont : null, board.supportingFont || null, brandBoardMediaEntries(board)])
 }
 export function brandBoardTokens(input: BrandBoard, prefix = "brand"): { css: string; json: string } {
   const board = brandBoardSchema.parse(input)
   if (!/^[a-z][a-z0-9-]{0,39}$/.test(prefix) || ["acid", "friday", "primary", "background"].includes(prefix)) throw new Error("Use a neutral lowercase brand prefix of up to 40 characters.")
-  const colors = brandColorRamp(board.baseColor), font = board.font === "custom" ? board.customFont?.name.replace(/\.(ttf|woff2)$/i, "") || "Brand Custom" : board.font
-  const css = ["@theme {", ...SHADES.map(shade => `  --color-${prefix}-${shade}: ${colors[shade]};`), `  --font-${prefix}: ${cssString(font)}, "Segoe UI", sans-serif;`, "}", ...(board.customFont ? ["", "/* Bundle the original font asset and declare its @font-face separately. */"] : [])].join("\n")
-  return { css, json: JSON.stringify({ version: 1, prefix, colorSpace: "oklch", base: board.baseColor, colors, font: { family: font, ...(board.customFont ? { asset: board.customFont } : {}) } }, null, 2) }
+  const colors = brandColorRamp(board.baseColor), font = board.font === "custom" ? board.customFont?.name.replace(/\.(ttf|woff2)$/i, "") || "Brand Custom" : board.font, supportingTypeface = brandBoardSupportingTypeface(board), supportingFont = board.supportingFont ? brandBoardSupportingFont(board) : "Segoe UI"
+  const customFontNote = board.customFont || board.supportingFont ? ["", "/* Bundle the original font assets and declare their @font-face rules separately. */"] : []
+  const css = ["@theme {", ...SHADES.map(shade => `  --color-${prefix}-${shade}: ${colors[shade]};`), `  --font-${prefix}: ${cssString(font)}, "Segoe UI", sans-serif;`, `  --font-${prefix}-supporting: ${cssString(supportingFont)}, "Segoe UI", sans-serif;`, "}", ...customFontNote].join("\n")
+  return { css, json: JSON.stringify({ version: 1, prefix, colorSpace: "oklch", base: board.baseColor, colors, font: { family: font, supportingTypeface, supportingFamily: supportingFont, ...(board.customFont ? { asset: board.customFont } : {}), ...(board.supportingFont ? { supportingAsset: board.supportingFont } : {}) } }, null, 2) }
 }
 
 function checkSignal(signal: AbortSignal) { if (signal.aborted) throw new Error("Brand export cancelled.") }
@@ -157,7 +167,7 @@ async function checkedBlob(namespace: string, asset: BrandBoardAsset, loader: Br
 export class BrandBoardMedia {
   readonly items = new Map<BrandBoardImageRole, HTMLImageElement>()
   private disposed = false
-  private customFont: FontFace | null = null
+  private customFonts: FontFace[] = []
   async load(input: BrandBoardSnapshot, loader: BrandBoardAssetLoader, signal: AbortSignal): Promise<void> {
     const board = brandBoardSchema.parse(input.board)
     try {
@@ -175,15 +185,16 @@ export class BrandBoardMedia {
           this.items.set(role, image)
         } finally { URL.revokeObjectURL(url) }
       }
-      if (board.font === "custom" && board.customFont) {
-        const blob = await checkedBlob(board.assetNamespace, board.customFont, loader, signal)
-        const font = new FontFace(brandBoardFont(board), await blob.arrayBuffer())
-        await bounded(font.load(), signal, "The imported font could not be decoded.")
+      const loadFont = async (asset: BrandBoardAsset, family: string) => {
+        const blob = await checkedBlob(board.assetNamespace, asset, loader, signal)
+        const face = new FontFace(family, await blob.arrayBuffer())
+        await bounded(face.load(), signal, "The imported font could not be decoded.")
         if (this.disposed) throw new Error("Brand media loading cancelled.")
-        document.fonts.add(font); this.customFont = font
-      } else if (document.fonts) {
-        await bounded(document.fonts.load(`600 32px ${cssString(brandBoardFont(board))}`), signal, "The selected local font did not become ready.")
+        document.fonts.add(face); this.customFonts.push(face)
       }
+      if (board.font === "custom" && board.customFont) await loadFont(board.customFont, brandBoardFont(board))
+      else if (document.fonts) await bounded(document.fonts.load(`600 32px ${cssString(brandBoardFont(board))}`), signal, "The selected local font did not become ready.")
+      if (board.supportingFont) await loadFont(board.supportingFont, brandBoardSupportingFont(board))
       if (document.fonts) await bounded(document.fonts.ready, signal, "The board fonts did not become ready.")
       if (this.disposed) throw new Error("Brand media loading cancelled.")
       checkSignal(signal)
@@ -192,7 +203,8 @@ export class BrandBoardMedia {
   dispose(): void {
     this.disposed = true
     this.items.forEach(image => { image.removeAttribute("src") }); this.items.clear()
-    if (this.customFont) { document.fonts.delete(this.customFont); this.customFont = null }
+    for (const font of this.customFonts) document.fonts.delete(font)
+    this.customFonts = []
   }
 }
 

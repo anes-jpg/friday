@@ -1,4 +1,4 @@
-import type { BrandBoardMedia, BrandBoardSnapshot, BrandColorRamp } from "./brand-board"
+import { brandBoardSupportingFont, brandBoardSupportingTypeface, type BrandBoardMedia, type BrandBoardSnapshot, type BrandColorRamp } from "./brand-board"
 import { imageIn, plate, rounded, text, wrappedText, type Rect } from "./brand-board-drawing"
 
 const BLACK = "#111211"
@@ -20,7 +20,7 @@ function mediaPanel(context: CanvasRenderingContext2D, image: HTMLImageElement |
 
 /** Personal identity: lockup variations and paired type, without a repeated device/emblem template. */
 export function renderPersonalBoard(context: CanvasRenderingContext2D, input: BrandBoardSnapshot, media: BrandBoardMedia, ramp: BrandColorRamp, font: string): void {
-  const name = input.name.trim() || "Your brand", board = input.board
+  const name = input.name.trim() || "Your brand", board = input.board, supportingTypeface = brandBoardSupportingTypeface(board), supportingFont = board.supportingFont ? brandBoardSupportingFont(board) : "Segoe UI", hasSupportingLabel = Boolean(board.supportingTypeface?.trim() || board.supportingFont)
   context.fillStyle = BLACK; context.fillRect(0, 0, 1200, 1500)
   const hero = { x: 24, y: 24, width: 564, height: 748 }
   const glow = context.createLinearGradient(hero.x, hero.y + 260, hero.x + 360, hero.y + hero.height)
@@ -42,9 +42,9 @@ export function renderPersonalBoard(context: CanvasRenderingContext2D, input: Br
   text(context, "Aa", 65, 822, 188, "#ffffff", font, 560, 400)
   text(context, "PRIMARY FONT", 65, 1063, 14, "#ffffff", font, 560, 400)
   text(context, board.font === "custom" ? board.customFont?.name.replace(/\.(ttf|woff2)$/i, "") || "Custom" : font, 65, 1101, 36, "#ffffff", font, 560, 400)
-  text(context, "Aa", 746, 822, 176, BLACK, "Segoe UI", 378, 400)
-  text(context, "SUPPORTING TYPE", 746, 1063, 14, BLACK, "Segoe UI", 378, 400)
-  text(context, "Segoe UI", 746, 1101, 36, BLACK, "Segoe UI", 378, 400)
+  text(context, "Aa", 746, 822, 176, BLACK, supportingFont, 378, 400)
+  text(context, hasSupportingLabel ? (board.supportingFont ? "SUPPORTING TYPE · IMPORTED FILE" : "SUPPORTING TYPE · REFERENCE LABEL") : "SUPPORTING TYPE", 746, 1063, 14, BLACK, "Segoe UI", 378, 400)
+  text(context, supportingTypeface, 746, 1101, 36, BLACK, supportingFont, 378, 400)
   const swatches = [ramp[950], ramp[500], ramp[200], ramp[50]]
   for (const [index, color] of swatches.entries()) {
     const x = 24 + index * 288
