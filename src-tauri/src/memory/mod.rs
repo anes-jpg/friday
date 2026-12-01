@@ -1,4 +1,5 @@
 pub mod db;
+pub mod dsh_sessions;
 pub mod episodic;
 pub mod facts;
 pub mod context;

@@ -10,6 +10,8 @@ mod workspace_terminal;
 mod companion_setup;
 mod extensions;
 mod desktop_apps;
+mod dsh_messages;
+mod dsh_message_commands;
 mod mcp_host;
 mod mcp_runtime;
 mod project_knowledge;
@@ -2604,6 +2606,7 @@ log_frontend_error,
             website_preview::website_preview_stop,
             extensions::extension_save,
             extensions::extension_read_source,
+            dsh_message_commands::dsh_session_messages,
             write_project_file,
             create_project_file_or_dir,
             delete_project_path,

@@ -124,6 +124,8 @@ impl Database {
         db.init_run_schema()?;
         db.init_schedule_schema()?;
         db.init_place_cache()?;
+        db.init_dsh_session_schema()?;
+        db.init_dsh_message_schema()?;
         db.recover_unfinished_runs()?;
         db.migrate_model_credentials()?;
         db.seed_defaults_if_empty()?;
@@ -143,6 +145,8 @@ impl Database {
         db.init_run_schema()?;
         db.init_schedule_schema()?;
         db.init_place_cache()?;
+        db.init_dsh_session_schema()?;
+        db.init_dsh_message_schema()?;
         db.seed_defaults_if_empty()?;
         Ok(db)
     }
