@@ -31,6 +31,8 @@ pub mod business_search;
 pub mod health;
 pub mod companion;
 mod window_mode;
+mod notch;
+mod notch_geometry;
 mod routine_learning;
 mod browser_session;
 mod creative_commands;
@@ -2294,6 +2296,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(voice::service::PiperService::default())
         .manage(window_mode::WindowModeState::default())
+        .manage(notch::NotchController::default())
         .manage(browser_session::BrowserSessions::default())
         .manage(business_search::ResearchControls::default())
         .manage(companion::CompanionManager::default())
@@ -2531,6 +2534,7 @@ log_frontend_error,
             show_bar,
             hide_bar,
             set_bar_height,
+            notch::configure_notch,
             resize_bar,
             set_click_through,
             process_voice_utterance,
@@ -2655,6 +2659,7 @@ log_frontend_error,
                 }
             }
             setup_trace("main_window_shown");
+            app.state::<notch::NotchController>().start(app.handle().clone())?;
 
             // Windows System Tray Icon setup
             if let Ok(quit_i) = MenuItem::with_id(app, "quit", "Quit FRIDAY", true, None::<&str>) {
@@ -2744,6 +2749,7 @@ log_frontend_error,
     boot_trace::mark("tauri_build_complete");
     app.run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<notch::NotchController>().stop();
                 workspace_terminal::stop_on_exit();
                 app.state::<AppState>().audio_capture.shutdown();
                 app.state::<voice::service::PiperService>().stop_on_exit();
