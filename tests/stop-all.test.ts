@@ -7,7 +7,10 @@ import { useProjects } from "../src/lib/projects"
 import { useDailyWork } from "../src/lib/daily-work"
 import { registerBackgroundStop } from "../src/lib/execution-stop"
 
-vi.mock("../src/lib/ai", async original => ({ ...await original<typeof import("../src/lib/ai")>(), executeAiTurn: vi.fn() }))
+vi.mock("../src/lib/ai", () => ({
+  executeAiTurn: vi.fn(),
+  getAiConfig: () => ({ baseUrl: "http://127.0.0.1:11434/v1", model: "fixture", apiKey: "" }),
+}))
 vi.mock("../src/lib/ipc", async original => ({ ...await original<typeof import("../src/lib/ipc")>(), isDesktop: true, invokeCommand: vi.fn(async () => null) }))
 vi.mock("../src/lib/workspace-native", async original => ({ ...await original<typeof import("../src/lib/workspace-native")>(), flushWorkspaceWrites: vi.fn(async () => {}) }))
 vi.mock("../src/lib/voice", async original => ({ ...await original<typeof import("../src/lib/voice")>(), speakFriday: vi.fn(), stopFridayVoice: vi.fn() }))
@@ -41,6 +44,7 @@ describe("stop everything", () => {
     const first = sendChatMessage("First long request", false, { threadId: "stop-a" })
     const second = sendChatMessage("Second long request", false, { threadId: "stop-b" })
     await vi.waitFor(() => expect(finish).toHaveLength(2))
+    expect(vi.mocked(invokeCommand).mock.calls.map(call => call[0])).not.toContain("submit_utterance")
     await useFriday.getState().killSwitch()
     expect(useFriday.getState().utterance.result?.show).toContain("Stopped 2 managed website previews")
     expect(useFriday.getState().utterance.result?.show).toContain("3 interactive terminals")
