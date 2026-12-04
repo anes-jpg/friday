@@ -10,6 +10,13 @@ import { invokeCommand, isDesktop } from "@/lib/ipc"
 import { openWorkRecord } from "@/lib/work-navigation"
 
 export interface WorkspaceSearchResult { source: string; kind: string; id: string; projectId?: string; threadId?: string; title: string }
+export function WorkspaceSearchFeedback({ query, hasResults, isFetching, error }: { query: string; hasResults: boolean; isFetching: boolean; error?: string }) {
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {query.trim().length > 1 && !hasResults && !isFetching && !error && <p>No matching saved records.</p>}
+  </>
+}
+
 export function openSearchResult(result: WorkspaceSearchResult) {
   if (result.kind === "capture") {
     const capture = useDailyWork.getState().captures.find(record => record.id === result.id)
@@ -43,5 +50,5 @@ export function WorkspaceSearch() {
     ...threads.flatMap(thread => [{ source: "thread", kind: "thread", id: thread.id, title: thread.title }, ...thread.messages.map(message => ({ source: "message", kind: message.role, id: message.id, threadId: thread.id, title: (message.show || message.content).slice(0, 160) }))]),
   ].filter(record => `${record.title} ${"text" in record ? record.text : ""}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 150)
   const results = query.trim().length > 1 ? isDesktop ? native.data || [] : browser : []
-  return <Dialog open={searchOpen} onOpenChange={open => useDailyWork.setState({ searchOpen: open })}><DialogContent className="work-dialog"><DialogHeader><DialogTitle>Search workspace</DialogTitle><DialogDescription>Open a saved conversation, capture, task, or note.</DialogDescription></DialogHeader><Input aria-label="Search saved work" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search the material you saved…" autoFocus />{native.isError && <p role="alert">{native.error.message}</p>}<div className="work-search-results">{results.map(record => <Button key={`${record.source}-${record.id}`} variant="ghost" onClick={() => openSearchResult(record)}><span>{record.title}</span><small>{record.kind}</small></Button>)}</div>{query.length > 1 && !results.length && !native.isFetching && <p>No matching saved records.</p>}</DialogContent></Dialog>
+  return <Dialog open={searchOpen} onOpenChange={open => useDailyWork.setState({ searchOpen: open })}><DialogContent className="work-dialog"><DialogHeader><DialogTitle>Search workspace</DialogTitle><DialogDescription>Open a saved conversation, capture, task, or note.</DialogDescription></DialogHeader><Input aria-label="Search saved work" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search the material you saved…" autoFocus /><div className="work-search-results">{results.map(record => <Button key={`${record.source}-${record.id}`} variant="ghost" onClick={() => openSearchResult(record)}><span>{record.title}</span><small>{record.kind}</small></Button>)}</div><WorkspaceSearchFeedback query={query} hasResults={results.length > 0} isFetching={native.isFetching} error={native.isError ? native.error.message : undefined} /></DialogContent></Dialog>
 }
