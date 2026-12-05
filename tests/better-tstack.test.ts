@@ -43,8 +43,8 @@ describe("guided Better T Stack foundation", () => {
     expect(c.websiteDraftIssue({ ...draft, name: "atlas-site" }, 3)).toBeNull()
     expect(c.websiteFolderName("24 Café Atlas")).toBe("site-24-cafe-atlas")
   })
-  it("retains edited fields across reopen and in memory if local storage fails", async () => {
-    const c = await fixture(), draft = { ...c.newWebsiteDraft(c.project), direction: "Warm editorial layout", step: 2 }
+  it("retains the selected starter layout across reopen and in memory if local storage fails", async () => {
+    const c = await fixture(), draft = { ...c.newWebsiteDraft(c.project), direction: "Warm editorial layout", templateId: "shop" as const, step: 2 }
     c.useWebsiteBuilder.getState().saveDraft(draft)
     vi.resetModules()
     const reopened = await import("../src/lib/better-tstack")
@@ -121,7 +121,7 @@ describe("guided Better T Stack foundation", () => {
     c.useWebsiteBuilder.setState({ runs: [{ ...checkpoint, runId: "native", status: "completed", receipt, attached: true }] })
     const source = c.newCapture({ id: "evidence", projectId: "project", title: "Owner details", text: "Only use the verified seasonal menu." })
     c.useDailyWork.setState({ captures: [source] })
-    const draft = { ...c.newWebsiteDraft(project), sourceIds: [source.id] }
+    const draft = { ...c.newWebsiteDraft(project), templateId: "shop" as const, sourceIds: [source.id] }
     const planner = await import("../src/lib/website-page-plan")
     const plan = planner.newWebsitePagePlan(draft)
     plan.pages[0].sections = plan.pages[0].sections.map(section => ({ ...section, copy: "Only use the verified seasonal menu. Opening hours need owner confirmation." }))
@@ -132,6 +132,11 @@ describe("guided Better T Stack foundation", () => {
     const saved = c.useDailyWork.getState().captures.find(value => value.id === kit.sourceId)
     expect(saved?.text).toContain("Only use the verified seasonal menu.")
     expect(saved?.text).toContain('"pagePlan"')
+    expect(saved?.text).toContain('"id": "shop"')
+    expect(saved?.text).toContain('"name": "Shop & product"')
+    const savedBrief = JSON.parse(saved?.text ?? "{}") as { designTemplate?: { inspoCaptureUrl?: string } }
+    expect(savedBrief.designTemplate?.inspoCaptureUrl).toBeUndefined()
+    expect(saved?.text).toContain("{{VERIFIED_PRODUCT_NAME}}")
     expect(kit.request).toContain("exact page routes")
     expect(kit.request).toContain("official framework and browser documentation")
     expect(kit.request).toContain("inspect every planned route at desktop and narrow mobile widths")
@@ -139,6 +144,12 @@ describe("guided Better T Stack foundation", () => {
     const secondKit = await c.websiteContentRequest(draft, project)
     expect(secondKit.sourceId).not.toBe(kit.sourceId)
     expect(c.useDailyWork.getState().captures.find(value => value.id === kit.sourceId)?.text).toBe(saved?.text)
+    const referenceDraft = { ...draft, templateId: "restaurant" as const }
+    planner.useWebsitePagePlans.getState().approve(referenceDraft, [source])
+    const referenceKit = await c.websiteContentRequest(referenceDraft, project)
+    const referenceBrief = c.useDailyWork.getState().captures.find(value => value.id === referenceKit.sourceId)
+    const referenceContent = JSON.parse(referenceBrief?.text ?? "{}") as { designTemplate?: { inspoCaptureUrl?: string } }
+    expect(referenceContent.designTemplate?.inspoCaptureUrl).toContain("captures/chipotle-com")
     c.useProjects.setState({ projects: [{ ...project, rootPath: "C:/different" }] })
     await expect(c.websiteContentRequest(draft, project)).rejects.toThrow("folder changed")
   })

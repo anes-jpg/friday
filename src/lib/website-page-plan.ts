@@ -3,6 +3,7 @@ import { z } from "zod"
 import type { WebsiteDraft } from "./better-tstack"
 import type { Capture } from "./daily-work"
 import { brandContext, brandReviewIssue } from "./brand-kit"
+import { websiteDesignTemplate, websiteDesignTemplateSource } from "./website-design-templates"
 
 const sectionSchema = z.object({ id: z.string().uuid(), title: z.string().max(160), copy: z.string().max(4000) })
 const pageSchema = z.object({
@@ -43,7 +44,10 @@ export function websitePlanSources(draft: WebsiteDraft, sources: Capture[]) {
   })
 }
 function websitePlanBrief(draft: WebsiteDraft, sources: Capture[]) {
-  return { projectId: draft.projectId, siteName: draft.siteName, goal: draft.brief, designStyle: draft.style, designDirection: draft.direction, language: draft.language, sections: draft.sections, preset: draft.preset, sourceEvidence: websitePlanSources(draft, sources), brand: brandContext(draft.projectId) }
+  const template = websiteDesignTemplate(draft.templateId ?? "local-services")
+  return { projectId: draft.projectId, siteName: draft.siteName, goal: draft.brief, designStyle: draft.style, designDirection: draft.direction, language: draft.language, sections: draft.sections, preset: draft.preset,
+    designTemplate: { id: template.id, name: template.name, audience: template.audience, description: template.description, pattern: template.pattern, sourceLabel: template.sourceLabel, sourceUrl: template.sourceUrl, inspoCaptureUrl: template.inspoCaptureUrl, theme: template.theme, markup: websiteDesignTemplateSource(template.id) },
+    sourceEvidence: websitePlanSources(draft, sources), brand: brandContext(draft.projectId) }
 }
 export function websitePlanContext(draft: WebsiteDraft, sources: Capture[]): string {
   return JSON.stringify(websitePlanBrief(draft, sources))

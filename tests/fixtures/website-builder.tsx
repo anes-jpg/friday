@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import { mockIPC } from "@tauri-apps/api/mocks"
 import type { RequestRun } from "../../src/lib/creative/workflow-native"
 import type { ManagedWebsitePreview } from "../../src/lib/website-actions"
+import { websiteDesignTemplateIds, websiteDesignTemplateSource } from "../../src/lib/website-design-templates"
 import "../../src/styles/theme.css"
 import "../../src/styles/operator-refinement.css"
 
@@ -59,8 +60,9 @@ if (new URLSearchParams(location.search).get("attached") === "1") {
 }
 const prepared: { request: string; sourceId: string; root?: string; sourceScope?: string }[] = []
 const fixture = { get state() { return useWebsiteBuilder.getState() }, get actions() { return useWebsiteActions.getState().actions }, get plans() { return useWebsitePagePlans.getState().plans }, get planIssue() { return websitePlanApprovalIssue(useWebsitePagePlans.getState().plans.find(value => value.projectId === project.id), useWebsiteBuilder.getState().drafts.find(value => value.projectId === project.id) || newWebsiteDraft(project), useDailyWork.getState().captures) }, get sources() { return useDailyWork.getState().captures }, get calls() { return calls }, get prepared() { return prepared }, get activeId() { return useProjects.getState().activeId }, get project() { return useProjects.getState().projects[0] }, allowAttachment() { failAttach = false }, selectAnotherProject() { useProjects.setState({ activeId: "another-project" }) }, allowBuild() { failBuild = false }, changeEvidence() { useDailyWork.setState(state => ({ captures: state.captures.map(item => item.id === source.id ? { ...item, text: "The owner corrected the café menu. Opening hours still need review." } : item) })) }, crashPreview() { preview = { ...preview, state: "failed", error: "Fixture server exited unexpectedly.", url: undefined } } }
-declare global { interface Window { websiteBuilderFixture: typeof fixture } }
-window.websiteBuilderFixture = fixture
+const catalogFixture = { starterIds: websiteDesignTemplateIds, starterSource: websiteDesignTemplateSource }
+declare global { interface Window { websiteBuilderFixture: typeof fixture & typeof catalogFixture } }
+window.websiteBuilderFixture = Object.assign(fixture, catalogFixture)
 function Fixture() {
   const [mounted, setMounted] = useState(true), [narrow, setNarrow] = useState(false), current = useProjects(state => state.projects.find(item => item.id === project.id))
   return <div className="min-h-screen w-full"><button onClick={() => setMounted(value => !value)}>Toggle builder</button><button onClick={() => setNarrow(value => !value)}>Toggle narrow pane</button><div className={narrow ? "w-full max-w-[415px]" : "w-full"}>{mounted && current && <BuilderStudio project={current} onPrepare={(request, sourceId, root, sourceScope) => { prepared.push({ request, sourceId, root, sourceScope }) }} />}</div></div>

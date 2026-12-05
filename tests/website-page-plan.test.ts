@@ -49,11 +49,14 @@ describe("saved website page plans", () => {
   })
   it("binds approval to brief, language, selected sources and exact quoted evidence", async () => {
     const c = await fixture(), sourcedDraft = { ...draft, sourceIds: [source.id] }
+    const captureDraft = { ...sourcedDraft, templateId: "creative-practice" as const }
+    const capturedTemplate = JSON.parse(c.websitePlanContext(captureDraft, [source])) as { designTemplate: { inspoCaptureUrl?: string } }
+    expect(capturedTemplate.designTemplate.inspoCaptureUrl).toMatch(/^https:\/\//)
     c.useWebsitePagePlans.getState().approve(sourcedDraft, [source])
     const plan = c.useWebsitePagePlans.getState().plans[0]
     expect(c.websitePlanApprovalIssue(plan, sourcedDraft, [source])).toBeNull()
     expect(c.websitePlanApprovalIssue(plan, { ...sourcedDraft, step: 3 }, [source])).toBeNull()
-    for (const patch of [{ brief: "Changed" }, { language: "Arabic" }, { direction: "New art direction" }, { sourceIds: [] }]) expect(c.websitePlanApprovalIssue(plan, { ...sourcedDraft, ...patch }, [source])).toContain("Review and approve")
+    for (const patch of [{ brief: "Changed" }, { language: "Arabic" }, { direction: "New art direction" }, { sourceIds: [] }, { templateId: "hospitality" }]) expect(c.websitePlanApprovalIssue(plan, { ...sourcedDraft, ...patch }, [source])).toContain("Review and approve")
     for (const patch of [{ text: "Changed facts" }, { title: "Changed attribution" }, { url: "https://example.test" }, { path: "C:/different.txt" }]) expect(c.websitePlanApprovalIssue(plan, sourcedDraft, [{ ...source, ...patch }])).toContain("Review and approve")
     expect(c.websitePlanApprovalIssue(plan, sourcedDraft, [{ ...source, projectId: "another" }])).toContain("missing")
     expect(c.websitePlanApprovalIssue(plan, sourcedDraft, [{ ...source, extractionError: "Unable to read document" }])).toContain("extraction error")
