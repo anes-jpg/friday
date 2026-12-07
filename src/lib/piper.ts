@@ -1,6 +1,7 @@
 /** Local Piper speech with request-owned cancellation and Web Audio fallback. */
 
 import { invokeCommand, isDesktop } from "./ipc"
+import type { PiperVoiceId } from "./types"
 import {
   fetchKokoroSpeech,
   playKokoroBuffer,
@@ -31,6 +32,11 @@ export interface PiperEngineStatus {
   num_speakers: number
 }
 
+export interface PiperSpeechSelection {
+  voice: PiperVoiceId
+  endpoint: string
+}
+
 let isPiperSpeaking = false
 let rmsIntervalId: number | null = null
 let rmsOnLevel: ((level: number) => void) | undefined
@@ -41,7 +47,8 @@ export async function ipcPiperSpeak(
   text: string,
   style: PiperProsodyStyle = "calm",
   speed = 1.0,
-  onLevel?: (level: number) => void
+  onLevel?: (level: number) => void,
+  selection?: PiperSpeechSelection
 ): Promise<PiperSpeakResult> {
   const clean = text.trim()
   if (!clean) {
@@ -70,7 +77,13 @@ export async function ipcPiperSpeak(
   isPiperSpeaking = true
 
   // If running in Tauri Desktop environment, attempt native in-process synthesis first
-  if (isDesktop) {
+  const endpoint = selection?.endpoint.trim().replace(/\/+$/, "")
+  const useNativeEndpoint = !selection || [
+    "http://127.0.0.1:8880/v1",
+    "http://localhost:8880/v1",
+    "http://[::1]:8880/v1",
+  ].includes(endpoint ?? "")
+  if (isDesktop && useNativeEndpoint) {
     try {
       const requestId = await invokeCommand<string>("piper_prepare")
       if (!isCurrent()) return cancelledResult()
@@ -81,6 +94,7 @@ export async function ipcPiperSpeak(
         text: clean,
         style,
         speed,
+        ...(selection ? { expectedVoice: selection.voice } : {}),
       })
       if (!isCurrent()) return cancelledResult()
       finish()
@@ -96,7 +110,7 @@ export async function ipcPiperSpeak(
   try {
     if (!isCurrent()) return cancelledResult()
     const prosody = shapeHumanProsody(clean)
-    const buffer = await fetchKokoroSpeech(prosody.processedText, "bf_emma")
+    const buffer = await fetchKokoroSpeech(prosody.processedText, selection?.voice ?? "bf_emma", selection?.endpoint)
     if (!isCurrent()) return cancelledResult()
     if (buffer) {
       await playKokoroBuffer(buffer, {

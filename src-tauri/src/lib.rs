@@ -698,6 +698,7 @@ async fn piper_speak(
     text: String,
     style: Option<String>,
     speed: Option<f32>,
+    expected_voice: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<crate::voice::piper::PiperSpeakResult, String> {
     let prosody = style.as_deref().map(crate::voice::piper::PiperProsodyStyle::parse);
@@ -708,7 +709,7 @@ async fn piper_speak(
             style: prosody.unwrap_or_default().as_str().to_string(),
         });
     };
-    crate::voice::piper::speak_on_worker(state.piper.clone(), generation, text, prosody, speed).await
+    crate::voice::piper::speak_on_worker(state.piper.clone(), generation, text, prosody, speed, expected_voice).await
 }
 
 #[tauri::command]

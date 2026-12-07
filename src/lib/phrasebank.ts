@@ -387,11 +387,13 @@ export async function playPhraseInstant(
     onLevel?: (level: number) => void
     onEnd?: () => void
     signal?: AbortSignal
+    endpoint?: string
+    profile?: KokoroVoiceId
   } = {}
 ): Promise<boolean> {
   if (options.signal?.aborted) return false
-  const endpoint = localStorage.getItem("friday_kokoro_endpoint") || "http://127.0.0.1:8880/v1"
-  const profile = (localStorage.getItem("friday_voice_profile") || "bf_emma") as KokoroVoiceId
+  const endpoint = options.endpoint ?? (localStorage.getItem("friday_kokoro_endpoint") || "http://127.0.0.1:8880/v1")
+  const profile = options.profile ?? (localStorage.getItem("friday_voice_profile") || "bf_emma") as KokoroVoiceId
   const scope = selectPhraseAudioScope(endpoint, profile)
   let buffer = phraseAudioCache.get(item.key)
   // A cold native phrase belongs to the ticketed Piper path, not an HTTP cache fill.

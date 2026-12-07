@@ -33,6 +33,49 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe("outer speech request ownership", () => {
+  it("uses the request voice and endpoint for a phrase instead of stored defaults", async () => {
+    mocks.fetch.mockResolvedValue(audio)
+    const { speakFriday } = await import("../src/lib/voice")
+    await speakFriday("On it.", {
+      profile: "en_US-amy-medium",
+      kokoroEndpoint: "http://127.0.0.1:8891/v1",
+    })
+    expect(mocks.fetch).toHaveBeenCalledWith("On it.", "en_US-amy-medium", "http://127.0.0.1:8891/v1")
+    expect(mocks.play).toHaveBeenCalledOnce()
+  })
+
+  it("does not reuse sentence audio after the local endpoint changes", async () => {
+    mocks.fetch.mockResolvedValue(audio)
+    const { speakFriday } = await import("../src/lib/voice")
+    const text = "The same sentence belongs to its selected speech service."
+    await speakFriday(text, { kokoroEndpoint: "http://127.0.0.1:8891/v1" })
+    await speakFriday(text, { kokoroEndpoint: "http://127.0.0.1:8892/v1" })
+    expect(mocks.fetch).toHaveBeenCalledTimes(2)
+    expect(mocks.fetch.mock.calls[1]).toEqual([text, "en_GB-alba-medium", "http://127.0.0.1:8892/v1"])
+  })
+
+  it("does not reuse differently punctuated sentence audio", async () => {
+    mocks.fetch.mockResolvedValue(audio)
+    const { speakFriday } = await import("../src/lib/voice")
+    await speakFriday("Is the project ready?")
+    await speakFriday("Is the project ready.")
+    expect(mocks.fetch).toHaveBeenCalledTimes(2)
+    expect(mocks.fetch.mock.calls[1][0]).toBe("Is the project ready.")
+  })
+
+  it("scopes both current and prefetched sentences to their selected endpoint", async () => {
+    mocks.fetch.mockResolvedValue(audio)
+    const { speakFriday } = await import("../src/lib/voice")
+    const text = "This first sentence contains enough plain words to start a long spoken explanation about the selected project and its current files. This second sentence provides additional context about the remaining checks and the final results for the user."
+    await speakFriday(text, { kokoroEndpoint: "http://127.0.0.1:8891/v1" })
+    await speakFriday(text, { kokoroEndpoint: "http://127.0.0.1:8892/v1" })
+    expect(mocks.fetch).toHaveBeenCalledTimes(4)
+    expect(mocks.fetch.mock.calls.map(call => call[2])).toEqual([
+      "http://127.0.0.1:8891/v1", "http://127.0.0.1:8891/v1",
+      "http://127.0.0.1:8892/v1", "http://127.0.0.1:8892/v1",
+    ])
+  })
+
   it("does not start opted-in system speech when a stopped fetch reports unavailable", async () => {
     const fetched = deferred<AudioBuffer | null>()
     mocks.fetch.mockReturnValue(fetched.promise)

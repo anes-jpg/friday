@@ -161,6 +161,43 @@ describe("Piper request cancellation", () => {
     expect(mocks.play).toHaveBeenCalledOnce()
   })
 
+  it("preserves the selected voice and local endpoint when desktop speech falls back", async () => {
+    mocks.invoke.mockImplementation((command: string) => command === "piper_speak"
+      ? Promise.reject(new Error("Model unavailable"))
+      : Promise.resolve(command === "piper_prepare" ? "prepared-request" : undefined))
+    const { speakFriday } = await import("../src/lib/voice")
+    await speakFriday("Read this with the selected local voice.", {
+      profile: "en_US-amy-medium",
+      kokoroEndpoint: "http://127.0.0.1:8891/v1",
+    })
+    expect(mocks.fetch).toHaveBeenCalledOnce()
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "Read this with the selected local voice.",
+      "en_US-amy-medium",
+      "http://127.0.0.1:8891/v1",
+    )
+    expect(mocks.play).toHaveBeenCalledOnce()
+    expect(mocks.invoke.mock.calls.some(([command]) => command === "piper_prepare" || command === "piper_speak")).toBe(false)
+  })
+
+  it("binds the selected voice to native synthesis and keeps it on service fallback", async () => {
+    mocks.invoke.mockImplementation((command: string) => command === "piper_speak"
+      ? Promise.reject(new Error("The native Piper model does not match the selected voice"))
+      : Promise.resolve(command === "piper_prepare" ? "prepared-request" : undefined))
+    const { speakFriday } = await import("../src/lib/voice")
+    await speakFriday("Read this with the selected local voice.", { profile: "friday-warm" })
+    expect(mocks.invoke).toHaveBeenCalledWith("piper_speak", expect.objectContaining({
+      requestId: "prepared-request",
+      expectedVoice: "en_US-amy-medium",
+    }))
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "Read this with the selected local voice.",
+      "en_US-amy-medium",
+      "http://127.0.0.1:8880/v1",
+    )
+    expect(mocks.play).toHaveBeenCalledOnce()
+  })
+
   it("keeps cancellation terminal in the outer voice pipeline", async () => {
     mocks.invoke.mockImplementation((command: string) => Promise.resolve(command === "piper_speak"
       ? { ...spoken, success: false, cancelled: true, sample_count: 0 }

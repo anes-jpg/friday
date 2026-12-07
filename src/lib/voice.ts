@@ -9,7 +9,7 @@
  * - Sub-200ms barge-in cutoff
  */
 
-import type { Emotion, KokoroVoiceId } from "./types"
+import type { Emotion, KokoroVoiceId, PiperVoiceId } from "./types"
 import {
   fetchKokoroSpeech,
   playKokoroBuffer,
@@ -57,7 +57,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
 }
 
 /** Resolves any legacy or system voice profile to a verified local Piper neural voice. */
-export function resolveKokoroVoice(profile?: string): KokoroVoiceId {
+export function resolveKokoroVoice(profile?: string): PiperVoiceId {
   if (!profile) return "en_GB-alba-medium"
   if (profile === "en_US-amy-medium" || profile === "af_heart" || profile === "friday-warm" || profile === "af_nicole") {
     return "en_US-amy-medium"
@@ -351,8 +351,8 @@ export interface SpeakOptions {
 const dynamicSentenceCache = new Map<string, AudioBuffer>()
 const MAX_SENTENCE_CACHE = 128
 
-function normalizeSentenceKey(text: string, voice: string): string {
-  return `${voice}_${text.trim().toLowerCase().replace(/[^\w\s]/g, "")}`
+function normalizeSentenceKey(text: string, voice: string, endpoint: string): string {
+  return JSON.stringify([endpoint.trim().replace(/\/+$/, ""), voice, text.trim()])
 }
 
 /** Splits spoken prose into natural linguistic sentences for streaming pipelining */
@@ -401,6 +401,8 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
       onLevel: options.onLevel,
       onEnd: options.onEnd,
       signal,
+      profile: kokoroVoice,
+      endpoint,
     })
     if (signal.aborted) return
     if (played) {
@@ -413,7 +415,7 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
     try {
       options.onStart?.()
       const piperStyle = options.emotion === "bright" ? "witty" : options.emotion === "calm-concerned" ? "whisper" : "calm"
-      const res = await ipcPiperSpeak(clean, piperStyle, options.pace || 1.0, options.onLevel)
+      const res = await ipcPiperSpeak(clean, piperStyle, options.pace || 1.0, options.onLevel, { voice: kokoroVoice, endpoint })
       if (signal.aborted || res.cancelled) return
       if (res.sample_count > 0) {
         options.onEnd?.()
@@ -436,7 +438,7 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
   if (sentences.length === 1) {
     // Single sentence fast path
     try {
-      const cacheKey = normalizeSentenceKey(sentences[0], kokoroVoice)
+      const cacheKey = normalizeSentenceKey(sentences[0], kokoroVoice, endpoint)
       let buffer = dynamicSentenceCache.get(cacheKey)
       if (!buffer) {
         buffer = (await fetchKokoroSpeech(sentences[0], kokoroVoice, endpoint)) ?? undefined
@@ -476,7 +478,7 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
       if (signal.aborted) return
 
       const currentSentence = sentences[i]
-      const currentKey = normalizeSentenceKey(currentSentence, kokoroVoice)
+      const currentKey = normalizeSentenceKey(currentSentence, kokoroVoice, endpoint)
 
       // Fast check phrase bank for this clause
       const phraseMatch = matchPhraseBank(currentSentence)
@@ -516,7 +518,7 @@ export async function speakFriday(rawText: string, options: SpeakOptions = {}): 
       let nextPrefetchPromise: Promise<AudioBuffer | null> | null = null
       if (i + 1 < sentences.length) {
         const nextSentence = sentences[i + 1]
-        const nextKey = normalizeSentenceKey(nextSentence, kokoroVoice)
+        const nextKey = normalizeSentenceKey(nextSentence, kokoroVoice, endpoint)
         if (!dynamicSentenceCache.has(nextKey)) {
           nextPrefetchPromise = fetchKokoroSpeech(nextSentence, kokoroVoice, endpoint)
             .then((buf) => {

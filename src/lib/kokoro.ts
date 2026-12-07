@@ -283,13 +283,15 @@ export async function fetchKokoroSpeech(
   if (!cleanText) return null
 
   const cleanedEndpoint = endpoint.trim().replace(/\/+$/, "")
-  // Windows IPv4 priority: always prefer 127.0.0.1 over localhost to avoid IPv6 [::1] connection timeouts
-  const endpointsToTry = [
-    cleanedEndpoint.replace("localhost", "127.0.0.1"),
-    "http://127.0.0.1:8880/v1",
-    cleanedEndpoint,
-    "http://localhost:8880/v1",
-  ].filter((v, i, a) => a.indexOf(v) === i)
+  const endpointsToTry = [cleanedEndpoint]
+  try {
+    const local = new URL(cleanedEndpoint)
+    // Prefer Windows IPv4 without changing the selected service's port or path.
+    if (local.hostname === "localhost") {
+      local.hostname = "127.0.0.1"
+      endpointsToTry.unshift(local.href.replace(/\/+$/, ""))
+    }
+  } catch { return null }
 
   const payload = {
     model: "piper",

@@ -123,6 +123,18 @@ describe("voice phrase cache warmup ownership", () => {
     expect(mocks.play).toHaveBeenCalledTimes(3)
   })
 
+  it("does not play a warmed phrase from a different requested voice or endpoint", async () => {
+    const { preloadPhraseBank } = await import("../src/lib/phrasebank")
+    mocks.fetch.mockResolvedValue({ duration: 1, length: 22050, sampleRate: 22050 } as AudioBuffer)
+    await preloadPhraseBank("http://127.0.0.1:8880/v1", "en_GB-alba-medium", { enabled: true })
+    mocks.fetch.mockClear()
+    const { speakFriday } = await import("../src/lib/voice")
+    await speakFriday("On it.", { profile: "en_US-amy-medium", kokoroEndpoint: "http://127.0.0.1:8891/v1" })
+    expect(mocks.fetch).toHaveBeenCalledOnce()
+    expect(mocks.fetch).toHaveBeenCalledWith("On it.", "en_US-amy-medium", "http://127.0.0.1:8891/v1")
+    expect(mocks.play).toHaveBeenCalledOnce()
+  })
+
   it("retains the local nonverbal cue without fetching phrase audio", async () => {
     const { generateAcousticCueBuffer, playInstantAcousticCue } = await import("../src/lib/phrasebank")
     const samples = new Float32Array(2880), buffer = { getChannelData: () => samples } as unknown as AudioBuffer

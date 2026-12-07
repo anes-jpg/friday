@@ -125,10 +125,11 @@ pub(crate) async fn speak_on_worker(
     text: String,
     style: Option<PiperProsodyStyle>,
     speed: Option<f32>,
+    expected_voice: Option<String>,
 ) -> Result<PiperSpeakResult, String> {
     tokio::task::spawn_blocking(move || {
         let mut engine = engine.blocking_lock();
-        engine.speak(&text, style, speed, &generation)
+        engine.speak(&text, style, speed, &generation, expected_voice.as_deref())
     }).await.map_err(|error| format!("Piper synthesis worker failed: {error}"))?
 }
 
@@ -331,8 +332,21 @@ impl PiperEngine {
         style: Option<PiperProsodyStyle>,
         speed: Option<f32>,
         generation: &PlaybackGeneration,
+        expected_voice: Option<&str>,
     ) -> Result<PiperSpeakResult, String> {
         if generation.is_cancelled() { return Ok(self.cancelled_result(text)); }
+        if let Some(voice) = expected_voice {
+            let loaded_voice = self
+                .model_path
+                .as_deref()
+                .and_then(|path| path.file_stem())
+                .and_then(|stem| stem.to_str());
+            if !matches!(voice, "en_GB-alba-medium" | "en_US-amy-medium")
+                || loaded_voice != Some(voice)
+            {
+                return Err("The native Piper model does not match the selected voice. Use the selected local speech service.".into());
+            }
+        }
         if let Some(st) = style {
             if st != self.current_style {
                 self.set_style(st);
@@ -539,6 +553,84 @@ mod tests {
         assert!(!engine.control.playback.is_playing());
     }
 
+    #[test]
+    fn test_piper_expected_voice_rejects_a_different_model_before_style_or_playback() {
+        let mut engine = PiperEngine::unloaded(PiperControl::default());
+        engine.model_path = Some(PathBuf::from("en_GB-alba-medium.onnx"));
+        let generation = engine.control.begin();
+        let error = engine
+            .speak(
+                "Use the selected voice",
+                Some(PiperProsodyStyle::Witty),
+                None,
+                &generation,
+                Some("en_US-amy-medium"),
+            )
+            .expect_err("a different loaded voice cannot synthesize this request");
+        assert!(error.contains("does not match the selected voice"));
+        assert_eq!(engine.current_style, PiperProsodyStyle::Calm);
+        assert!(!engine.control.playback.is_playing());
+
+        // Matching identity passes selection validation, then reports this
+        // fixture's absent synthesizer without opening an audio device.
+        let error = engine
+            .speak(
+                "Use the selected voice",
+                None,
+                None,
+                &generation,
+                Some("en_GB-alba-medium"),
+            )
+            .expect_err("the fixture intentionally has no synthesizer");
+        assert!(error.contains("engine not ready"));
+
+        // Earlier callers may omit the new selection while using custom models.
+        engine.model_path = Some(PathBuf::from("legacy-custom.onnx"));
+        let error = engine
+            .speak("Legacy request", None, None, &generation, None)
+            .expect_err("the fixture intentionally has no synthesizer");
+        assert!(error.contains("engine not ready"));
+        let error = engine
+            .speak(
+                "Use the selected voice",
+                None,
+                None,
+                &generation,
+                Some("en_GB-alba-medium"),
+            )
+            .expect_err("unknown model identity cannot satisfy the selection");
+        assert!(error.contains("does not match the selected voice"));
+    }
+
+    #[tokio::test]
+    async fn test_piper_expected_voice_checks_the_model_after_acquiring_the_worker_lock() {
+        let mut engine = PiperEngine::unloaded(PiperControl::default());
+        engine.model_path = Some(PathBuf::from("en_GB-alba-medium.onnx"));
+        let control = engine.control();
+        let generation = control.begin();
+        let engine = Arc::new(tokio::sync::Mutex::new(engine));
+        let mut held = engine.lock().await;
+        let pending = tokio::spawn(speak_on_worker(
+            engine.clone(),
+            generation,
+            "Keep the original selected voice".into(),
+            Some(PiperProsodyStyle::Witty),
+            None,
+            Some("en_GB-alba-medium".into()),
+        ));
+        tokio::task::yield_now().await;
+        held.model_path = Some(PathBuf::from("en_US-amy-medium.onnx"));
+        drop(held);
+        let error = tokio::time::timeout(std::time::Duration::from_secs(2), pending)
+            .await
+            .expect("worker completes after the model lock is released")
+            .expect("worker task completes")
+            .expect_err("the newly loaded voice differs from the captured request");
+        assert!(error.contains("does not match the selected voice"));
+        assert!(!control.playback.is_playing());
+        assert_eq!(engine.lock().await.current_style, PiperProsodyStyle::Calm);
+    }
+
     #[tokio::test]
     async fn test_piper_stop_is_independent_of_held_engine_lock() {
         let engine = PiperEngine::unloaded(PiperControl::default());
@@ -563,7 +655,7 @@ mod tests {
         let generation = control.begin();
         let engine = Arc::new(tokio::sync::Mutex::new(engine));
         let held = engine.lock().await;
-        let pending = tokio::spawn(speak_on_worker(engine.clone(), generation.clone(), "Must stay silent".into(), None, None));
+        let pending = tokio::spawn(speak_on_worker(engine.clone(), generation.clone(), "Must stay silent".into(), None, None, Some("en_US-amy-medium".into())));
         tokio::task::yield_now().await;
         control.stop();
         let newer = control.begin();
