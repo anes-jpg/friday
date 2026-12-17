@@ -103,7 +103,10 @@ impl IronLegionSwarm {
                 id: "node-scout".to_string(),
                 role: LegionRole::Scout,
                 status: LegionTaskStatus::Running,
-                task: format!("Survey external context, documentation, and dependencies for: \"{}\"", directive),
+                task: format!(
+                    "Survey external context, documentation, and dependencies for: \"{}\"",
+                    directive
+                ),
                 output: None,
                 latency_ms: 0,
                 dependencies: vec![],
@@ -112,7 +115,10 @@ impl IronLegionSwarm {
                 id: "node-architect".to_string(),
                 role: LegionRole::Architect,
                 status: LegionTaskStatus::Pending,
-                task: format!("Map affected modules, AST call-graph, and type contracts for: \"{}\"", directive),
+                task: format!(
+                    "Map affected modules, AST call-graph, and type contracts for: \"{}\"",
+                    directive
+                ),
                 output: None,
                 latency_ms: 0,
                 dependencies: vec!["node-scout".to_string()],
@@ -121,7 +127,9 @@ impl IronLegionSwarm {
                 id: "node-sentinel".to_string(),
                 role: LegionRole::Sentinel,
                 status: LegionTaskStatus::Pending,
-                task: "Audit security boundaries, unwrap hazards, and FRIDAY Constitution compliance".to_string(),
+                task:
+                    "Audit security boundaries, unwrap hazards, and FRIDAY Constitution compliance"
+                        .to_string(),
                 output: None,
                 latency_ms: 0,
                 dependencies: vec!["node-architect".to_string()],
@@ -130,7 +138,8 @@ impl IronLegionSwarm {
                 id: "node-operator".to_string(),
                 role: LegionRole::Operator,
                 status: LegionTaskStatus::Pending,
-                task: "Actuate desktop target elements and prepare reversible action diff".to_string(),
+                task: "Actuate desktop target elements and prepare reversible action diff"
+                    .to_string(),
                 output: None,
                 latency_ms: 0,
                 dependencies: vec!["node-sentinel".to_string()],
@@ -160,7 +169,10 @@ impl IronLegionSwarm {
             tokio::time::sleep(tokio::time::Duration::from_millis(45)).await;
             (
                 "node-scout",
-                format!("Simulation: no external risks were actually checked for directive: {}", d_scout),
+                format!(
+                    "Simulation: no external risks were actually checked for directive: {}",
+                    d_scout
+                ),
                 t0.elapsed().as_millis() as u64,
             )
         });
@@ -183,7 +195,8 @@ impl IronLegionSwarm {
             tokio::time::sleep(tokio::time::Duration::from_millis(30)).await;
             (
                 "node-sentinel",
-                "Simulation: Sentinel result is placeholder text, not an actual code audit".to_string(),
+                "Simulation: Sentinel result is placeholder text, not an actual code audit"
+                    .to_string(),
                 t0.elapsed().as_millis() as u64,
             )
         });

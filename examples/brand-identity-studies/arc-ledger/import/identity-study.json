@@ -1,0 +1,24 @@
+{
+  "format": "friday-identity-study",
+  "version": 1,
+  "name": "Arc Ledger",
+  "rationale": "Paired entries: two opposing posting tracks enclose one shared register. Rounded outer corners and square inner rails recur in the separately drawn ARC LEDGER capitals, connecting reconciliation with clarity. Fictional authored concept for review; no client approval or autonomous-generation claim.",
+  "provenance": {
+    "kind": "authored",
+    "source": "FRIDAY / Codex authored fictional vector study, 10 December 2026; original symbol and letter paths in generate.mjs; supplied references used for quality comparison only."
+  },
+  "variants": {
+    "primary": {
+      "background": "#EEF0E7",
+      "symbol": "symbol.svg",
+      "wordmark": "wordmark.svg",
+      "horizontalLockup": "horizontal-lockup.svg"
+    },
+    "reverse": {
+      "background": "#192320",
+      "symbol": "symbol-reverse.svg",
+      "wordmark": "wordmark-reverse.svg",
+      "horizontalLockup": "horizontal-lockup-reverse.svg"
+    }
+  }
+}

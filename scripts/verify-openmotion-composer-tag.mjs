@@ -1,0 +1,163 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { mkdir, writeFile } from "node:fs/promises"
+import path from "node:path"
+
+const [moduleRoot, executablePath, originValue, outputPath] = process.argv.slice(2)
+if (!moduleRoot || !executablePath || !originValue || !outputPath) throw new Error("Usage: node scripts/verify-openmotion-composer-tag.mjs <playwright-node_modules> <chromium-exe> <owned-loopback-origin> <output-directory>")
+const origin = new URL(originValue)
+if (origin.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(origin.hostname) || origin.pathname !== "/" || origin.search || origin.hash || origin.username || origin.password) throw new Error("Use an exact owned loopback HTTP origin")
+const { chromium } = createRequire(path.resolve(moduleRoot, "fixture-loader.cjs"))("playwright")
+const output = path.resolve(outputPath)
+await mkdir(output, { recursive:true })
+const browser = await chromium.launch({ executablePath, headless:true })
+const checks = [], errors = [], externalRequests = []
+let context, page, failure, followUpDiagnostic
+const check = (label, value) => { assert.ok(value, label); checks.push(label); console.log(`PASS ${label}`) }
+async function start(theme = "dark", pane = "wide", mode = "") {
+  if (context) await context.close()
+  context = await browser.newContext({ viewport:{ width:pane === "dock" ? 620 : 1536, height:864 }, reducedMotion:"reduce" })
+  await context.route("**/*", async route => {
+    const url = new URL(route.request().url())
+    if (["http:", "https:"].includes(url.protocol) && url.origin !== origin.origin) { externalRequests.push(url.href); await route.abort("blockedbyclient") }
+    else await route.continue()
+  })
+  page = await context.newPage()
+  page.setDefaultTimeout(15000)
+  page.on("pageerror", error => errors.push(error.message))
+  await page.goto(`${origin.origin}/tests/fixtures/chat-visual.html?surface=chat&theme=${theme}&pane=${pane}&mode=${mode}`, { waitUntil:"domcontentloaded", timeout:120000 })
+  await page.waitForFunction(() => window.chatVisualFixture?.snapshot().ready)
+}
+async function choose() {
+  await page.getByRole("button", { name:"Open slash commands", exact:true }).click()
+  await page.getByRole("option").filter({ hasText:"/openmotion" }).click()
+}
+try {
+  // Real ChatTab + FridayComposer selection, not the artifact-only fixture handler.
+  await start()
+  const artifactComposer = page.getByRole("textbox", { name:"Message FRIDAY", exact:true })
+  for (const [commandName, kind, route] of [["/document", "file", "markdown"], ["/code", "file", "code"], ["/animation", "studio", "motion"], ["/services", "tool", "services"], ["/service/website", "tool", "service-website"]]) {
+    const draft = ` Keep this ${commandName} draft
+Second line with café and العربية.
+Trailing spaces stay here.  `
+    const before = await page.evaluate(() => window.chatVisualFixture.snapshot())
+    await artifactComposer.fill(draft)
+    await page.getByRole("button", { name:"Open slash commands", exact:true }).click()
+    await page.getByRole("option").filter({ has:page.getByText(commandName, { exact:true }) }).click()
+    await page.waitForFunction(count => window.chatVisualFixture.snapshot().artifactCount === count + 1, before.artifactCount)
+    const after = await page.evaluate(() => window.chatVisualFixture.snapshot())
+    const staged = after.artifacts.find(artifact => !before.artifacts.some(prior => prior.id === artifact.id))
+    const payload = staged?.payload
+    check(`${commandName} picker selection stages the exact multiline draft`, payload?.kind === kind && (kind === "file" ? payload.content === draft : kind === "studio" ? payload.document.web.description === draft && payload.document.graph.nodes[0].prompt === draft : payload.brief === draft))
+    check(`${commandName} retains its exact artifact format, Studio view or workflow command`, kind === "file" ? payload.format === route : kind === "studio" ? payload.view === route : payload.commandId === route && payload.commandName === commandName)
+    check(`${commandName} retains its exact chat and captured workspace without running work`, staged.conversation.kind === "chat" && staged.conversation.id === "chat-visual-product" && staged.projectId === "chat-visual-folder" && staged.expectedProjectRoot === "C:/Fixture/Product launch" && after.messageCount === before.messageCount && after.nativeUnavailable && after.calls.length === before.calls.length && await artifactComposer.inputValue() === "")
+  }
+  const beforeQuery = await page.evaluate(() => window.chatVisualFixture.snapshot())
+  await artifactComposer.fill("/doc")
+  await artifactComposer.press("Tab")
+  await page.waitForFunction(count => window.chatVisualFixture.snapshot().artifactCount === count + 1, beforeQuery.artifactCount)
+  const queryCard = (await page.evaluate(() => window.chatVisualFixture.snapshot())).artifacts.at(-1)
+  check("A keyboard picker query is consumed without becoming the file contents", queryCard?.payload.kind === "file" && queryCard.payload.content === "" && await artifactComposer.inputValue() === "")
+  const oversizedDraft = "Keep this complete workflow draft.\n" + "x".repeat(20_001)
+  const beforeLimit = await page.evaluate(() => window.chatVisualFixture.snapshot())
+  await artifactComposer.fill(oversizedDraft)
+  await page.getByRole("button", { name:"Open slash commands", exact:true }).click()
+  await page.getByRole("option").filter({ has:page.getByText("/services", { exact:true }) }).click()
+  await page.getByRole("alert").filter({ hasText:"Your text was kept" }).waitFor()
+  const afterLimit = await page.evaluate(() => window.chatVisualFixture.snapshot())
+  check("An oversized workflow brief retains the complete composer draft and stages no partial card", await artifactComposer.inputValue() === oversizedDraft && afterLimit.artifactCount === beforeLimit.artifactCount && afterLimit.messageCount === beforeLimit.messageCount && afterLimit.calls.length === beforeLimit.calls.length)
+  await artifactComposer.fill("A smaller draft\nStill fully preserved.")
+  await page.getByRole("button", { name:"Open slash commands", exact:true }).click()
+  await page.getByRole("option").filter({ has:page.getByText("/services", { exact:true }) }).click()
+  await page.waitForFunction(count => window.chatVisualFixture.snapshot().artifactCount === count + 1, beforeLimit.artifactCount)
+  const retriedCard = (await page.evaluate(() => window.chatVisualFixture.snapshot())).artifacts.at(-1)
+  check("A corrected draft can be staged after the length error", retriedCard?.payload.kind === "tool" && retriedCard.payload.brief === "A smaller draft\nStill fully preserved." && await artifactComposer.inputValue() === "" && await page.getByRole("alert").filter({ hasText:"Your text was kept" }).count() === 0)
+  await start()
+  const composer = page.getByRole("textbox", { name:"Message FRIDAY", exact:true })
+  const remove = page.getByRole("button", { name:"Remove OpenMotion tag", exact:true })
+  await composer.fill("Keep this video idea\nUse the approved headline.")
+  await choose()
+  await remove.waitFor()
+  check("Pointer selection adds the OpenMotion composer tag", await page.getByRole("group", { name:"Selected chat tool" }).innerText().then(text => text.includes("OpenMotion")))
+  check("Selection keeps an existing multiline draft", await composer.inputValue() === "Keep this video idea\nUse the approved headline.")
+  check("The tagged composer states its video destination", (await composer.getAttribute("placeholder")).includes("OpenMotion"))
+  check("Choosing the tag does not send or run the draft", (await page.evaluate(() => window.chatVisualFixture.snapshot())).messageCount === 4 && await page.getByRole("textbox", { name:"What should the video contain?", exact:true }).count() === 0)
+  await composer.press("Enter")
+  const brief = page.getByRole("textbox", { name:"What should the video contain?", exact:true })
+  await brief.waitFor()
+  check("Sending with the tag opens the full brief in the existing video panel", await brief.inputValue() === "Keep this video idea\nUse the approved headline." && await composer.inputValue() === "")
+  check("Tagged submission does not send an ordinary model message", (await page.evaluate(() => window.chatVisualFixture.snapshot())).messageCount === 4)
+  await composer.fill("Keep this unfinished text")
+  await remove.click()
+  check("Removing the tag keeps the draft and restores ordinary composer context", await remove.count() === 0 && await composer.inputValue() === "Keep this unfinished text" && !(await composer.getAttribute("placeholder")).includes("OpenMotion"))
+  check("Removing the tag returns keyboard focus to the draft", await composer.evaluate(element => element === document.activeElement))
+  await composer.fill("/openm")
+  await composer.press("Tab")
+  await remove.waitFor()
+  check("Keyboard slash selection consumes only its picker query and adds the tag", await composer.inputValue() === "")
+  await composer.fill("Original chat draft")
+  await page.evaluate(() => window.chatVisualFixture.conversation("second"))
+  await remove.waitFor({ state:"detached" })
+  check("Another conversation inherits neither the tag nor the original draft", await composer.inputValue() === "" && await page.getByRole("textbox", { name:"What should the video contain?", exact:true }).count() === 0)
+  await page.evaluate(() => window.chatVisualFixture.conversation("first"))
+  await composer.waitFor()
+  check("Returning keeps the original text without restoring a hidden tool selection", await composer.inputValue() === "Original chat draft" && await remove.count() === 0)
+  await choose()
+  await composer.fill("/document Explicit document draft")
+  await composer.press("Enter")
+  await remove.waitFor({ state:"detached" })
+  check("An explicit different command keeps its own artifact route", await page.locator(".chat-artifact-card").filter({ hasText:"Explicit document draft" }).count() === 1)
+  await choose()
+  await page.screenshot({ path:path.join(output, "desktop.png"), fullPage:true })
+  await start("light", "dock")
+  await choose()
+  const narrowTag = page.getByRole("group", { name:"Selected chat tool" })
+  await narrowTag.waitFor()
+  const geometry = await narrowTag.evaluate(element => {
+    const bounds = element.getBoundingClientRect(), parent = element.closest("form").getBoundingClientRect()
+    return { x:bounds.x, right:bounds.right, parentX:parent.x, parentRight:parent.right, width:bounds.width, scroll:element.scrollWidth, client:element.clientWidth }
+  })
+  check("The tag fits the 288px light-theme dock", geometry.x >= geometry.parentX && geometry.right <= geometry.parentRight && geometry.scroll <= geometry.client + 1)
+  await page.getByRole("button", { name:"Remove OpenMotion tag", exact:true }).focus()
+  await page.keyboard.press("Enter")
+  check("Keyboard removal works in the narrow dock", await page.getByRole("button", { name:"Remove OpenMotion tag", exact:true }).count() === 0)
+  await choose()
+  await page.screenshot({ path:path.join(output, "dock-light.png"), fullPage:true })
+
+  await start("dark", "wide", "motion-followup")
+  const followUpComposer = page.getByRole("textbox", { name:"Message FRIDAY", exact:true })
+  await choose()
+  await followUpComposer.fill("Make the linked film shorter.")
+  await followUpComposer.press("Enter")
+  const linkedBrief = page.getByRole("textbox", { name:"What should change in this video?", exact:true })
+  await linkedBrief.waitFor()
+  check("Ordinary video briefs keep the selected tool for continued video drafting", await linkedBrief.inputValue() === "Make the linked film shorter." && await page.getByRole("button", { name:"Remove OpenMotion tag", exact:true }).count() === 1)
+  await followUpComposer.fill("Keep my unfinished headline draft.")
+  await linkedBrief.fill("Shorten the opening and keep the approved brand words.")
+  await page.getByRole("button", { name:"Add video edit to chat", exact:true }).click()
+  const followUpText = await followUpComposer.inputValue()
+  check("Accepting a linked-video model follow-up removes the OpenMotion tool route", await page.getByRole("button", { name:"Remove OpenMotion tag", exact:true }).count() === 0 && !(await followUpComposer.getAttribute("placeholder")).includes("OpenMotion"))
+  check("The handoff preserves the existing draft, exact linked identity and requested edit", followUpText.startsWith("Keep my unfinished headline draft.\n\nRefine my linked OpenMotion video.") && followUpText.includes('"projectId":"61111111-2222-4333-8444-555555555555"') && followUpText.endsWith("Shorten the opening and keep the approved brand words."))
+  check("The handoff focuses the ordinary draft without sending it", await followUpComposer.evaluate(element => element === document.activeElement) && !(await page.evaluate(() => window.chatVisualFixture.snapshot())).calls.some(call => call.command === "submit_utterance"))
+  await followUpComposer.press("Enter")
+  await page.waitForFunction(() => window.chatVisualFixture.snapshot().calls.some(call => call.command === "submit_utterance"))
+  const routed = await page.evaluate(() => window.chatVisualFixture.snapshot())
+  const ordinaryCalls = routed.calls.filter(call => call.command === "submit_utterance")
+  check("Explicit Send routes the follow-up once to its owning ordinary chat boundary", ordinaryCalls.length === 1 && ordinaryCalls[0].args.utterance === followUpText && ordinaryCalls[0].args.threadId === "chat-visual-product" && ordinaryCalls[0].args.projectId === "chat-visual-folder")
+  const retainedBrief = await linkedBrief.inputValue()
+  followUpDiagnostic = { retainedBrief, expectedBrief:"Shorten the opening and keep the approved brand words.", routed,
+    predicates:{ briefPreserved:retainedBrief === "Shorten the opening and keep the approved brand words.", noUnexpectedIpc:routed.unexpectedIpc.length === 0, noServiceCall:!routed.calls.some(call => call.command === "mcp_call" || call.command === "mcp.call") } }
+  await writeFile(path.join(output, "follow-up-diagnostic.json"), JSON.stringify(followUpDiagnostic, null, 2))
+  console.log(JSON.stringify({ followUpDiagnostic }))
+  check("The model follow-up does not overwrite the retained video brief or call an external service", followUpDiagnostic.predicates.briefPreserved && followUpDiagnostic.predicates.noUnexpectedIpc && followUpDiagnostic.predicates.noServiceCall)
+  await page.screenshot({ path:path.join(output, "linked-video-followup.png"), fullPage:true })
+  check("No runtime page errors or external requests occurred", errors.length === 0 && externalRequests.length === 0)
+} catch (error) {
+  failure = error instanceof Error ? error.stack : String(error)
+  if (page) await page.screenshot({ path:path.join(output, "failure.png"), fullPage:true }).catch(() => {})
+} finally {
+  await writeFile(path.join(output, "report.json"), JSON.stringify({ scope:"Actual ChatTab and FridayComposer, synthetic saved state. Includes exact multiline artifact-picker drafts, command-kind ownership, query consumption and staging-limit recovery. Linked follow-up uses a retained link, disconnected MCP state and rejecting IPC mock to observe ordinary chat dispatch. No native runtime, provider or OpenMotion service executed.", checks, errors, externalRequests, followUpDiagnostic:followUpDiagnostic ?? null, failure:failure ?? null }, null, 2))
+  console.log(JSON.stringify({ passed:checks.length, failure:failure ?? null }))
+  await browser.close()
+}
+if (failure) process.exitCode = 1

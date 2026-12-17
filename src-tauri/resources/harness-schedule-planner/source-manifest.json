@@ -1,0 +1,209 @@
+{
+  "schemaVersion": 1,
+  "plannerIdentity": "friday-harness-schedule-planner/1.0.0",
+  "dialect": "dsh-schedule-0.2.2-rc.2",
+  "sourceExecutable": {
+    "path": "scratch/dsh-provider-probe/0.2.2rc2/deepseek-harness-sdk-runtime-win-x64.exe",
+    "bytes": 147907584,
+    "sha256": "a3a56fad32059c85e520d892821e50ce5fe4ebcc88eac2c48839f4207efc8e39",
+    "executed": false
+  },
+  "sourceSchedule": {
+    "path": "node_modules/@deepseek-ai/dsh-schedule/lib/index.js",
+    "sha256": "f06a57f6fd5d7b0d2666b4d1b1a27d96aa3035a66de40ad2fc9cef3eba580040"
+  },
+  "extraction": [
+    {
+      "fromLine": 15,
+      "throughLine": 1035,
+      "sha256": "bf71184a804de7a88b3f15c28d033be3bd78a4b345f6af7fb1cf576144e78c97",
+      "unmodifiedBody": true
+    },
+    {
+      "fromLine": 1679,
+      "throughLine": 1815,
+      "sha256": "dffccb9e35293455391bd6c2ab14fada13830beedb9dee95aa17cde0170f2702",
+      "unmodifiedBody": true
+    }
+  ],
+  "adapter": {
+    "path": "upstream-domain.mjs",
+    "bytes": 52334,
+    "sha256": "9c649d78d452113f231e3a5d06f93b6249cd62894450bdd404253ba8a43175fc",
+    "note": "Owned pure import/export boundary exposes internal constructors and pure timing update helpers. No service, storage, timers, tools or provider."
+  },
+  "dependencies": [
+    {
+      "relativePath": "node_modules/@deepseek-ai/dsh-util-time/package.json",
+      "bytes": 1046,
+      "sha256": "23ff97a7c7b9558cb3de2be82c647118e90dfec36cc2fcd5090861bd637fe968"
+    },
+    {
+      "relativePath": "node_modules/@deepseek-ai/dsh-util-time/lib/index.js",
+      "bytes": 61086,
+      "sha256": "01a46863c3857b09172e80be271f61ad27d269bf1b933e20d852f46581fd9562"
+    },
+    {
+      "relativePath": "node_modules/@js-temporal/polyfill/package.json",
+      "bytes": 4612,
+      "sha256": "8406de0f5b7642ee1518c01c40ee6b797da7bc97575fea406e1f17876493e9cc"
+    },
+    {
+      "relativePath": "node_modules/@js-temporal/polyfill/dist/index.esm.js",
+      "bytes": 128868,
+      "sha256": "21f067c54fa5f532f20a8e85e3d2401a3ae1cf60d85fafea6502f621dc93b167"
+    },
+    {
+      "relativePath": "node_modules/rrule/package.json",
+      "bytes": 2412,
+      "sha256": "9797906102172cc43e96aa490868e67532e3e7d9b412bf9f27db57e0ce36a529"
+    },
+    {
+      "relativePath": "node_modules/rrule/dist/es5/rrule.js",
+      "bytes": 130524,
+      "sha256": "653c3065b3fa57aa510852ea943f4a359ebdfb3d962340f648a37f744f237204"
+    },
+    {
+      "relativePath": "node_modules/jsbi/package.json",
+      "bytes": 1626,
+      "sha256": "756c2c1b6e80e9e8488fe7ad66403a8307b115a0dc141966e69adf41eb39efc6"
+    },
+    {
+      "relativePath": "node_modules/jsbi/dist/jsbi-cjs.js",
+      "bytes": 29223,
+      "sha256": "b952fc88337eae5d90b397da4251e207d816056ea4c574df576f17e68626dd94"
+    },
+    {
+      "relativePath": "node_modules/tslib/package.json",
+      "bytes": 1219,
+      "sha256": "f02b4851df316f29bdfcd404aa1eb41e4e216b5859015f81fcd3e91caf8be931"
+    },
+    {
+      "relativePath": "node_modules/tslib/tslib.js",
+      "bytes": 23382,
+      "sha256": "8855865a058bc0a6df8f5db45347be041a2d6bbe1654216c51a805648c1b6e8a"
+    }
+  ],
+  "licenseAcquisition": {
+    "evidence": "scratch/harness-schedule-bridge-2026-12-02/planner-production-v1/license-acquisition.json",
+    "aggregateResponseBytes": 1249835,
+    "downloads": [
+      {
+        "package": "@deepseek-ai/dsh-schedule",
+        "version": "0.2.2-rc.2",
+        "declaredLicense": "MIT",
+        "url": "https://registry.npmjs.org/@deepseek-ai/dsh-schedule/-/dsh-schedule-0.2.2-rc.2.tgz",
+        "status": 200,
+        "bytes": 171908,
+        "sha256": "55c7523dbf6f5d71c60b5b4d3d0bf420b9d210e7e3172d9c90367c97ff4737a4",
+        "notices": [
+          {
+            "archivePath": "package/LICENSE",
+            "relativePath": "licenses/dsh-schedule-0.2.2-rc.2/LICENSE",
+            "bytes": 1065,
+            "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+          }
+        ],
+        "runtimeMatch": {
+          "path": "package/lib/index.js",
+          "sha256": "f06a57f6fd5d7b0d2666b4d1b1a27d96aa3035a66de40ad2fc9cef3eba580040"
+        }
+      },
+      {
+        "package": "@deepseek-ai/dsh-util-time",
+        "version": "0.2.2-rc.2",
+        "declaredLicense": "MIT",
+        "url": "https://registry.npmjs.org/@deepseek-ai/dsh-util-time/-/dsh-util-time-0.2.2-rc.2.tgz",
+        "status": 200,
+        "bytes": 60453,
+        "sha256": "48d9fd09d11fbdd8b1e5f6af791d0ad5f1402cd659a4fae6f53f640d4aff457c",
+        "notices": [
+          {
+            "archivePath": "package/LICENSE",
+            "relativePath": "licenses/dsh-util-time-0.2.2-rc.2/LICENSE",
+            "bytes": 1065,
+            "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+          }
+        ],
+        "runtimeMatch": {
+          "path": "package/lib/index.js",
+          "sha256": "01a46863c3857b09172e80be271f61ad27d269bf1b933e20d852f46581fd9562"
+        }
+      },
+      {
+        "package": "@js-temporal/polyfill",
+        "version": "0.5.1",
+        "declaredLicense": "ISC",
+        "url": "https://registry.npmjs.org/@js-temporal/polyfill/-/polyfill-0.5.1.tgz",
+        "status": 200,
+        "bytes": 723054,
+        "sha256": "c99a4da5678a55a33dfd30c977852dfac9bbe7b8bac73999f1858c167be6b3e3",
+        "notices": [
+          {
+            "archivePath": "package/LICENSE",
+            "relativePath": "licenses/polyfill-0.5.1/LICENSE",
+            "bytes": 750,
+            "sha256": "ffc4aee7f1279fc0494ff2b27f6829e6b4d16c20aa93aa008c3bd8d8af176387"
+          }
+        ],
+        "runtimeMatch": {
+          "path": "package/dist/index.esm.js",
+          "sha256": "21f067c54fa5f532f20a8e85e3d2401a3ae1cf60d85fafea6502f621dc93b167"
+        }
+      },
+      {
+        "package": "rrule",
+        "version": "2.8.1",
+        "declaredLicense": "BSD-3-Clause",
+        "url": "https://registry.npmjs.org/rrule/-/rrule-2.8.1.tgz",
+        "status": 200,
+        "bytes": 167382,
+        "sha256": "413eb68b4de739fedc950be14d5fb48fd588d5f62cd4d3e4e90edc8172cc300b",
+        "notices": [
+          {
+            "archivePath": "package/LICENCE",
+            "relativePath": "licenses/rrule-2.8.1/LICENCE",
+            "bytes": 3493,
+            "sha256": "6c12f89b62fce4d9a75629a68086f1bcf0192a2ce678d2caadd9f86aa1a0fa58"
+          }
+        ],
+        "runtimeMatch": {
+          "path": "package/dist/es5/rrule.js",
+          "sha256": "653c3065b3fa57aa510852ea943f4a359ebdfb3d962340f648a37f744f237204"
+        }
+      },
+      {
+        "package": "jsbi",
+        "version": "4.3.2",
+        "declaredLicense": "Apache-2.0",
+        "url": "https://registry.npmjs.org/jsbi/-/jsbi-4.3.2.tgz",
+        "status": 200,
+        "bytes": 127038,
+        "sha256": "131d13488f0f400a0770eaca495749cddef34d315f7aeb248fc501f7538b378e",
+        "notices": [
+          {
+            "archivePath": "package/LICENSE",
+            "relativePath": "licenses/jsbi-4.3.2/LICENSE",
+            "bytes": 10174,
+            "sha256": "9568a2b155e66ac3e0ba1fd80b52b827b9460e6cf6f233125e7cbca8e206ddc3"
+          }
+        ],
+        "runtimeMatch": {
+          "path": "package/dist/jsbi-cjs.js",
+          "sha256": "b952fc88337eae5d90b397da4251e207d816056ea4c574df576f17e68626dd94"
+        }
+      }
+    ]
+  },
+  "exclusions": [
+    "ScheduleService",
+    "upstream Host",
+    "storage",
+    "timers",
+    "providers",
+    "tools",
+    "delivery",
+    "Harness SEA launch",
+    "Office activation"
+  ]
+}

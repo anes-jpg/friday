@@ -1,0 +1,43 @@
+.motion-chat { min-width: 0; border: 1px solid var(--control-edge); border-radius: 16px; background: var(--content-plate); color: hsl(var(--ink)); }
+.motion-chat-toggle { display: flex; width: 100%; min-height: 48px; align-items: center; gap: 12px; border-radius: 16px; padding: 12px 16px; color: inherit; text-align: start; cursor: pointer; }
+.motion-chat-toggle > span { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.motion-chat-toggle strong { font-size: 13px; font-weight: 600; }
+.motion-chat-toggle small, .motion-chat-body small, .motion-chat-body p, .motion-chat-body label, .motion-chat-body li, .motion-chat-body dd, .motion-chat-body dt, .motion-chat-body figcaption { font-size: 12px; line-height: 1.5; }
+.motion-chat-toggle small, .motion-chat-body small { color: hsl(var(--muted)); }
+.motion-chat-toggle > svg:last-child { transition: transform 160ms cubic-bezier(.22,1,.36,1); }
+.motion-chat-toggle[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.motion-chat-toggle:hover { background: var(--glass-control); }
+.motion-chat :is(button, select, summary, a):focus-visible { outline: 2px solid var(--color-acid); outline-offset: 3px; }
+.motion-chat-body { display: grid; min-width: 0; gap: 16px; padding: 0 16px 16px; }
+.motion-chat-body p { margin: 0; overflow-wrap: anywhere; }
+.motion-chat-field, .motion-chat-destination, .motion-chat-connection label, .motion-chat-destination label { display: grid; min-width: 0; gap: 8px; }
+.motion-chat-field input, .motion-chat-field textarea, .motion-chat select { min-width: 0; border: 1px solid var(--control-edge); border-radius: 12px; background: var(--glass-control); color: hsl(var(--ink)); }
+.motion-chat select { width: 100%; min-height: 36px; padding: 8px 12px; font-size: 12px; }
+.motion-chat-connection, .motion-chat-connect { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.motion-chat-connection label { flex: 1 1 220px; }
+.motion-chat-connect p { flex: 1 1 240px; }
+.motion-chat-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.motion-chat-linked, .motion-chat-created > p, .motion-chat-export > p, .motion-chat-requests > li > div:first-child { display: grid; min-width: 0; gap: 4px; }
+.motion-chat-linked > span, .motion-chat-created span, .motion-chat-export > p > span, .motion-chat-requests > li > div > span { font-size: 12px; color: hsl(var(--muted)); }
+.motion-chat-created { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.motion-chat-details { min-width: 0; border-top: 1px solid var(--control-edge); padding-top: 12px; font-size: 12px; }
+.motion-chat-details > summary, .motion-chat-review summary { cursor: pointer; font-size: 12px; }
+.motion-chat-details[open] { display: grid; gap: 12px; }
+.motion-chat-requests { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.motion-chat-requests > li { display: grid; min-width: 0; gap: 8px; border-top: 1px solid var(--control-edge); padding-top: 12px; }
+.motion-chat-error { color: hsl(var(--ink)); }
+.motion-chat-body .motion-chat-error { border: 1px solid var(--control-edge); border-radius: 8px; padding: 8px 12px; }
+.motion-chat-note { color: hsl(var(--muted)); }
+.motion-chat-review { display: grid; min-width: 0; gap: 12px; border: 1px solid var(--control-edge); border-radius: 16px; padding: 16px; }
+.motion-chat-review h4 { margin: 0; font-size: 14px; font-weight: 650; }
+.motion-chat-review dl { display: grid; gap: 8px; margin: 0; }
+.motion-chat-review dt { color: hsl(var(--muted)); }
+.motion-chat-review dd { margin: 0; overflow-wrap: anywhere; }
+.motion-chat-review ol { padding-inline-start: 20px; }
+.motion-chat-review pre { max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.motion-chat-export { display: grid; min-width: 0; gap: 12px; border-top: 1px solid var(--control-edge); padding-top: 16px; }
+.motion-chat-export figure { display: grid; min-width: 0; gap: 8px; margin: 0; }
+.motion-chat-export video { display: block; width: 100%; max-height: 360px; border-radius: 12px; background: hsl(var(--surface)); }
+.motion-chat-export figcaption { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.motion-chat-export a { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .motion-chat-toggle > svg:last-child { transition: none; } }

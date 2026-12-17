@@ -41,11 +41,17 @@ function triangle(context: CanvasRenderingContext2D, artwork: HTMLCanvasElement,
   const d = (v0 * (x2 - x1) + v1 * (x0 - x2) + v2 * (x1 - x0)) / divisor
   const e = (u0 * (x1 * y2 - x2 * y1) + u1 * (x2 * y0 - x0 * y2) + u2 * (x0 * y1 - x1 * y0)) / divisor
   const f = (v0 * (x1 * y2 - x2 * y1) + v1 * (x2 * y0 - x0 * y2) + v2 * (x0 * y1 - x1 * y0)) / divisor
+  const lengths = [Math.hypot(u1 - u2, v1 - v2), Math.hypot(u2 - u0, v2 - v0), Math.hypot(u0 - u1, v0 - v1)]
+  const perimeter = lengths[0] + lengths[1] + lengths[2]
+  const radius = Math.abs((u1 - u0) * (v2 - v0) - (v1 - v0) * (u2 - u0)) / perimeter
+  if (!Number.isFinite(radius) || radius < 1e-9) return
+  const centerX = (u0 * lengths[0] + u1 * lengths[1] + u2 * lengths[2]) / perimeter
+  const centerY = (v0 * lengths[0] + v1 * lengths[1] + v2 * lengths[2]) / perimeter
   context.save(); context.beginPath()
-  const centerX = (u0 + u1 + u2) / 3, centerY = (v0 + v1 + v2) / 3
+  // Offset every edge by one output pixel. A radial vertex offset undercovers
+  // acute triangles, exposing partially covered pixels along the mesh.
   destination.forEach(([x, y], index) => {
-    const length = Math.hypot(x - centerX, y - centerY), amount = length ? 0.55 / length : 0
-    const px = x + (x - centerX) * amount, py = y + (y - centerY) * amount
+    const px = x + (x - centerX) / radius, py = y + (y - centerY) / radius
     if (index) context.lineTo(px, py); else context.moveTo(px, py)
   })
   context.closePath(); context.clip(); context.transform(a, b, c, d, e, f)
@@ -67,4 +73,35 @@ export function warpMockupArtwork(context: CanvasRenderingContext2D, artwork: HT
       }
     }
   } finally { context.restore() }
+}
+
+/** Cubic PSD envelope controls are control points, rather than sampled mesh vertices. */
+export function projectMockupMeshPoint(mesh: { points: readonly MockupPoint[]; interpolation: "bezier" | "bilinear" }, u: number, v: number): MockupPoint {
+  if (mesh.points.length !== 16) throw new Error("A mockup envelope needs sixteen control points.")
+  if (mesh.interpolation === "bilinear") {
+    const column = Math.min(2, Math.floor(u * 3)), row = Math.min(2, Math.floor(v * 3))
+    const x = u * 3 - column, y = v * 3 - row
+    const weights = [(1 - x) * (1 - y), x * (1 - y), x * y, (1 - x) * y]
+    const points = [mesh.points[row * 4 + column], mesh.points[row * 4 + column + 1], mesh.points[(row + 1) * 4 + column + 1], mesh.points[(row + 1) * 4 + column]]
+    return [points.reduce((sum, point, index) => sum + point[0] * weights[index], 0), points.reduce((sum, point, index) => sum + point[1] * weights[index], 0)]
+  }
+  const basis = (t: number) => [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3]
+  const horizontal = basis(u), vertical = basis(v)
+  let x = 0, y = 0
+  mesh.points.forEach((point, index) => { const weight = horizontal[index % 4] * vertical[Math.floor(index / 4)]; x += point[0] * weight; y += point[1] * weight })
+  return [x, y]
+}
+
+export function warpMockupMeshArtwork(context: CanvasRenderingContext2D, artwork: HTMLCanvasElement, mesh: { points: readonly MockupPoint[]; interpolation: "bezier" | "bilinear" }, signal: AbortSignal): void {
+  const divisions = 48
+  for (let row = 0; row < divisions; row++) {
+    if (signal.aborted) throw new DOMException("Mockup cancelled", "AbortError")
+    for (let column = 0; column < divisions; column++) {
+      const u = column / divisions, v = row / divisions, right = (column + 1) / divisions, bottom = (row + 1) / divisions
+      const source: MockupQuad = [[u * artwork.width, v * artwork.height], [right * artwork.width, v * artwork.height], [right * artwork.width, bottom * artwork.height], [u * artwork.width, bottom * artwork.height]]
+      const destination = [[u, v], [right, v], [right, bottom], [u, bottom]].map(([x, y]) => projectMockupMeshPoint(mesh, x, y))
+      triangle(context, artwork, [source[0], source[1], source[2]], [destination[0], destination[1], destination[2]])
+      triangle(context, artwork, [source[0], source[2], source[3]], [destination[0], destination[2], destination[3]])
+    }
+  }
 }

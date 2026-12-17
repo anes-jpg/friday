@@ -140,7 +140,9 @@ impl GeospatialTelemetryEngine {
             temperature_c: 16.4,
             wind_speed_kmh: 18.2,
             precipitation_mm: 0.0,
-            radar_tile_url: "https://tilecache.rainviewer.com/v2/radar/1792628000/256/10/163/395/2/1_1.png".to_string(),
+            radar_tile_url:
+                "https://tilecache.rainviewer.com/v2/radar/1792628000/256/10/163/395/2/1_1.png"
+                    .to_string(),
         }
     }
 }

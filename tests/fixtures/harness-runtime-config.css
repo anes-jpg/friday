@@ -1,0 +1,4 @@
+html, body, #root { margin: 0; min-width: 0; min-height: 100%; height: auto; overflow: visible; }
+body { background: hsl(var(--canvas)); color: hsl(var(--ink)); }
+.runtime-config-fixture { position: static; display: grid; gap: 32px; width: min(100%, 1440px); min-width: 0; min-height: 100dvh; height: auto; overflow: visible; margin-inline: auto; padding: 16px; box-sizing: border-box; }
+.runtime-config-fixture > section { min-width: 0; }

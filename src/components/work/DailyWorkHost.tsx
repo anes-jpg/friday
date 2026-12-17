@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { AlertTriangle, X } from "lucide-react"
 import { useDailyWork } from "@/lib/daily-work"
 import { useFriday } from "@/lib/store"
 import { invokeCommand, isDesktop } from "@/lib/ipc"
@@ -7,34 +8,64 @@ import { WorkspaceSearch } from "./WorkspaceSearch"
 import { RoutineEditor } from "./RoutineEditor"
 import { ReminderEditor } from "@/surfaces/console/ReminderEditor"
 import { restoreLaunchView } from "@/lib/launch-view"
+import { CaptureShortcutController, captureShortcutMatches } from "@/lib/capture-shortcut"
+import { openDailyPreferences } from "@/lib/work-navigation"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow"
+import { createNativeCaptureAdapterLoader } from "@/lib/capture-shortcut-native"
+
+const shortcuts = new CaptureShortcutController(isDesktop && getCurrentWebviewWindow().label === "main" ? createNativeCaptureAdapterLoader() : undefined, shortcutStatus => useDailyWork.setState({ shortcutStatus }))
 
 export function DailyWorkHost() {
-  const { preferences, ready, reminderDraft } = useDailyWork()
-  const [shortcutError, setShortcutError] = useState<string | null>(null)
+  const { preferences, ready, reminderDraft, shortcutStatus, shortcutRetry, shortcutRecording, dismissedShortcutAttempt } = useDailyWork()
+  const settingsOpen = useFriday(state => state.tab === "settings")
+  const [workspaceIssue, setWorkspaceIssue] = useState<{ id: number; title: string; detail: string } | null>(null)
+  const issueSequence = useRef(0), notice = useRef<HTMLDivElement>(null), returnFocus = useRef<HTMLElement | null>(null)
   useEffect(() => {
     let disposed = false
-    void restoreLaunchView(() => disposed).catch(failure => setShortcutError(`Saved launch view could not be restored: ${String(failure)}`))
+    void restoreLaunchView(() => disposed).catch(failure => { if (!disposed) setWorkspaceIssue({ id: ++issueSequence.current, title: "Saved launch view could not be restored", detail: String(failure) }) })
     return () => { disposed = true }
   }, [])
   useEffect(() => {
     if (!ready) return
-    const open = () => { useDailyWork.getState().openCapture(useDailyWork.getState().draft); if (isDesktop) void invokeCommand("show_console").catch(failure => setShortcutError(String(failure))) }
+    let disposed = false
+    const open = () => {
+      const current = useDailyWork.getState()
+      if (disposed || current.shortcutRecording) return
+      current.openCapture(current.draft)
+      if (isDesktop) void invokeCommand("show_console").catch(failure => { if (!disposed) setWorkspaceIssue({ id: ++issueSequence.current, title: "Quick capture could not bring FRIDAY forward", detail: String(failure) }) })
+    }
     const key = (event: KeyboardEvent) => {
-      const parts = preferences.shortcut.toLowerCase().split("+")
-      if (event.ctrlKey === parts.includes("ctrl") && event.altKey === parts.includes("alt") && event.shiftKey === parts.includes("shift") && (event.code.toLowerCase() === parts.at(-1) || event.key.toLowerCase() === parts.at(-1))) { event.preventDefault(); open() }
+      const current = useDailyWork.getState()
+      if (!current.shortcutRecording && current.shortcutStatus.phase !== "global" && captureShortcutMatches(preferences.shortcut, event)) { event.preventDefault(); open() }
     }
     window.addEventListener("keydown", key)
-    let disposed = false; let unregister: (() => Promise<void>) | undefined
-    if (isDesktop) void (async () => {
-      try {
-        const shortcut = await import("@tauri-apps/plugin-global-shortcut")
-        await shortcut.register(preferences.shortcut, event => { if (event.state === "Pressed") open() })
-        if (disposed) await shortcut.unregister(preferences.shortcut)
-        else unregister = () => shortcut.unregister(preferences.shortcut)
-        setShortcutError(null)
-      } catch (failure) { setShortcutError(`Quick capture shortcut is unavailable: ${String(failure)}. Rebind it in Settings → Daily workflow.`) }
-    })()
-    return () => { disposed = true; window.removeEventListener("keydown", key); if (unregister) void unregister().catch(() => {}) }
-  }, [ready, preferences.shortcut])
-  return <>{shortcutError && <p role="alert" className="work-shortcut-error">{shortcutError}</p>}<QuickCapture /><WorkspaceSearch /><RoutineEditor />{reminderDraft && <ReminderEditor initial={reminderDraft} onClose={() => useDailyWork.setState({ reminderDraft: undefined })} onSaved={async () => useDailyWork.setState({ reminderDraft: undefined })} />}</>
+    const release = shortcutRecording ? shortcuts.pause(preferences.shortcut) : shortcuts.bind(preferences.shortcut, open)
+    return () => { disposed = true; window.removeEventListener("keydown", key); release() }
+  }, [ready, preferences.shortcut, shortcutRetry, shortcutRecording])
+  const shortcutIssue = shortcutStatus.phase === "unavailable" && shortcutStatus.attempt !== dismissedShortcutAttempt && !settingsOpen ? shortcutStatus : null
+  const issueId = workspaceIssue ? "workspace:" + workspaceIssue.id : shortcutIssue ? "shortcut:" + shortcutIssue.attempt : null
+  useEffect(() => {
+    const active = document.activeElement
+    if (issueId && active instanceof HTMLElement && active !== document.body && !notice.current?.contains(active)) returnFocus.current = active
+  }, [issueId])
+  const dismiss = (restore = true) => {
+    if (workspaceIssue) setWorkspaceIssue(null)
+    else if (shortcutIssue) useDailyWork.setState({ dismissedShortcutAttempt: shortcutIssue.attempt })
+    if (restore && returnFocus.current?.isConnected) returnFocus.current.focus()
+  }
+  return <>{issueId && <Alert ref={notice} className="work-shortcut-error" aria-label="Workflow notice">
+    <AlertTriangle size={18} />
+    <div className="min-w-0"><AlertTitle className="line-clamp-none">{workspaceIssue?.title || "Quick capture shortcut needs attention"}</AlertTitle>
+      <AlertDescription><p>{workspaceIssue ? "Review the details below. You can dismiss this notice without changing your saved preferences." : `${shortcutIssue?.shortcut} could not be registered outside FRIDAY. Quick capture is still available here.`}</p>
+        <details><summary>Technical details</summary><p>{workspaceIssue?.detail || shortcutIssue?.message}</p></details>
+        <div className="work-actions">
+          {shortcutIssue && !workspaceIssue && <Button type="button" variant="outline" onClick={() => { dismiss(false); openDailyPreferences() }}>Review shortcut</Button>}
+          <Button type="button" variant="ghost" disabled={!ready} onClick={() => { dismiss(false); useDailyWork.getState().openCapture(useDailyWork.getState().draft) }}>Open quick capture</Button>
+        </div>
+      </AlertDescription>
+    </div>
+    <Button type="button" variant="ghost" size="icon-sm" aria-label="Dismiss workflow notice" onClick={() => dismiss()}><X size={16} /></Button>
+  </Alert>}<QuickCapture /><WorkspaceSearch /><RoutineEditor />{reminderDraft && <ReminderEditor initial={reminderDraft} onClose={() => useDailyWork.setState({ reminderDraft: undefined })} onSaved={async () => useDailyWork.setState({ reminderDraft: undefined })} />}</>
 }

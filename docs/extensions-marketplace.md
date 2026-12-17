@@ -4,6 +4,7 @@ Open **Library → Extensions**. Marketplace and Installed share a search field 
 
 - **Skills** are instructions you enable and select for the next request. Create one in the Skills section or import a `SKILL.md` file. Installation and replacement leave the skill disabled until enabled.
 - **Plugins** bundle instructions and commands using FRIDAY's existing tool registry and approval flow. They are declarative workflow packages, not arbitrary JavaScript loaded into the app. Import a local `friday-plugin.json`, a folder, or a raw GitHub manifest. Imported catalogs are arrays of these manifests.
+- **UI surfaces** are optional declarative cards on a skill or plugin. They can target the Harness workbench or command-island details and use FRIDAY's approved status, note and metric primitives. They carry copy and a bounded material tone only; they cannot run code, call the native bridge or grant permissions. Create and preview them in the package editor before installing. They remain inert until the package is explicitly enabled.
 - **MCP servers** provide live external tools. Browse the official MCP Registry, inspect the publisher's metadata, save a connection and then choose **Connect** in Installed. Saving never starts a process or contacts that server. Registry descriptions are publisher claims, not endorsements.
 
 ## MCP setup

@@ -122,11 +122,6 @@ export class Lenis {
   private onWheel(e: WheelEvent) {
     if (!this.options.smoothWheel || e.defaultPrevented || e.ctrlKey || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
 
-    // Honor prefers-reduced-motion
-    if (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
-
     const limit = this.getLimit();
     if (limit <= 0) return;
 

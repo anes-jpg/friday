@@ -25,6 +25,7 @@ import {
   Minus,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { MotionRegion } from "@/components/motion/MotionRegion"
 
 export const ReviewTab: React.FC = () => {
   const [activeSubtab, setActiveSubtab] = useState<"diff" | "bundles" | "audit">("diff")
@@ -114,10 +115,11 @@ export const ReviewTab: React.FC = () => {
             size="sm"
             onClick={fetchReviewData}
             disabled={loading}
+            aria-busy={loading}
             className="font-instrument text-xs bg-[hsl(var(--surface-raised))] border border-black/10 dark:border-white/10 text-[hsl(var(--ink))] hover:border-[hsl(var(--signal))] cursor-pointer"
           >
             <RefreshCw className={cn("size-3.5 mr-1.5", loading && "animate-spin")} />
-            Scan Diff {elapsedMs > 0 && `(${elapsedMs}ms)`}
+            {loading ? "Scanning diff..." : "Scan Diff"} {elapsedMs > 0 && `(${elapsedMs}ms)`}
           </Button>
         </div>
       </div>
@@ -139,7 +141,7 @@ export const ReviewTab: React.FC = () => {
                 if (tab.id === "diff" || tab.id === "bundles" || tab.id === "audit") setActiveSubtab(tab.id)
               }}
               className={cn(
-                "flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-control)] font-instrument text-xs transition-all cursor-pointer border",
+                "flex items-center gap-2 px-3 py-1.5 rounded-[var(--radius-control)] font-instrument text-xs cursor-pointer border",
                 isActive
                   ? "bg-[hsl(var(--surface-raised))] border-white/10 text-[hsl(var(--ink))] font-semibold"
                   : "bg-transparent border-transparent text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-black/5 dark:hover:bg-white/5"
@@ -155,6 +157,7 @@ export const ReviewTab: React.FC = () => {
         })}
       </div>
 
+      <MotionRegion changeKey={activeSubtab} className="review-motion-region flex min-h-0 flex-1 flex-col">
       {/* Unified Diff View */}
       {activeSubtab === "diff" && (
         <div className="review-diff-layout">
@@ -195,7 +198,7 @@ export const ReviewTab: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => toggleHunk(hIdx)}
-                          className="w-full flex items-center justify-between px-3 py-1.5 bg-black/[0.02] dark:bg-white/[0.02] border-b border-black/10 dark:border-white/10 text-xs text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] transition-colors cursor-pointer"
+                          className="w-full flex items-center justify-between px-3 py-1.5 bg-black/[0.02] dark:bg-white/[0.02] border-b border-black/10 dark:border-white/10 text-xs text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] cursor-pointer"
                         >
                           <span className="font-instrument text-[hsl(var(--ink))] flex items-center gap-2">
                             {isOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
@@ -311,6 +314,7 @@ export const ReviewTab: React.FC = () => {
           )}
         </div>
       )}
+      </MotionRegion>
     </div>
   )
 }

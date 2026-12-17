@@ -1,0 +1,252 @@
+{
+  "authored": "2026-12-10",
+  "name": "Field Notes",
+  "recipeSource": {
+    "id": "creator",
+    "recipe": {
+      "direction": "signal",
+      "layoutVersion": "directional",
+      "name": "Field Notes",
+      "tagline": "Ideas worth paying attention to.",
+      "industry": "Independent creative studio",
+      "audience": "Artists and cultural organizations with a story to tell.",
+      "headline": "Look again. Find something new.",
+      "accent": "#E6AC66",
+      "paper": "#F6F1E6",
+      "ink": "#292330",
+      "typeface": "sans",
+      "mark": "ribbon",
+      "markVariation": 2,
+      "fontSource": "board"
+    },
+    "fonts": [
+      {
+        "role": "primary",
+        "family": "FridayIdentity_primary_ce5ac77142a65cab2248a1a2ebb740b1d4d9c20b52488877d3ff664d1356104a",
+        "cssFamily": "'FridayIdentity_primary_ce5ac77142a65cab2248a1a2ebb740b1d4d9c20b52488877d3ff664d1356104a'",
+        "file": "fonts/primary.ttf",
+        "originalName": "Syne[wght].ttf",
+        "bytes": 146980,
+        "sha256": "ce5ac77142a65cab2248a1a2ebb740b1d4d9c20b52488877d3ff664d1356104a",
+        "weightRange": [
+          400,
+          800
+        ],
+        "style": "normal",
+        "axes": [
+          {
+            "tag": "wght",
+            "min": 400,
+            "default": 400,
+            "max": 800
+          }
+        ],
+        "license": {
+          "file": "licenses/primary-OFL.txt",
+          "spdx": "OFL-1.1",
+          "sha256": "cc43cdce6f91c57989af8459341c276655e34224e954fa69c2ad700831a742d8",
+          "sourceUrl": "https://github.com/google/fonts/tree/83c62e30d87daa70216dab6b984d00d20d96d585/ofl/syne",
+          "commit": "83c62e30d87daa70216dab6b984d00d20d96d585"
+        }
+      },
+      {
+        "role": "supporting",
+        "family": "FridayIdentity_supporting_f50f61f2ba738e239442d40bf1069adb195c224b6a5a73a581fc2f3ed62a9f63",
+        "cssFamily": "'FridayIdentity_supporting_f50f61f2ba738e239442d40bf1069adb195c224b6a5a73a581fc2f3ed62a9f63'",
+        "file": "fonts/supporting.ttf",
+        "originalName": "WorkSans[wght].ttf",
+        "bytes": 361072,
+        "sha256": "f50f61f2ba738e239442d40bf1069adb195c224b6a5a73a581fc2f3ed62a9f63",
+        "weightRange": [
+          100,
+          900
+        ],
+        "style": "normal",
+        "axes": [
+          {
+            "tag": "wght",
+            "min": 100,
+            "default": 400,
+            "max": 900
+          }
+        ],
+        "license": {
+          "file": "licenses/supporting-OFL.txt",
+          "spdx": "OFL-1.1",
+          "sha256": "749aca05078664ce682dce1b1b10096ac397cb088c1a6df4e1bb56f0092a9272",
+          "sourceUrl": "https://github.com/google/fonts/tree/83c62e30d87daa70216dab6b984d00d20d96d585/ofl/worksans",
+          "commit": "83c62e30d87daa70216dab6b984d00d20d96d585"
+        }
+      }
+    ],
+    "graphicSystem": {
+      "layoutVersion": "directional",
+      "pageComposition": "A compact signature header, narrow information rail and offset graphic field; digital and campaign copy precede a graphic crop that ends at a visible edge.",
+      "source": "generated-mark",
+      "markFamily": "ribbon",
+      "markVariation": 2,
+      "markName": "Open weave",
+      "treatment": "focal-crop",
+      "composition": "An enlarged crop of the selected mark creates one bold focal form at a visible panel boundary. Complete signatures occupy separate clear-space zones.",
+      "repeatPolicy": "Repeat the complete selected mark at one size on an aligned grid; no incidental rotations or weight changes.",
+      "signatureProtection": "Keep primary signatures and clear-space studies complete, upright and uncropped. Cropping belongs only to the separate expressive graphic, never the signature."
+    },
+    "scenes": [
+      {
+        "id": "01-identity-board",
+        "title": "The identity, at a glance",
+        "filename": "01-identity-board.svg",
+        "width": 1200,
+        "height": 1800
+      },
+      {
+        "id": "03-digital",
+        "title": "A considered digital presence",
+        "filename": "03-digital.svg",
+        "width": 1400,
+        "height": 1000
+      },
+      {
+        "id": "04-campaign",
+        "title": "A statement in public",
+        "filename": "04-campaign.svg",
+        "width": 1200,
+        "height": 1500
+      }
+    ]
+  },
+  "baseline": [
+    {
+      "filename": "01-identity-board.svg",
+      "sha256": "363e0f226b2478a5403d486ca0489019c713eb65cf6f1f5a3e3619478c0d7e6e",
+      "source": "scratch/brand-directional-layouts-2026-12-10/brief-matrix-v4/creator/01-identity-board.svg"
+    },
+    {
+      "filename": "01-identity-board.png",
+      "sha256": "5cee4804ab92945d968c9160eec0ea793d14edbaa8f2b7af497d6b747884aa2a",
+      "source": "scratch/brand-directional-layouts-2026-12-10/brief-matrix-v4/creator/01-identity-board.png"
+    },
+    {
+      "filename": "03-digital.svg",
+      "sha256": "d10ac4f26823e368b05c29e865cb0eb707cf8150e2effb026491a5d3213bc3db",
+      "source": "scratch/brand-directional-layouts-2026-12-10/brief-matrix-v4/creator/03-digital.svg"
+    },
+    {
+      "filename": "03-digital.png",
+      "sha256": "9ff8381c65776c435ecc577cd3ce9dc37a2cb2f5b6d02df601f7d5a27ce608a9",
+      "source": "scratch/brand-directional-layouts-2026-12-10/brief-matrix-v4/creator/03-digital.png"
+    },
+    {
+      "filename": "04-campaign.svg",
+      "sha256": "23734047a5412e8c7dcc713bf2f98db9678b97e490e24e43e298320f8afca432",
+      "source": "scratch/brand-directional-layouts-2026-12-10/brief-matrix-v4/creator/04-campaign.svg"
+    },
+    {
+      "filename": "04-campaign.png",
+      "sha256": "d5e3d30a8b6e8981edf51bccbfed375a3ff725d9c94a2e14cb75b429346e1dd3",
+      "source": "scratch/brand-directional-layouts-2026-12-10/brief-matrix-v4/creator/04-campaign.png"
+    }
+  ],
+  "fonts": [
+    {
+      "key": "syne",
+      "familyAlias": "FNDisplay",
+      "file": "Syne[wght].ttf",
+      "weight": "400 800",
+      "sha256": "ce5ac77142a65cab2248a1a2ebb740b1d4d9c20b52488877d3ff664d1356104a",
+      "license": "OFL-1.1",
+      "licenseSha256": "cc43cdce6f91c57989af8459341c276655e34224e954fa69c2ad700831a742d8",
+      "sourceUrl": "https://github.com/google/fonts/tree/83c62e30d87daa70216dab6b984d00d20d96d585/ofl/syne"
+    },
+    {
+      "key": "worksans",
+      "familyAlias": "FNBody",
+      "file": "WorkSans[wght].ttf",
+      "weight": "100 900",
+      "sha256": "f50f61f2ba738e239442d40bf1069adb195c224b6a5a73a581fc2f3ed62a9f63",
+      "license": "OFL-1.1",
+      "licenseSha256": "749aca05078664ce682dce1b1b10096ac397cb088c1a6df4e1bb56f0092a9272",
+      "sourceUrl": "https://github.com/google/fonts/tree/83c62e30d87daa70216dab6b984d00d20d96d585/ofl/worksans"
+    }
+  ],
+  "references": [
+    {
+      "source": "wanted result/INOVA Brandscape _ Modern Blue Brand Identity & Logo Desig.jpg",
+      "use": "Reviewed relationship between a symbol, custom lettering and varied applications. No reference glyphs, blue palette, loop mark or layout copied."
+    },
+    {
+      "source": "https://21st.dev/@ibrandify/components/editorial-service-list",
+      "use": "Screen-catalog hierarchy reference only; source retrieval quota locked. No imported component code."
+    },
+    {
+      "source": "https://ui.watermelon.sh/block/hero-14",
+      "use": "Retrieved and rejected: luminous AI website hero is unsuitable for a print identity. No imported code."
+    }
+  ],
+  "artifacts": [
+    {
+      "name": "study-01-page-tab",
+      "width": 1500,
+      "height": 1050,
+      "title": "Field Notes concept A — page tab, rejected",
+      "source": "sources/study-01-page-tab.svg",
+      "sha256": "07bd8b5f02580d31074f08526a5fa89f35093f75b47aa20371021c7a42dbb867"
+    },
+    {
+      "name": "study-02-second-look",
+      "width": 1500,
+      "height": 1050,
+      "title": "Field Notes concept B — Second look, selected",
+      "source": "sources/study-02-second-look.svg",
+      "sha256": "f5bc2cb336381b45d693bee1c2d577f57c1eaedc11df2d5e8b78b2c6a5b56d11"
+    },
+    {
+      "name": "01-business-card-front",
+      "width": 1004,
+      "height": 591,
+      "title": "Field Notes business card — front",
+      "source": "sources/01-business-card-front.svg",
+      "sha256": "8141d8bea72b3c1de9be300a5e1b0bd41596ca04f37de6c7ad04218083cee770"
+    },
+    {
+      "name": "02-business-card-back",
+      "width": 1004,
+      "height": 591,
+      "title": "Field Notes business card — reverse contact side",
+      "source": "sources/02-business-card-back.svg",
+      "sha256": "e96bc686e0268b4f83c9e7d350bcd272bdbbda3d57d17b08738e125338d28868"
+    },
+    {
+      "name": "03-cultural-programme-poster",
+      "width": 1188,
+      "height": 1680,
+      "title": "Field Notes cultural programme — Look again",
+      "source": "sources/03-cultural-programme-poster.svg",
+      "sha256": "86a760b59589776e3e4b8a56127748bdded375223cf6bb2ac2b43aa3db34cef0"
+    },
+    {
+      "name": "04-case-study-cover",
+      "width": 1100,
+      "height": 1420,
+      "title": "Field Notes case study — After Hours cover",
+      "source": "sources/04-case-study-cover.svg",
+      "sha256": "4073748eed2eff8aebe5afe2ce08209379afaba5b1772c3f96c24955183c0079"
+    },
+    {
+      "name": "05-case-study-spread",
+      "width": 2200,
+      "height": 1420,
+      "title": "Field Notes case study — editable editorial spread",
+      "source": "sources/05-case-study-spread.svg",
+      "sha256": "cbeecfecabc936859c89e112dffccea39436e54427c8d7c8ad59ee9b0dba34ea"
+    },
+    {
+      "name": "06-optical-review",
+      "width": 1500,
+      "height": 1420,
+      "title": "Field Notes native-size symbol and drawn lettering review",
+      "source": "sources/06-optical-review.svg",
+      "sha256": "07f6b47d5af125211becc6619ea3d21c89998d5b778386d475b1bd014a83127f"
+    }
+  ]
+}

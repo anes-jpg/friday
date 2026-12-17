@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-12-03T21:21:32.236Z",
+  "scope": "Actual OpenMotionChat + FridayComposer and production adapters/styles with synthetic service/IPC state. No native provider, remote service or packaged-app acceptance.",
+  "checks": [],
+  "errors": [
+    "[\n  {\n    \"validation\": \"regex\",\n    \"code\": \"invalid_string\",\n    \"message\": \"Invalid\",\n    \"path\": [\n      \"externalProjectId\"\n    ]\n  }\n]"
+  ],
+  "consoleErrors": [],
+  "externalRequests": [],
+  "downloads": [],
+  "geometry": [],
+  "unexpectedIpc": [],
+  "snapshot": null,
+  "failure": "page.waitForFunction: Timeout 15000ms exceeded.\n    at start (C:\\Users\\anesx\\Desktop\\friday\\scripts\\verify-open-motion-chat.mjs:34:14)\n    at async file:///C:/Users/anesx/Desktop/friday/scripts/verify-open-motion-chat.mjs:48:3"
+}

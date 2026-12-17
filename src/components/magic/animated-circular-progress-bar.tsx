@@ -1,3 +1,5 @@
+import { motion } from "motion/react"
+import { useAppMotion } from "@/components/motion/useAppMotion"
 import { cn } from "@/lib/utils"
 
 interface AnimatedCircularProgressBarProps {
@@ -17,92 +19,63 @@ export function AnimatedCircularProgressBar({
   gaugeSecondaryColor,
   className,
 }: AnimatedCircularProgressBarProps) {
+  const { reduced, transition } = useAppMotion()
   const circumference = 2 * Math.PI * 45
-  const percentPx = circumference / 100
-  const currentPercent = Math.round(((value - min) / (max - min)) * 100)
+  const range = max - min
+  const percentage = Number.isFinite(value) && Number.isFinite(range) && range > 0
+    ? ((value - min) / range) * 100
+    : 0
+  const currentPercent = Math.round(Math.min(100, Math.max(0, percentage)))
 
   return (
     <div
+      role="progressbar"
+      aria-label="Progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={currentPercent}
       className={cn("relative size-40 text-2xl font-semibold", className)}
-      style={
-        {
-          "--circle-size": "100px",
-          "--circumference": circumference,
-          "--percent-to-px": `${percentPx}px`,
-          "--gap-percent": "5",
-          "--offset-factor": "0",
-          "--transition-length": "1s",
-          "--transition-step": "200ms",
-          "--delay": "0s",
-          "--percent-to-deg": "3.6deg",
-          transform: "translateZ(0)",
-        } as React.CSSProperties
-      }
     >
       <svg
+        aria-hidden="true"
         fill="none"
         className="size-full"
-        strokeWidth="2"
         viewBox="0 0 100 100"
       >
-        {currentPercent <= 90 && currentPercent >= 0 && (
+        {currentPercent <= 90 && (
           <circle
             cx="50"
             cy="50"
             r="45"
+            stroke={gaugeSecondaryColor}
             strokeWidth="10"
-            strokeDashoffset="0"
+            strokeDasharray={`${((90 - currentPercent) / 100) * circumference} ${circumference}`}
             strokeLinecap="round"
-            strokeLinejoin="round"
-            className="opacity-100"
-            style={
-              {
-                stroke: gaugeSecondaryColor,
-                "--stroke-percent": 90 - currentPercent,
-                "--offset-factor-secondary": "calc(1 - var(--offset-factor))",
-                strokeDasharray:
-                  "calc(var(--stroke-percent) * var(--percent-to-px)) var(--circumference)",
-                transform:
-                  "rotate(calc(1turn - 90deg - (var(--gap-percent) * var(--percent-to-deg) * var(--offset-factor-secondary)))) scaleY(-1)",
-                transition: "all var(--transition-length) ease var(--delay)",
-                transformOrigin:
-                  "calc(var(--circle-size) / 2) calc(var(--circle-size) / 2)",
-              } as React.CSSProperties
-            }
+            transform="translate(50 50) rotate(252) scale(1 -1) translate(-50 -50)"
           />
         )}
         <circle
           cx="50"
           cy="50"
           r="45"
+          stroke={gaugePrimaryColor}
           strokeWidth="10"
-          strokeDashoffset="0"
+          strokeDasharray={`${(currentPercent / 100) * circumference} ${circumference}`}
           strokeLinecap="round"
-          strokeLinejoin="round"
-          className="opacity-100"
-          style={
-            {
-              stroke: gaugePrimaryColor,
-              "--stroke-percent": currentPercent,
-              strokeDasharray:
-                "calc(var(--stroke-percent) * var(--percent-to-px)) var(--circumference)",
-              transition:
-                "var(--transition-length) ease var(--delay),stroke var(--transition-length) ease var(--delay)",
-              transitionProperty: "stroke-dasharray,transform",
-              transform:
-                "rotate(calc(-90deg + var(--gap-percent) * var(--offset-factor) * var(--percent-to-deg)))",
-              transformOrigin:
-                "calc(var(--circle-size) / 2) calc(var(--circle-size) / 2)",
-            } as React.CSSProperties
-          }
+          transform="rotate(-90 50 50)"
         />
       </svg>
-      <span
+      <motion.span
+        key={currentPercent}
+        aria-hidden="true"
         data-current-value={currentPercent}
-        className="animate-in fade-in absolute inset-0 m-auto size-fit delay-(--delay) duration-(--transition-length) ease-linear"
+        initial={reduced ? false : { opacity: 0.65 }}
+        animate={{ opacity: 1 }}
+        transition={transition}
+        className="absolute inset-0 m-auto size-fit"
       >
         {currentPercent}
-      </span>
+      </motion.span>
     </div>
   )
 }

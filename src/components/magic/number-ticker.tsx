@@ -1,9 +1,10 @@
 "use client"
 
 import { useEffect, useRef, type ComponentPropsWithoutRef } from "react"
-import { useInView, useMotionValue, useSpring } from "motion/react"
+import { animate, useInView, useMotionValue } from "motion/react"
 
 import { cn } from "@/lib/utils"
+import { useAppMotion } from "@/components/motion/useAppMotion"
 
 interface NumberTickerProps extends ComponentPropsWithoutRef<"span"> {
   value: number
@@ -23,41 +24,44 @@ export function NumberTicker({
   ...props
 }: NumberTickerProps) {
   const ref = useRef<HTMLSpanElement>(null)
-  const motionValue = useMotionValue(direction === "down" ? value : startValue)
-  const springValue = useSpring(motionValue, {
-    damping: 60,
-    stiffness: 100,
-  })
+  const { reduced, transition } = useAppMotion()
+  const destination = direction === "down" ? startValue : value
+  const firstValue = reduced ? destination : direction === "down" ? value : startValue
+  const initialValue = useRef(firstValue).current
+  const motionValue = useMotionValue(initialValue)
   const isInView = useInView(ref, { once: true, margin: "0px" })
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null
+    if (ref.current) ref.current.textContent = formatNumber(motionValue.get(), decimalPlaces)
+    const unsubscribe = motionValue.on("change", latest => {
+      if (ref.current) ref.current.textContent = formatNumber(latest, decimalPlaces)
+    })
+    return unsubscribe
+  }, [motionValue, decimalPlaces])
 
-    if (isInView) {
-      timer = setTimeout(() => {
-        motionValue.set(direction === "down" ? startValue : value)
-      }, delay * 1000)
+  useEffect(() => {
+    if (reduced) {
+      motionValue.jump(destination)
+      return
     }
+    if (!isInView) return
+
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let animation: ReturnType<typeof animate> | null = null
+    const start = () => {
+      animation = animate(motionValue, destination, transition)
+    }
+
+    if (delay > 0) timer = setTimeout(start, delay * 1000)
+    else start()
 
     return () => {
       if (timer !== null) {
         clearTimeout(timer)
       }
+      animation?.stop()
     }
-  }, [motionValue, isInView, delay, value, direction, startValue])
-
-  useEffect(
-    () =>
-      springValue.on("change", (latest) => {
-        if (ref.current) {
-          ref.current.textContent = Intl.NumberFormat("en-US", {
-            minimumFractionDigits: decimalPlaces,
-            maximumFractionDigits: decimalPlaces,
-          }).format(Number(latest.toFixed(decimalPlaces)))
-        }
-      }),
-    [springValue, decimalPlaces]
-  )
+  }, [motionValue, isInView, delay, destination, reduced, transition])
 
   return (
     <span
@@ -68,7 +72,14 @@ export function NumberTicker({
       )}
       {...props}
     >
-      {startValue}
+      {formatNumber(initialValue, decimalPlaces)}
     </span>
   )
+}
+
+function formatNumber(value: number, decimalPlaces: number) {
+  return Intl.NumberFormat("en-US", {
+    minimumFractionDigits: decimalPlaces,
+    maximumFractionDigits: decimalPlaces,
+  }).format(Number(value.toFixed(decimalPlaces)))
 }

@@ -17,6 +17,26 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
 from pathlib import Path
 
+
+def disable_slow_windows_wmi_probe():
+    """Keep ONNX Runtime import on the non-WMI platform fallback path.
+
+    The bundled Python runtime can spend indefinitely in platform._wmi_query()
+    while ONNX Runtime asks platform.system() for its Windows metadata. Piper
+    only needs the fallback sys.getwindowsversion()/``ver`` path here, and the
+    server process does not use WMI for any other purpose.
+    """
+    import platform
+
+    def unavailable(*_arguments):
+        raise OSError("WMI platform probe unavailable")
+
+    if hasattr(platform, "_wmi_query"):
+        platform._wmi_query = unavailable
+
+
+disable_slow_windows_wmi_probe()
+
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, "reconfigure"):
         stream.reconfigure(encoding="utf-8")

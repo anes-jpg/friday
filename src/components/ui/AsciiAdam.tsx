@@ -35,7 +35,7 @@ export const AsciiAdam: React.FC<AsciiAdamProps> = ({ className }) => {
       </div>
 
       {/* ASCII Art Canvas */}
-      <div className="relative text-[9px] md:text-[11px] leading-[1.1] font-mono whitespace-pre text-zinc-300 transition-all duration-300">
+      <div className="relative text-[9px] md:text-[11px] leading-[1.1] font-mono whitespace-pre text-zinc-300">
         <div className="flex items-center justify-between gap-4">
           {/* Left Hand (God / AI) */}
           <div className="text-zinc-200">

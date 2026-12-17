@@ -22,6 +22,8 @@ export interface CameraPiPCardProps {
   className?: string
 }
 
+type CameraChannel = "local" | "iss" | "shibuya"
+
 export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
   id = "cam-local",
   title = "Tactical Operator Webcam Feed",
@@ -32,11 +34,37 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
   className,
 }) => {
   const [minimized, setMinimized] = useState(false)
-  const [activeChannel, setActiveChannel] = useState<"local" | "iss" | "shibuya">("local")
+  const [activeChannel, setActiveChannel] = useState<CameraChannel>("local")
   const [webcamActive, setWebcamActive] = useState(false)
   const [webcamError, setWebcamError] = useState(false)
+  const [liveChannel, setLiveChannel] = useState<CameraChannel | null>(null)
+  const [failedChannel, setFailedChannel] = useState<CameraChannel | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  const feedLive = liveChannel === activeChannel && !minimized
+  const feedUnavailable = failedChannel === activeChannel || (activeChannel === "local" && webcamError)
+  const feedStatus = minimized ? "PAUSED" : feedLive ? "LIVE" : feedUnavailable ? "NO SIGNAL" : "CONNECTING"
+
+  const selectChannel = (channel: CameraChannel) => {
+    setLiveChannel(null)
+    setFailedChannel(null)
+    setActiveChannel(channel)
+  }
+
+  const markFeedLive = (channel: CameraChannel) => {
+    setFailedChannel(null)
+    setLiveChannel(channel)
+  }
+
+  const markFeedWaiting = (channel: CameraChannel) => {
+    setFailedChannel(current => current === channel ? null : current)
+    setLiveChannel(current => current === channel ? null : current)
+  }
+
+  const markFeedUnavailable = (channel: CameraChannel) => {
+    setFailedChannel(channel)
+    setLiveChannel(current => current === channel ? null : current)
+  }
 
   // Start local webcam if activeChannel is local
   useEffect(() => {
@@ -47,6 +75,7 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
     const connectWebcam = async () => {
       try {
         setWebcamError(false)
+        setFailedChannel(null)
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
           const stream = await navigator.mediaDevices.getUserMedia({
             video: { width: { ideal: 640 }, height: { ideal: 360 } },
@@ -64,10 +93,12 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
           setWebcamActive(true)
         } else {
           setWebcamError(true)
+          setFailedChannel("local")
         }
       } catch {
         setWebcamError(true)
         setWebcamActive(false)
+        setFailedChannel("local")
       }
     }
 
@@ -80,8 +111,14 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
         streamRef.current = null
       }
       setWebcamActive(false)
+      setLiveChannel(current => current === "local" ? null : current)
     }
   }, [activeChannel, minimized])
+
+  useEffect(() => {
+    if (!minimized) return
+    setLiveChannel(null)
+  }, [minimized])
 
   const feedSources = {
     iss: "https://upload.wikimedia.org/wikipedia/commons/transcoded/8/82/Earth_Views_from_the_International_Space_Station.webm/Earth_Views_from_the_International_Space_Station.webm.360p.vp9.webm",
@@ -104,7 +141,7 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
       {/* Header Bar */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-white/[0.02] cursor-grab active:cursor-grabbing">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="size-2 rounded-full bg-[#e02e24] animate-pulse" />
+          <span className={cn("size-2 rounded-full", feedLive ? "bg-[#e02e24] animate-pulse" : "bg-white/30")} />
           <div className="min-w-0">
             <h5 className="font-semibold text-xs truncate leading-none text-zinc-200">
               {activeChannel === "local" ? "OPERATOR TACTICAL CAM" : activeChannel === "iss" ? "ISS EARTH ORBIT CAM" : "TOKYO SHIBUYA CCTV"}
@@ -154,10 +191,17 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
                 playsInline
                 muted
                 className="w-full h-full object-cover"
+                onPlaying={() => markFeedLive("local")}
+                onWaiting={() => markFeedWaiting("local")}
+                onError={() => {
+                  setWebcamActive(false)
+                  setWebcamError(true)
+                  markFeedUnavailable("local")
+                }}
               />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center bg-black/80 p-3 text-center">
-                <Camera className="size-8 text-white/30 mb-2 animate-pulse" />
+                <Camera className="size-8 text-white/30 mb-2" />
                 <span className="font-mono text-[10px] text-white/70">
                   {webcamError ? "Webcam access denied or unavailable" : "Connecting to Local Camera..."}
                 </span>
@@ -171,12 +215,15 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
               muted
               playsInline
               className="w-full h-full object-cover"
+              onPlaying={() => markFeedLive(activeChannel)}
+              onWaiting={() => markFeedWaiting(activeChannel)}
+              onError={() => markFeedUnavailable(activeChannel)}
             />
           )}
 
           {/* Clean live indicator overlay */}
           <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/75 border border-white/10 text-[9px] font-mono text-zinc-300 flex items-center gap-1.5 backdrop-blur-md">
-            <span className="size-1.5 rounded-full bg-[#e02e24] animate-pulse" />
+            <span className={cn("size-1.5 rounded-full", feedLive ? "bg-[#e02e24] animate-pulse" : "bg-white/30")} />
             <span className="font-semibold">{activeChannel === "local" ? "LOCAL CAM" : activeChannel.toUpperCase()}</span>
           </div>
 
@@ -191,7 +238,7 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                onClick={() => setActiveChannel("local")}
+                onClick={() => selectChannel("local")}
                 className={cn(
                   "px-2 py-0.5 rounded text-[9px] font-mono transition-colors cursor-pointer",
                   activeChannel === "local"
@@ -203,7 +250,7 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setActiveChannel("iss")}
+                onClick={() => selectChannel("iss")}
                 className={cn(
                   "px-2 py-0.5 rounded text-[9px] font-mono transition-colors cursor-pointer",
                   activeChannel === "iss"
@@ -215,7 +262,7 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setActiveChannel("shibuya")}
+                onClick={() => selectChannel("shibuya")}
                 className={cn(
                   "px-2 py-0.5 rounded text-[9px] font-mono transition-colors cursor-pointer",
                   activeChannel === "shibuya"
@@ -227,8 +274,8 @@ export const CameraPiPCard: React.FC<CameraPiPCardProps> = ({
               </button>
             </div>
 
-            <span className="font-mono text-[9px] text-red-400 animate-pulse font-medium">
-              ● LIVE
+            <span className={cn("font-mono text-[9px] font-medium", feedLive ? "text-red-400" : "text-white/45")}>
+              ● {feedStatus}
             </span>
           </div>
         </div>

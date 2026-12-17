@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useImperativeHandle, forwardRef } from "react";
 import Lenis, { ScrollEventData } from "@/lib/lenis";
+import { useAppMotion } from "@/components/motion/useAppMotion";
 
 export interface SmoothScrollContextValue {
   lenis: Lenis | null;
@@ -35,15 +36,17 @@ export const SmoothScroll = forwardRef<SmoothScrollHandle, SmoothScrollProps>(({
 }, ref) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
+  const [lenis, setLenis] = useState<Lenis | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const { reduced } = useAppMotion();
 
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
-
-    // Check prefers-reduced-motion per Constitution
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion) return;
+    if (!el || reduced) {
+      lenisRef.current = null;
+      setLenis(null);
+      return;
+    }
 
     const lenis = new Lenis({
       wrapper: el,
@@ -53,6 +56,7 @@ export const SmoothScroll = forwardRef<SmoothScrollHandle, SmoothScrollProps>(({
     });
 
     lenisRef.current = lenis;
+    setLenis(lenis);
 
     const unbind = lenis.on("scroll", (data: ScrollEventData) => {
       setScrollProgress(data.progress);
@@ -62,8 +66,9 @@ export const SmoothScroll = forwardRef<SmoothScrollHandle, SmoothScrollProps>(({
       unbind();
       lenis.destroy();
       lenisRef.current = null;
+      setLenis(null);
     };
-  }, []);
+  }, [reduced]);
 
   const scrollTo = (target: number | HTMLElement, options?: { immediate?: boolean }) => {
     if (lenisRef.current) {
@@ -99,9 +104,10 @@ export const SmoothScroll = forwardRef<SmoothScrollHandle, SmoothScrollProps>(({
   }));
 
   return (
-    <SmoothScrollContext.Provider value={{ lenis: lenisRef.current, scrollTo, scrollProgress }}>
+    <SmoothScrollContext.Provider value={{ lenis, scrollTo, scrollProgress }}>
       <div
         ref={containerRef}
+        data-scroll-mode={lenis ? "smooth" : "native"}
         className={`relative overflow-y-auto [scroll-behavior:auto] ${showScrollbar ? "smooth-scroll-visible" : ""} ${className}`}
       >
         {children}

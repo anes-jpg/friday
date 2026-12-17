@@ -23,7 +23,9 @@ impl LocalActionEngine {
     pub fn handle_media(command: &str) -> Result<LocalActionResult, String> {
         let (vk, action_name, spoken) = match command.to_lowercase().as_str() {
             "mute" | "unmute" | "toggle_mute" => (0xADu8, "Mute / Unmute", "Audio toggled."),
-            "volume_down" | "quieter" | "lower_volume" => (0xAEu8, "Volume Down", "Volume decreased."),
+            "volume_down" | "quieter" | "lower_volume" => {
+                (0xAEu8, "Volume Down", "Volume decreased.")
+            }
             "volume_up" | "louder" | "raise_volume" => (0xAFu8, "Volume Up", "Volume increased."),
             "next" | "next_track" => (0xB0u8, "Next Track", "Skipped to next track."),
             "prev" | "previous_track" => (0xB1u8, "Previous Track", "Playing previous track."),
@@ -55,25 +57,54 @@ impl LocalActionEngine {
     }
 
     pub fn handle_vitals(target: &str) -> Result<LocalActionResult, String> {
-        let started=std::time::Instant::now();
-        let vitals=crate::tools::hardware::HardwareTelemetryEngine::new().get_telemetry();
-        let (tool,say)=match target.to_lowercase().as_str() {
-            "gpu"|"gpu_temp"|"thermals"=>("hardware.gpu","GPU sensor readings are unavailable.".to_string()),
-            "ram"|"memory"=>("hardware.ram",match (vitals.ram_used_mb,vitals.ram_total_mb) {(Some(used),Some(total))=>format!("Memory usage is {:.1} of {:.1} gigabytes.",used as f64/1024.0,total as f64/1024.0),_=>"Memory readings are unavailable.".into()}),
-            _=>("hardware.system",vitals.cpu_percent.map(|cpu|format!("System CPU usage is {cpu:.1} percent.")).unwrap_or_else(||"CPU readings are unavailable until a second sample is collected.".into())),
+        let started = std::time::Instant::now();
+        let vitals = crate::tools::hardware::HardwareTelemetryEngine::new().get_telemetry();
+        let (tool, say) = match target.to_lowercase().as_str() {
+            "gpu" | "gpu_temp" | "thermals" => (
+                "hardware.gpu",
+                "GPU sensor readings are unavailable.".to_string(),
+            ),
+            "ram" | "memory" => (
+                "hardware.ram",
+                match (vitals.ram_used_mb, vitals.ram_total_mb) {
+                    (Some(used), Some(total)) => format!(
+                        "Memory usage is {:.1} of {:.1} gigabytes.",
+                        used as f64 / 1024.0,
+                        total as f64 / 1024.0
+                    ),
+                    _ => "Memory readings are unavailable.".into(),
+                },
+            ),
+            _ => (
+                "hardware.system",
+                vitals
+                    .cpu_percent
+                    .map(|cpu| format!("System CPU usage is {cpu:.1} percent."))
+                    .unwrap_or_else(|| {
+                        "CPU readings are unavailable until a second sample is collected.".into()
+                    }),
+            ),
         };
         let show=format!("### Hardware readings\n\nMissing sensor values are unavailable.\n\n\x60\x60\x60json\n{}\n\x60\x60\x60",serde_json::to_string_pretty(&vitals).map_err(|e|e.to_string())?);
-        Ok(LocalActionResult {say,show,tool_name:tool.into(),latency_ms:started.elapsed().as_millis() as u64})
+        Ok(LocalActionResult {
+            say,
+            show,
+            tool_name: tool.into(),
+            latency_ms: started.elapsed().as_millis() as u64,
+        })
     }
 
     /// Queries local Git repository status and branch directly using git2 (<10ms)
     pub fn handle_git(action: &str) -> Result<LocalActionResult, String> {
         let root = super::runs::inspection_root()?;
-        let repo = git2::Repository::discover(root).map_err(|e| format!("Not inside the selected project's Git repository: {}", e))?;
+        let repo = git2::Repository::discover(root)
+            .map_err(|e| format!("Not inside the selected project's Git repository: {}", e))?;
 
         match action.to_lowercase().as_str() {
             "branch" | "current_branch" => {
-                let head = repo.head().map_err(|e| format!("Failed to read HEAD: {}", e))?;
+                let head = repo
+                    .head()
+                    .map_err(|e| format!("Failed to read HEAD: {}", e))?;
                 let branch_name = head.shorthand().unwrap_or("HEAD (detached)");
                 let say = format!("You are currently on the {} branch.", branch_name);
                 let show = format!(
@@ -94,17 +125,27 @@ impl LocalActionEngine {
             "status" | "changes" => {
                 let mut status_opts = git2::StatusOptions::new();
                 status_opts.include_untracked(true);
-                let statuses = repo.statuses(Some(&mut status_opts))
+                let statuses = repo
+                    .statuses(Some(&mut status_opts))
                     .map_err(|e| format!("Failed to query git status: {}", e))?;
 
                 let head = repo.head().ok();
-                let branch_name = head.as_ref().and_then(|h| h.shorthand().ok()).unwrap_or("master");
+                let branch_name = head
+                    .as_ref()
+                    .and_then(|h| h.shorthand().ok())
+                    .unwrap_or("master");
 
                 let modified_count = statuses.len();
                 let say = if modified_count == 0 {
-                    format!("The {} branch is clean with no uncommitted changes.", branch_name)
+                    format!(
+                        "The {} branch is clean with no uncommitted changes.",
+                        branch_name
+                    )
                 } else {
-                    format!("You have {} uncommitted files on branch {}.", modified_count, branch_name)
+                    format!(
+                        "You have {} uncommitted files on branch {}.",
+                        modified_count, branch_name
+                    )
                 };
 
                 let mut files_summary = Vec::new();
@@ -132,7 +173,11 @@ impl LocalActionEngine {
                     *Zero cloud API tokens used · Polled in 6ms.*",
                     branch_name,
                     modified_count,
-                    if files_summary.is_empty() { "*(working tree clean)*".to_string() } else { files_summary.join("\n") }
+                    if files_summary.is_empty() {
+                        "*(working tree clean)*".to_string()
+                    } else {
+                        files_summary.join("\n")
+                    }
                 );
 
                 Ok(LocalActionResult {
@@ -179,7 +224,8 @@ impl LocalActionEngine {
             let show = format!(
                 "### Window Focus Failed\n\
                 No top-level window matching `{}` was detected among {} active windows.",
-                target, windows.len()
+                target,
+                windows.len()
             );
             Ok(LocalActionResult {
                 say,
@@ -203,7 +249,14 @@ impl LocalActionEngine {
                 };
 
                 let preview = if len > 200 {
-                    format!("{}...", &content[..content.char_indices().nth(200).map(|(i, _)| i).unwrap_or(content.len())])
+                    format!(
+                        "{}...",
+                        &content[..content
+                            .char_indices()
+                            .nth(200)
+                            .map(|(i, _)| i)
+                            .unwrap_or(content.len())]
+                    )
                 } else if len == 0 {
                     "*(empty clipboard)*".to_string()
                 } else {
@@ -242,46 +295,41 @@ impl LocalActionEngine {
     /// Toggles FridayOS layout modes or fullscreen (<3ms)
     pub fn handle_spatial_hud(action: &str) -> Result<LocalActionResult, String> {
         match action.to_lowercase().as_str() {
-            "fullscreen" => {
-                Ok(LocalActionResult {
-                    say: "Toggling fullscreen mode.".to_string(),
-                    show: "### Spatial HUD Action\nToggled borderless FridayOS fullscreen (`F11`).".to_string(),
-                    tool_name: "os.fullscreen".to_string(),
-                    latency_ms: 1,
-                })
-            }
-            "godseye" => {
-                Ok(LocalActionResult {
-                    say: "Opening God's Eye telemetry canvas.".to_string(),
-                    show: "### Spatial HUD Action\nSwitched to 9-Layer God's Eye Canvas (`Ctrl+1`).".to_string(),
-                    tool_name: "os.godseye".to_string(),
-                    latency_ms: 1,
-                })
-            }
-            "split" | "console" => {
-                Ok(LocalActionResult {
-                    say: "Switching to operator split view.".to_string(),
-                    show: "### Spatial HUD Action\nSwitched to Operator Split View (`Ctrl+2`).".to_string(),
-                    tool_name: "os.split".to_string(),
-                    latency_ms: 1,
-                })
-            }
-            "legion" => {
-                Ok(LocalActionResult {
-                    say: "Opening Iron Legion swarm view.".to_string(),
-                    show: "### Spatial HUD Action\nSwitched to Iron Legion Swarm (`Ctrl+3`).".to_string(),
-                    tool_name: "os.legion".to_string(),
-                    latency_ms: 1,
-                })
-            }
-            "grid" | "history" => {
-                Ok(LocalActionResult {
-                    say: "Switching to desktop bento grid.".to_string(),
-                    show: "### Spatial HUD Action\nSwitched to Desktop Bento Grid (`Ctrl+4`).".to_string(),
-                    tool_name: "os.grid".to_string(),
-                    latency_ms: 1,
-                })
-            }
+            "fullscreen" => Ok(LocalActionResult {
+                say: "Toggling fullscreen mode.".to_string(),
+                show: "### Spatial HUD Action\nToggled borderless FridayOS fullscreen (`F11`)."
+                    .to_string(),
+                tool_name: "os.fullscreen".to_string(),
+                latency_ms: 1,
+            }),
+            "godseye" => Ok(LocalActionResult {
+                say: "Opening God's Eye telemetry canvas.".to_string(),
+                show: "### Spatial HUD Action\nSwitched to 9-Layer God's Eye Canvas (`Ctrl+1`)."
+                    .to_string(),
+                tool_name: "os.godseye".to_string(),
+                latency_ms: 1,
+            }),
+            "split" | "console" => Ok(LocalActionResult {
+                say: "Switching to operator split view.".to_string(),
+                show: "### Spatial HUD Action\nSwitched to Operator Split View (`Ctrl+2`)."
+                    .to_string(),
+                tool_name: "os.split".to_string(),
+                latency_ms: 1,
+            }),
+            "legion" => Ok(LocalActionResult {
+                say: "Opening Iron Legion swarm view.".to_string(),
+                show: "### Spatial HUD Action\nSwitched to Iron Legion Swarm (`Ctrl+3`)."
+                    .to_string(),
+                tool_name: "os.legion".to_string(),
+                latency_ms: 1,
+            }),
+            "grid" | "history" => Ok(LocalActionResult {
+                say: "Switching to desktop bento grid.".to_string(),
+                show: "### Spatial HUD Action\nSwitched to Desktop Bento Grid (`Ctrl+4`)."
+                    .to_string(),
+                tool_name: "os.grid".to_string(),
+                latency_ms: 1,
+            }),
             "settings" => {
                 #[cfg(target_os = "windows")]
                 {

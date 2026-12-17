@@ -20,7 +20,7 @@ export function WorkspaceSnapshots() {
   }, [])
   useEffect(() => { setName(""); setError("") }, [projectId, root])
   return <>
-    <Button variant="ghost" size="sm" type="button" className="workspace-snapshots-button" aria-label="Workspace snapshots" onDoubleClick={event => event.stopPropagation()} onClick={() => setOpen(true)}><Bookmark aria-hidden="true" /><span>Snapshots</span></Button>
+    <Button variant="ghost" size="sm" type="button" className="workspace-snapshots-button" aria-label="Workspace snapshots" title="Workspace snapshots" onDoubleClick={event => event.stopPropagation()} onClick={() => setOpen(true)}><Bookmark aria-hidden="true" /><span>Snapshots</span></Button>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="workspace-snapshots-dialog"><DialogHeader><DialogTitle>Workspace snapshots</DialogTitle><DialogDescription>Save the pane layout, open-tab positions and selected skills for {project?.name || "your personal workspace"}. Restore rearranges tabs that are still open and preserves every current draft.</DialogDescription></DialogHeader>
       <form className="workspace-snapshots-form" onSubmit={event => { event.preventDefault(); setError(""); try { useWorkbench.getState().saveSnapshot(name, projectId, root); setName("") } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) } }}>
         <Input aria-label="Snapshot name" maxLength={80} placeholder="Name this layout…" value={name} onChange={event => setName(event.target.value)} />

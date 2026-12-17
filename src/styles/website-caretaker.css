@@ -12,4 +12,4 @@
 .website-caretaker input,.website-caretaker button,.website-caretaker [data-slot=select-trigger]{border-radius:8px;transition-property:transform,opacity;transition-duration:160ms;transition-timing-function:cubic-bezier(.22,1,.36,1)}
 @container caretaker (max-width:560px){.caretaker-schedule-fields{grid-template-columns:1fr}.caretaker-report-heading{flex-direction:column}.caretaker-check{grid-template-columns:minmax(0,1fr) 48px 64px;padding:8px}}
 @media(max-width:600px){.website-caretaker{padding:16px}}
-@media(prefers-reduced-motion:reduce){.website-caretaker input,.website-caretaker button,.website-caretaker [data-slot=select-trigger]{transition-duration:0ms}}
+@media(prefers-reduced-motion:reduce){:root:not(.full-motion) .website-caretaker input,:root:not(.full-motion) .website-caretaker button,:root:not(.full-motion) .website-caretaker [data-slot=select-trigger]{transition-duration:0ms}}

@@ -141,11 +141,18 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
   }, [program, code])
 
   // Copy code to clipboard
-  const handleCopyCode = useCallback(() => {
-    navigator.clipboard.writeText(code).then(() => {
+  const handleCopyCode = useCallback(async () => {
+    setCopyError("")
+    setActionStatus("")
+    setCopied(false)
+    try {
+      await navigator.clipboard.writeText(code)
       setCopied(true)
+      setActionStatus("Source code copied to clipboard.")
       setTimeout(() => setCopied(false), 1500)
-    }).catch(() => setCopyError("Could not copy. Open the source and select the text to copy it."))
+    } catch {
+      setCopyError("Could not copy. Open the source and select the text to copy it.")
+    }
   }, [code])
 
   /**
@@ -574,7 +581,7 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
               </div>
             )
           }
-          return <TextPrimitive key={indexKey} content={String(content || "")} />
+          return <TextPrimitive key={indexKey} content={String(content ?? "")} />
         }
 
         // Typography: Badge
@@ -953,14 +960,14 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
   )
 
   return (
-    <div className={`my-3.5 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-md overflow-hidden shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] ${className}`}>
+    <div className={`min-w-0 my-3.5 rounded-2xl border border-white/10 bg-black/40 backdrop-blur-md overflow-hidden shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] ${className}`}>
       {/* Intelligent UI Banner & Operator Chrome (One-Signal Law: Neutral chrome without decorative signal accent) */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-black/30 dark:bg-black/50 border-b border-black/10 dark:border-white/[0.08]">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-black/30 dark:bg-black/50 border-b border-black/10 dark:border-white/[0.08]">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <div className="flex items-center justify-center p-1 rounded-md bg-white/5 text-[hsl(var(--muted))] border border-white/10">
             <Sparkles className="size-3" />
           </div>
-          <span className="font-mono text-[11px] font-semibold tracking-wider uppercase text-[hsl(var(--ink))]">
+          <span className="whitespace-nowrap font-mono text-[11px] font-semibold tracking-wider uppercase text-[hsl(var(--ink))]">
             INTELLIGENT UI
           </span>
           <span className="text-[hsl(var(--muted))] text-[10px]">·</span>
@@ -970,15 +977,15 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
         </div>
 
         {/* Action controls */}
-        <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="ghost" onClick={() => openIntelligentSurface(code)}>Open beside chat</Button>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <Button className="shrink-0" size="sm" variant="ghost" onClick={() => openIntelligentSurface(code)}>Open beside chat</Button>
           {program.stateVariables.size > 0 && (
             <button
               type="button"
               onClick={resetState}
               title="Reset state values"
               aria-label="Reset state values"
-              className="px-2 py-1 rounded text-[10px] font-mono border border-black/10 dark:border-white/10 bg-black/20 text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] cursor-pointer flex items-center gap-1"
+              className="shrink-0 px-2 py-1 rounded text-[10px] font-mono border border-black/10 dark:border-white/10 bg-black/20 text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] cursor-pointer flex items-center gap-1"
             >
               <RotateCcw className="size-2.5" />
               <span>Reset</span>
@@ -990,7 +997,7 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
             onClick={handleCopyCode}
             title="Copy OpenUI source code"
             aria-label="Copy OpenUI code"
-            className="px-2 py-1 rounded text-[10px] font-mono border border-black/10 dark:border-white/10 bg-black/20 text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] cursor-pointer flex items-center gap-1"
+            className="shrink-0 px-2 py-1 rounded text-[10px] font-mono border border-black/10 dark:border-white/10 bg-black/20 text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] cursor-pointer flex items-center gap-1"
           >
             {copied ? <Check className="size-2.5 text-[hsl(var(--success))]" /> : <Copy className="size-2.5" />}
             <span>{copied ? "Copied" : "Copy Code"}</span>
@@ -1001,7 +1008,7 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
             onClick={() => setShowRawCode(!showRawCode)}
             title="Toggle OpenUI Lang source view"
             aria-label="Toggle raw source code"
-            className={`px-2 py-1 rounded-lg text-[10px] font-mono border cursor-pointer flex items-center gap-1 ${
+            className={`shrink-0 px-2 py-1 rounded-lg text-[10px] font-mono border cursor-pointer flex items-center gap-1 ${
               showRawCode
                 ? "bg-white/10 text-[hsl(var(--ink))] border-white/20"
                 : "border-black/10 dark:border-white/10 bg-black/20 text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))]"
@@ -1029,7 +1036,7 @@ const IntelligentUIContent: React.FC<IntelligentUIRendererProps> = ({
       )}
 
       {/* Interactive Render Surface */}
-      <div className="p-4 md:p-5">
+      <div className="min-w-0 p-4 md:p-5">
         {program.rootNode ? (
           renderNode(program.rootNode, "ui-root")
         ) : (

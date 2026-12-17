@@ -1,7 +1,7 @@
-import {beforeEach,describe,expect,it,vi} from "vitest"
+import {afterEach,beforeEach,describe,expect,it,vi} from "vitest"
 import {strToU8,zipSync} from "fflate"
 import {newCreative,type CreativeDocument} from "../src/lib/creative/schema"
-import {useCreative} from "../src/lib/creative/store"
+import {useCreative,type CreativeTemporaryOptions} from "../src/lib/creative/store"
 import {listCreative,saveCreative,putAsset,writeCreativeDraft} from "../src/lib/creative/storage"
 vi.mock("../src/lib/creative/storage",()=>({listCreative:vi.fn(async()=>[]),saveCreative:vi.fn(),putAsset:vi.fn(),readCreativeDraft:vi.fn(async()=>null),writeCreativeDraft:vi.fn(async()=>undefined)}))
 beforeEach(async()=>{
@@ -10,9 +10,13 @@ beforeEach(async()=>{
   vi.mocked(putAsset).mockReset().mockResolvedValue(undefined)
   vi.mocked(listCreative).mockReset().mockResolvedValue([])
   const document=newCreative("Origin","one")
-  useCreative.setState({document,documents:[],ready:true,dirty:true,busy:false,importing:false,reloading:false,activation:0,view:"nodes",error:null,past:[],future:[]})
+  useCreative.setState({document,documents:[],ready:true,dirty:true,busy:false,importing:false,reloading:false,activation:0,view:"nodes",error:null,past:[],future:[],workflowLocked:false,temporary:null})
   await vi.waitFor(()=>expect(writeCreativeDraft).toHaveBeenLastCalledWith(document))
   vi.clearAllMocks()
+})
+afterEach(async()=>{
+  const state=useCreative.getState()
+  if(state.temporary)await state.closeTemporary(state.temporary.id)
 })
 
 function deferred<T>() {
@@ -282,5 +286,208 @@ describe("creative save and import ownership",()=>{
     expect(useCreative.getState().document).toBe(owner.document)
     expect(listCreative).not.toHaveBeenCalled()
     expect(useCreative.getState().dirty).toBe(true)
+  })
+})
+
+describe("temporary chat artifact editing",()=>{
+  function options(onSave:CreativeTemporaryOptions["onSave"]=vi.fn(async()=>undefined)):CreativeTemporaryOptions {
+    return {artifactId:crypto.randomUUID(),document:newCreative("Chat artifact"),view:"web",onSave}
+  }
+  function owner() {
+    const state=useCreative.getState()
+    return {document:state.document,activation:state.activation}
+  }
+  it("restores the exact prior draft, history, view and error with a fresh activation",async()=>{
+    useCreative.getState().edit(document=>({...document,name:"First workspace edit"}))
+    useCreative.getState().edit(document=>({...document,name:"Second workspace edit"}))
+    useCreative.getState().undo()
+    useCreative.setState({view:"scene",error:"Workspace warning"})
+    const before=useCreative.getState(),onSave=vi.fn(async(_document:CreativeDocument)=>undefined),input=options(onSave)
+    const session=before.openTemporary(input,owner())
+    expect(useCreative.getState()).toMatchObject({temporary:{id:session,artifactId:input.artifactId},view:"web",dirty:false,past:[],future:[],error:null,activation:before.activation+1})
+    expect(useCreative.getState().document).not.toBe(input.document)
+    input.document.web.title="Mutated caller input"
+    expect(useCreative.getState().document?.web.title).toBe("Chat artifact")
+    useCreative.getState().edit(document=>({...document,name:"Edited in chat"}))
+    const temporary=useCreative.getState().document
+    const closed=await useCreative.getState().closeTemporary(session)
+    expect(closed).toBe(temporary)
+    expect(onSave).toHaveBeenCalledWith(temporary)
+    expect(onSave.mock.calls[0][0]).not.toBe(temporary)
+    const after=useCreative.getState()
+    expect(after.document).toBe(before.document)
+    expect(after.past).toBe(before.past);expect(after.future).toBe(before.future)
+    expect(after.documents).toBe(before.documents)
+    expect(after).toMatchObject({dirty:before.dirty,view:before.view,error:before.error,activation:before.activation+2,temporary:null,busy:false})
+    expect(saveCreative).not.toHaveBeenCalled()
+  })
+  it("saves through the chat callback without promoting the artifact or touching recovery",async()=>{
+    const onSave=vi.fn(async(document:CreativeDocument)=>{document.name="Callback-owned copy"})
+    const origin=useCreative.getState(),session=origin.openTemporary(options(onSave),owner())
+    useCreative.getState().edit(document=>({...document,name:"Keep this chat edit"}))
+    const snapshot=useCreative.getState().document
+    await useCreative.getState().save()
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(useCreative.getState().document).toBe(snapshot)
+    expect(useCreative.getState().document?.name).toBe("Keep this chat edit")
+    expect(useCreative.getState()).toMatchObject({dirty:false,busy:false,documents:origin.documents})
+    expect(saveCreative).not.toHaveBeenCalled();expect(writeCreativeDraft).not.toHaveBeenCalled()
+    await useCreative.getState().closeTemporary(session)
+    expect(writeCreativeDraft).not.toHaveBeenCalled()
+    useCreative.getState().edit(document=>({...document,name:"Workspace editing resumed"}))
+    await vi.waitFor(()=>expect(writeCreativeDraft).toHaveBeenLastCalledWith(useCreative.getState().document))
+  })
+  it("preserves a clean global document and an empty Studio when closing",async()=>{
+    const global=cleanOrigin()
+    await vi.waitFor(()=>expect(writeCreativeDraft).toHaveBeenLastCalledWith(null))
+    vi.clearAllMocks()
+    const first=useCreative.getState().openTemporary(options(),owner())
+    await useCreative.getState().closeTemporary(first)
+    expect(useCreative.getState()).toMatchObject({document:global,dirty:false,temporary:null})
+    expect(writeCreativeDraft).not.toHaveBeenCalled()
+    useCreative.setState({document:null,documents:[],past:[],future:[],dirty:false})
+    const empty=useCreative.getState(),second=empty.openTemporary(options(),owner())
+    await useCreative.getState().closeTemporary(second)
+    expect(useCreative.getState().document).toBeNull()
+    expect(useCreative.getState().past).toBe(empty.past)
+    expect(useCreative.getState()).toMatchObject({dirty:false,temporary:null,activation:empty.activation+2})
+  })
+  it("keeps newer temporary edits dirty when their previous checkpoint finishes",async()=>{
+    const pending=deferred<void>(),onSave=vi.fn(async()=>undefined).mockImplementationOnce(()=>pending.promise)
+    const session=useCreative.getState().openTemporary(options(onSave),owner())
+    useCreative.getState().edit(document=>({...document,name:"Submitted chat edit"}))
+    const submitted=useCreative.getState().document,save=useCreative.getState().save()
+    useCreative.getState().edit(document=>({...document,name:"Newer chat edit"}))
+    const newer=useCreative.getState()
+    pending.resolve(undefined);await save
+    expect(onSave).toHaveBeenCalledWith(submitted)
+    expect(useCreative.getState().document).toBe(newer.document)
+    expect(useCreative.getState().past).toBe(newer.past)
+    expect(useCreative.getState()).toMatchObject({dirty:true,busy:false,temporary:{id:session}})
+    expect(saveCreative).not.toHaveBeenCalled()
+  })
+  it("retains the editor after a failed close checkpoint and permits retry",async()=>{
+    const onSave=vi.fn(async()=>undefined).mockRejectedValueOnce(new Error("Chat storage is full"))
+    const origin=useCreative.getState().document,session=useCreative.getState().openTemporary(options(onSave),owner())
+    useCreative.getState().edit(document=>({...document,name:"Recoverable chat edit"}))
+    const temporary=useCreative.getState()
+    await expect(temporary.closeTemporary(session)).rejects.toThrow("Chat storage is full")
+    expect(useCreative.getState().document).toBe(temporary.document)
+    expect(useCreative.getState().past).toBe(temporary.past)
+    expect(useCreative.getState()).toMatchObject({dirty:true,busy:false,temporary:{id:session},error:"Error: Chat storage is full"})
+    await useCreative.getState().closeTemporary(session)
+    expect(useCreative.getState().document).toBe(origin)
+    expect(useCreative.getState().temporary).toBeNull()
+  })
+  it("retains unsaved temporary edits when the toolbar save fails",async()=>{
+    const onSave=vi.fn(async()=>undefined).mockRejectedValueOnce(new Error("Chat checkpoint failed"))
+    const session=useCreative.getState().openTemporary(options(onSave),owner())
+    useCreative.getState().edit(document=>({...document,name:"Unsaved temporary edit"}))
+    const before=useCreative.getState()
+    await expect(before.save()).rejects.toThrow("Chat checkpoint failed")
+    expect(useCreative.getState().document).toBe(before.document)
+    expect(useCreative.getState().past).toBe(before.past)
+    expect(useCreative.getState()).toMatchObject({temporary:{id:session},dirty:true,busy:false,error:"Error: Chat checkpoint failed"})
+    expect(saveCreative).not.toHaveBeenCalled()
+  })
+  it("keeps the temporary editor open when it changes during its close checkpoint",async()=>{
+    const pending=deferred<void>(),onSave=vi.fn(async()=>undefined).mockImplementationOnce(()=>pending.promise)
+    const session=useCreative.getState().openTemporary(options(onSave),owner())
+    const closing=useCreative.getState().closeTemporary(session)
+    useCreative.getState().edit(document=>({...document,name:"Edit during close"}))
+    const newer=useCreative.getState()
+    pending.resolve(undefined)
+    await expect(closing).rejects.toThrow(/edited while closing/)
+    expect(useCreative.getState().document).toBe(newer.document)
+    expect(useCreative.getState().past).toBe(newer.past)
+    expect(useCreative.getState()).toMatchObject({temporary:{id:session},dirty:true,busy:false})
+    await useCreative.getState().closeTemporary(session)
+    expect(onSave).toHaveBeenLastCalledWith(newer.document)
+  })
+  it("serializes checkpoints and refuses stale or nested session operations",async()=>{
+    const pending=deferred<void>(),onSave=vi.fn(async()=>undefined).mockImplementationOnce(()=>pending.promise)
+    const session=useCreative.getState().openTemporary(options(onSave),owner())
+    expect(()=>useCreative.getState().openTemporary(options(),owner())).toThrow(/current Studio operation/)
+    await expect(useCreative.getState().closeTemporary("different-session")).rejects.toThrow(/no longer active/)
+    const saving=useCreative.getState().save()
+    await useCreative.getState().save()
+    await expect(useCreative.getState().closeTemporary(session)).rejects.toThrow(/current temporary editor operation/)
+    expect(onSave).toHaveBeenCalledTimes(1)
+    pending.resolve(undefined);await saving
+    await useCreative.getState().closeTemporary(session)
+    await expect(useCreative.getState().closeTemporary(session)).rejects.toThrow(/no longer active/)
+  })
+  it("rejects a checkpoint after activation ownership changes without changing the newer state",async()=>{
+    const pending=deferred<void>(),onSave=vi.fn(async()=>undefined).mockImplementationOnce(()=>pending.promise)
+    const session=useCreative.getState().openTemporary(options(onSave),owner()),active=useCreative.getState()
+    const saving=active.save(),replacement=newCreative("External replacement")
+    useCreative.setState({document:replacement,activation:active.activation+1,busy:false,error:"Keep newer state"})
+    pending.resolve(undefined)
+    await expect(saving).rejects.toThrow(/temporary editor changed while saving/)
+    expect(useCreative.getState()).toMatchObject({document:replacement,activation:active.activation+1,busy:false,error:"Keep newer state"})
+    // Restore the simulated external corruption only to release this test's session.
+    useCreative.setState({document:active.document,activation:active.activation,error:null})
+    await useCreative.getState().closeTemporary(session)
+  })
+  it("blocks Studio switching, hydration, import and reload during a temporary session",async()=>{
+    const global=cleanOrigin(),session=useCreative.getState().openTemporary(options(),owner())
+    expect(()=>useCreative.getState().open(global.id)).toThrow(/Close the temporary editor/)
+    expect(()=>useCreative.getState().create("Workspace replacement")).toThrow(/Close the temporary editor/)
+    await expect(useCreative.getState().hydrate()).rejects.toThrow(/Close the temporary editor/)
+    await expect(useCreative.getState().importProject(packageFile())).rejects.toThrow(/current Studio operation/)
+    await expect(useCreative.getState().reloadProject(currentOwner())).rejects.toThrow(/current Studio operation/)
+    expect(listCreative).not.toHaveBeenCalled();expect(putAsset).not.toHaveBeenCalled();expect(saveCreative).not.toHaveBeenCalled()
+    expect(useCreative.getState().temporary?.id).toBe(session)
+  })
+  it("rejects stale owners, invalid artifacts and unavailable Studio states before entry",()=>{
+    const expected=owner(),before=useCreative.getState()
+    useCreative.getState().edit(document=>({...document,name:"Changed since review"}))
+    expect(()=>useCreative.getState().openTemporary(options(),expected)).toThrow(/Studio draft changed/)
+    expect(()=>useCreative.getState().openTemporary({...options(),artifactId:" "},owner())).toThrow(/artifact is unavailable/)
+    expect(()=>useCreative.getState().openTemporary({...options(),document:{...options().document,name:""}},owner())).toThrow()
+    for(const blocked of [{ready:false},{busy:true},{workflowLocked:true},{importing:true},{reloading:true}]) {
+      const current=useCreative.getState();useCreative.setState(blocked)
+      expect(()=>useCreative.getState().openTemporary(options(),owner())).toThrow(/current Studio operation/)
+      useCreative.setState({ready:current.ready,busy:current.busy,workflowLocked:current.workflowLocked,importing:current.importing,reloading:current.reloading})
+    }
+    expect(useCreative.getState().temporary).toBeNull()
+    expect(useCreative.getState().activation).toBe(before.activation)
+  })
+  it("waits for hydration, package import and reload before entering a temporary editor",async()=>{
+    const global=cleanOrigin(),read=deferred<CreativeDocument[]>()
+    vi.mocked(listCreative).mockImplementationOnce(()=>read.promise)
+    const hydration=useCreative.getState().hydrate()
+    expect(()=>useCreative.getState().openTemporary(options(),owner())).toThrow(/current Studio operation/)
+    read.resolve([global]);await hydration
+    const imported=await delayedPackage()
+    expect(()=>useCreative.getState().openTemporary(options(),owner())).toThrow(/current Studio operation/)
+    imported.finish();await imported.importing
+    const reloadRead=deferred<CreativeDocument[]>(),current=useCreative.getState().document!
+    vi.mocked(listCreative).mockImplementationOnce(()=>reloadRead.promise)
+    const reloading=useCreative.getState().reloadProject(currentOwner())
+    expect(()=>useCreative.getState().openTemporary(options(),owner())).toThrow(/current Studio operation/)
+    reloadRead.resolve([current]);await reloading
+    const session=useCreative.getState().openTemporary(options(),owner())
+    await useCreative.getState().closeTemporary(session)
+  })
+  it("expires pre-session confirmations even after the original document is restored",async()=>{
+    const global=cleanOrigin(),expected=owner(),session=useCreative.getState().openTemporary(options(),owner())
+    await useCreative.getState().closeTemporary(session)
+    expect(useCreative.getState().document).toBe(global)
+    expect(()=>useCreative.getState().openTemporary(options(),expected)).toThrow(/Studio draft changed/)
+    await expect(useCreative.getState().reloadProject({document:global,activation:expected.activation})).rejects.toThrow(/draft changed/)
+    expect(listCreative).not.toHaveBeenCalled()
+  })
+  it("does not attach late media to the restored workspace or a temporary replacement",async()=>{
+    cleanOrigin()
+    const globalWrite=deferred<void>();vi.mocked(putAsset).mockImplementationOnce(()=>globalWrite.promise)
+    const globalMedia=useCreative.getState().addAsset(new File(["global"],"Global.png",{type:"image/png"}))
+    const session=useCreative.getState().openTemporary(options(),owner())
+    globalWrite.resolve(undefined);await expect(globalMedia).rejects.toThrow(/Project changed/)
+    const temporaryWrite=deferred<void>();vi.mocked(putAsset).mockImplementationOnce(()=>temporaryWrite.promise)
+    const temporaryMedia=useCreative.getState().addAsset(new File(["temporary"],"Temporary.png",{type:"image/png"}))
+    await useCreative.getState().closeTemporary(session)
+    temporaryWrite.resolve(undefined);await expect(temporaryMedia).rejects.toThrow(/Project changed/)
+    expect(useCreative.getState().document?.assets).toHaveLength(0)
   })
 })

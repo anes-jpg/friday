@@ -455,6 +455,33 @@ export interface SolidColor { hex: string; alpha: number }
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const hex2 = (n: number) => Math.round(clamp(n, 0, 255)).toString(16).padStart(2, "0")
 
+export interface PickerHSV { hue: number; saturation: number; brightness: number }
+
+// Keep the original precision between edits. Rounding each channel to a percent
+// would silently change the board color when opening and applying the picker.
+export function hexToPicker(hex: string, previousHue = 0): PickerHSV {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) throw new Error("Expected a six-digit hex color.")
+  const [r, g, b] = [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16))
+  const high = Math.max(r, g, b), delta = high - Math.min(r, g, b)
+  const sector = !delta ? 0 : high === r ? (g - b) / delta : high === g ? (b - r) / delta + 2 : (r - g) / delta + 4
+  return {
+    hue: delta ? (sector * 60 + 360) % 360 : previousHue,
+    saturation: high ? delta / high * 100 : 0,
+    brightness: high / 255 * 100,
+  }
+}
+
+export function pickerToHex({ hue, saturation, brightness }: PickerHSV): string {
+  const value = clamp(brightness, 0, 100) / 100
+  const chroma = value * clamp(saturation, 0, 100) / 100
+  const sector = clamp(hue, 0, 360) / 60
+  const channel = (offset: number) => {
+    const k = (offset + sector) % 6
+    return hex2(255 * (value - chroma * clamp(Math.min(k, 4 - k), 0, 1)))
+  }
+  return "#" + channel(5) + channel(3) + channel(1)
+}
+
 export function parseColor(input: string | undefined | null): SolidColor | null {
   if (!input) return null
   const text = input.trim().toLowerCase()

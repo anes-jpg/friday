@@ -1,0 +1,24 @@
+{
+  "format": "friday-identity-study",
+  "version": 1,
+  "name": "Field Notes",
+  "rationale": "Second look: two opposing open frames hold one shared empty field. The 45-degree openings recur in the hand-constructed F and t terminals. Soft counters and deliberately unequal letter widths keep the studio human rather than technical. The symbol can become a framing device around culture and editorial content without turning into unrelated decoration.",
+  "provenance": {
+    "kind": "authored",
+    "source": "Original SVG symbol and Field Notes letter paths constructed by the FRIDAY Codex agent for this fictional 10 December 2026 study. Supporting Syne and Work Sans fonts are licensed originals and were not traced for the logo. Manually authored example, not autonomous engine generation or an approved client identity."
+  },
+  "variants": {
+    "primary": {
+      "background": "#F6F1E6",
+      "symbol": "primary-symbol.svg",
+      "wordmark": "primary-wordmark.svg",
+      "horizontalLockup": "primary-horizontal-lockup.svg"
+    },
+    "reverse": {
+      "background": "#292330",
+      "symbol": "reverse-symbol.svg",
+      "wordmark": "reverse-wordmark.svg",
+      "horizontalLockup": "reverse-horizontal-lockup.svg"
+    }
+  }
+}

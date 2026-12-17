@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { parseArgumentList, parseEnvironment, parseRegistry, registryConfig, useMcp } from "../src/lib/mcp"
+import { parseArgumentList, parseEnvironment, parseRegistry, registryArtworkUrl, registryConfig, useMcp } from "../src/lib/mcp"
 import { extensionCatalog } from "../src/lib/extension-catalog"
 import { extensionSchema } from "../src/lib/extensions"
 
@@ -8,6 +8,12 @@ describe("MCP marketplace", () => {
     const page = parseRegistry({ servers: [{ server: {name:"io.test/tools",title:"Toolbox",description:"Test",version:"2",remotes:[{type:"streamable-http",url:"https://example.test/mcp"}]} }],metadata:{nextCursor:"opaque:+/cursor"} })
     expect(page.cursor).toBe("opaque:+/cursor")
     expect(registryConfig(page.servers[0])).toMatchObject({name:"Toolbox",transport:"http",url:"https://example.test/mcp",source:"MCP Registry · io.test/tools",version:"2"})
+  })
+  it("uses publisher images only from HTTPS public hosts and rejects unsafe icon sources", () => {
+    const server = (src: string, mimeType = "image/png") => ({ name:"vendor/server", description:"Catalog item", version:"1", icons:[{src,mimeType}] })
+    expect(registryArtworkUrl(server("https://cdn.vendor.example/icon.png"))).toBe("https://cdn.vendor.example/icon.png")
+    for (const url of ["http://vendor.example/icon.png", "javascript:alert(1)", "data:image/png;base64,AAAA", "https://user:pass@vendor.example/icon.png", "https://localhost/icon.png", "https://127.0.0.1/icon.png", "https://192.168.1.2/icon.png", "https://[::1]/icon.png"]) expect(registryArtworkUrl(server(url))).toBeNull()
+    expect(registryArtworkUrl(server("https://vendor.example/icon.svg", "text/html"))).toBeNull()
   })
   it("never turns registry package metadata into an executable command", () => {
     const page = parseRegistry({servers:[{server:{name:"io.test/local",description:"Test",version:"1",packages:[{registryType:"npm",identifier:"untrusted-package",runtimeArguments:[{value:"--execute-something"}]}]}}],metadata:{}})

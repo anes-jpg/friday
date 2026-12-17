@@ -1,0 +1,123 @@
+.board-color-trigger {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--studio-well);
+  cursor: pointer;
+}
+.board-color-trigger .color-picker-chip { width: 30px; height: 30px; }
+.board-color-trigger:disabled { cursor: default; opacity: .5; }
+.board-color-trigger:is(:focus-visible, [data-state="open"]) { outline: 2px solid var(--color-acid); outline-offset: 1px; }
+
+/* This is a portal, outside the Studio theme container. */
+.board-color-picker[data-slot="popover-content"] {
+  --picker-well: #29292c;
+  --picker-edge: rgb(255 255 255 / .13);
+  --picker-secondary: #babac1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: min(328px, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
+  padding: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border: 1px solid var(--picker-edge);
+  border-radius: 24px;
+  background: #1b1b1e;
+  box-shadow: 0 20px 40px -15px rgb(0 0 0 / .6);
+  color: #f4f4f6;
+  font: 13px/1.4 var(--font-ui);
+  color-scheme: dark;
+  animation: none;
+}
+:is(.light, [data-theme="bright"], [data-theme="light"]) .board-color-picker[data-slot="popover-content"] {
+  --picker-well: #fff;
+  --picker-edge: rgb(17 19 33 / .15);
+  --picker-secondary: #575761;
+  background: #fff;
+  color: #1b1b1e;
+  color-scheme: light;
+  box-shadow: 0 20px 40px -15px rgb(19 22 36 / .24);
+}
+.board-color-picker :is(button, select, input[type="range"]):focus-visible,
+.board-color-fields label:focus-within { outline: 2px solid var(--color-acid); outline-offset: 2px; }
+.board-color-area { position: relative; aspect-ratio: 1.9; min-height: 96px; }
+.board-color-area > svg:first-child { display: block; position: absolute; inset: 0; border-radius: 16px; touch-action: none; cursor: crosshair; }
+.board-color-cursor { position: absolute; inset: 9px; width: calc(100% - 18px); height: calc(100% - 18px); overflow: visible; pointer-events: none; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .5)); }
+.board-color-sliders { display: flex; align-items: center; gap: 12px; }
+.board-color-sliders button { color: var(--picker-secondary); }
+.board-color-sliders button svg { width: 20px; height: 20px; }
+.board-color-tracks { flex: 1; min-width: 0; }
+.board-color-brightness { position: relative; }
+.board-color-brightness svg { position: absolute; top: 8px; height: 12px; border-radius: 999px; pointer-events: none; }
+.board-color-tracks input {
+  display: block;
+  position: relative;
+  width: 100%;
+  appearance: none;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  direction: ltr;
+  --spectrum: linear-gradient(to right, red, yellow, lime, cyan, blue, magenta, red);
+}
+.board-color-brightness input { --spectrum: transparent; }
+.board-color-tracks input::-webkit-slider-runnable-track { background: var(--spectrum); height: 12px; border-radius: 999px; }
+.board-color-tracks input::-moz-range-track { background: var(--spectrum); height: 12px; border-radius: 999px; }
+.board-color-tracks input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -3px; background: transparent; border: 3px solid white; border-radius: 50%; box-shadow: 0 1px 4px #0006; }
+.board-color-tracks input::-moz-range-thumb { width: 12px; height: 12px; background: transparent; border: 3px solid white; border-radius: 50%; box-shadow: 0 1px 4px #0006; }
+.board-color-fields { display: grid; grid-template-columns: minmax(104px, 1fr) repeat(2, minmax(0, .68fr)); gap: 8px; }
+.board-color-fields label, .board-color-collection select {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--picker-edge);
+  border-radius: 999px;
+  background: var(--picker-well);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .05);
+  color: var(--picker-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.board-color-fields input { width: 8ch; padding: 0; border: 0; background: transparent; color: inherit; font-family: var(--font-mono); }
+:root .board-color-fields input:focus-visible { outline: none !important; }
+.board-color-fields label:first-child { color: inherit; gap: 8px; }
+.board-color-fields label:has([aria-invalid="true"]) { border-color: var(--color-fail); }
+.board-color-fields input[type="number"] { appearance: textfield; width: 3.25ch; text-align: right; }
+.board-color-fields input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.board-color-fields .color-picker-chip { width: 20px; height: 20px; border-radius: 50%; }
+.board-color-picker [role="alert"] { font-size: 12px; margin: 0; }
+.board-color-collection { position: relative; }
+:root .board-color-collection select { width: 100%; padding-inline: 16px 36px; appearance: none; cursor: pointer; font-size: 13px; color: inherit; border-color: var(--picker-edge); }
+.board-color-collection svg { pointer-events: none; position: absolute; right: 12px; top: 10px; color: var(--picker-secondary); }
+.board-color-swatches { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); row-gap: 4px; }
+.board-color-swatches button { display: grid; place-items: center; height: 32px; border-radius: 8px; cursor: pointer; }
+.board-color-swatches .color-picker-chip { width: 22px; height: 22px; border-radius: 6px; border-color: rgb(0 0 0 / .12); }
+.board-color-swatches button:is(:hover, [aria-pressed="true"]) .color-picker-chip { outline: 2px solid currentColor; outline-offset: 2px; }
+.board-color-actions { display: flex; justify-content: end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--picker-edge); }
+.board-color-actions button { min-width: 80px; border-radius: 999px; font-size: 13px; }
+@media (max-width: 719px) {
+  [data-radix-popper-content-wrapper]:has(> .board-color-picker) {
+    position: fixed !important;
+    inset: auto 0 16px !important;
+    width: fit-content;
+    min-width: 0 !important;
+    margin-inline: auto;
+    transform: none !important;
+  }
+  .board-color-picker[data-slot="popover-content"] { max-height: calc(100dvh - 32px); }
+}
+@media (max-height: 620px) {
+  .board-color-area { aspect-ratio: auto; height: 100px; }
+  .board-color-picker[data-slot="popover-content"] { gap: 8px; }
+}

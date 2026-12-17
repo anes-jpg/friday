@@ -1,0 +1,11 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowUpRight, ArrowDown } from "lucide-react";
+import { WorkflowDemo } from "@/components/product/workflow-demo";
+export const metadata: Metadata = { title: "How it works", description: "Follow FRIDAY from Heard to Plan, Doing and Result. Explore an interactive example of reviewed desktop work." };
+export default function Workflow() {
+  return <main id="main"><section className="inner-hero wrap"><p className="eyebrow">The FRIDAY workflow</p><h1>Ask. Review.<br />Follow through.</h1><p>Work feels better when you can see where it is going.<br className="desktop-break" /> Follow one request, from the first words to a result you can keep.</p></section>
+    <section className="tour-section wrap" aria-label="Interactive workflow example"><WorkflowDemo /><div className="tour-explanation"><p className="eyebrow">A walkthrough, at your pace.</p><h2>Four stages.<br />One continuous thread.</h2><p>Select each stage or use Next step. This example explains the interface; it does not listen, read files or run a live model.</p><a className="text-link" href="/friday-product-brief.txt" download>Keep the product brief <ArrowDown size={17} /></a></div></section>
+    <section className="paper"><div className="wrap review-section"><div><p className="eyebrow">The right amount of review.</p><h2>Know what<br />you are approving.</h2></div><div className="review-levels"><article><span>01 / Low risk</span><h3>Follow the result.</h3><p>Low-risk actions can run directly, with a record of what happened.</p></article><article><span>02 / Review first</span><h3>Check the preview.</h3><p>Review the proposed change before a reversible action proceeds.</p></article><article><span>03 / Explicit confirmation</span><h3>Choose what runs.</h3><p>Consequential actions present their details and require an explicit confirmation.</p></article></div></div></section>
+    <section className="wrap workflow-end"><h2>The conversation is<br />only the beginning.</h2><p>Projects keep the brief, selected sources, local files and history together. Results stay connected to the work that created them.</p><Link className="button button-light" href="/#workspace">Explore the workspace <ArrowUpRight size={18} /></Link></section></main>;
+}

@@ -1,7 +1,16 @@
 import { create } from "zustand"
 import { z } from "zod"
 import { isDesktop, invokeCommand } from "./ipc"
-import { importBrowserWorkspace, nativeSave, nativeDelete, queueWorkspaceWrite, flushWorkspaceWrites } from "./workspace-native"
+import { durableWorkspaceWrite, importBrowserWorkspace, nativeSave, nativeDelete, queueWorkspaceWrite, flushWorkspaceWrites } from "./workspace-native"
+import { dshResultOriginSchema } from "./dsh-result-origin"
+
+export const projectIconIds = ["folder", "code", "research", "design", "clients", "website", "notes", "operations"] as const
+export const folderColorIds = ["auto", "slate", "cyan", "blue", "amber", "coral"] as const
+export type ProjectIconId = typeof projectIconIds[number]
+export type FolderColorId = typeof folderColorIds[number]
+export function defaultProjectIcon(kind: WorkspaceProject["kind"]): ProjectIconId {
+  return kind === "code" ? "code" : kind === "research" ? "research" : kind === "design" ? "design" : "folder"
+}
 
 const referenceLinkSchema = z.string().url().refine(value => {
   try { const url = new URL(value); return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password }
@@ -10,25 +19,26 @@ const referenceLinkSchema = z.string().url().refine(value => {
 const projectSchema = z.object({
   id: z.string(), name: z.string().trim().min(1).max(120), directive: z.string().default(""), rootPath: z.string().optional(),
   kind: z.enum(["code", "research", "design", "general"]).default("code"),
+  projectIcon: z.enum(projectIconIds).optional(), folderColor: z.enum(folderColorIds).optional(),
   status: z.enum(["active", "completed", "archived"]).default("active"), tags: z.array(z.string()).default([]),
   instructions: z.string().default(""), responseLanguage: z.string().trim().min(1).max(80).default("en"),
   contextLinks: z.array(referenceLinkSchema).default([]), providerId: z.string().default(""), expanded: z.boolean().default(true),
   framework: z.string().optional(), created_at: z.string(), updated_at: z.string(),
   threadId: z.string().optional(),
 })
-const itemSchema = z.object({
+export const itemSchema = z.object({
   id: z.string(), projectId: z.string().default(""), type: z.enum(["project", "task", "note", "goal", "milestone", "reminder"]),
   title: z.string().trim().min(1), description: z.string().optional(), status: z.enum(["todo", "in-progress", "done"]),
   priority: z.enum(["low", "medium", "high", "critical"]).optional(), dueDate: z.string().optional(), tag: z.string().optional(),
   sourceLinks: z.array(referenceLinkSchema).optional(),
   sourceIds: z.array(z.string()).optional(),
-  origin: z.object({ threadId: z.string(), messageId: z.string() }).optional(),
+  origin: z.object({ threadId: z.string(), messageId: z.string(), harness: dshResultOriginSchema.optional() }).optional(),
 })
 const workspaceSchema = z.object({ version: z.literal(2), projects: z.array(projectSchema), items: z.array(itemSchema), activeId: z.string().nullable() })
 export type WorkspaceProject = z.infer<typeof projectSchema>
 export type ProjectItem = z.infer<typeof itemSchema>
-export interface ProjectDraft { name: string; directive: string; rootPath: string; kind: WorkspaceProject["kind"]; instructions: string; responseLanguage: WorkspaceProject["responseLanguage"]; tags: string; contextLinks: string; providerId: string; expanded: boolean }
-export const emptyProjectDraft: ProjectDraft = { name: "", directive: "", rootPath: "", kind: "general", instructions: "", responseLanguage: "auto", tags: "", contextLinks: "", providerId: "", expanded: true }
+export interface ProjectDraft { name: string; directive: string; rootPath: string; kind: WorkspaceProject["kind"]; projectIcon: ProjectIconId; folderColor: FolderColorId; instructions: string; responseLanguage: WorkspaceProject["responseLanguage"]; tags: string; contextLinks: string; providerId: string; expanded: boolean }
+export const emptyProjectDraft: ProjectDraft = { name: "", directive: "", rootPath: "", kind: "general", projectIcon: "folder", folderColor: "auto", instructions: "", responseLanguage: "auto", tags: "", contextLinks: "", providerId: "", expanded: true }
 export function projectDraftIssue(draft: ProjectDraft): { field: keyof ProjectDraft; message: string } | undefined {
   if (!draft.name.trim()) return { field: "name", message: "Give your project a name." }
   if (draft.name.trim().length > 120) return { field: "name", message: "Use a project name of 120 characters or fewer." }
@@ -42,7 +52,7 @@ export function projectFromDraft(draft: ProjectDraft, existing?: WorkspaceProjec
   const error = projectDraftError(draft)
   if (error) throw new Error(error)
   return projectSchema.parse({ ...existing, id: existing?.id ?? crypto.randomUUID(), name: draft.name.trim(), directive: draft.directive.trim(), rootPath: draft.rootPath.trim() || undefined,
-    kind: draft.kind, instructions: draft.instructions.trim(), responseLanguage: draft.responseLanguage, providerId: draft.providerId, expanded: draft.expanded,
+    kind: draft.kind, projectIcon: draft.projectIcon, folderColor: draft.folderColor, instructions: draft.instructions.trim(), responseLanguage: draft.responseLanguage, providerId: draft.providerId, expanded: draft.expanded,
     tags: [...new Set(draft.tags.split(",").map(tag => tag.trim()).filter(Boolean))], contextLinks: draft.contextLinks.split("\n").map(line => line.trim()).filter(Boolean),
     created_at: existing?.created_at ?? new Date().toISOString(), updated_at: new Date().toISOString() })
 }
@@ -70,7 +80,7 @@ interface ProjectStore extends WorkspaceData {
   ready: boolean
   hydrate: (refresh?: boolean) => Promise<void>
   saveProject: (project: WorkspaceProject) => void
-  select: (id: string) => void
+  select: (id: string | null) => void
   saveItem: (item: ProjectItem) => void
   removeItem: (id: string) => void
   removeProject: (id: string) => void
@@ -101,7 +111,8 @@ export const useProjects = create<ProjectStore>((set, get) => {
       try {
         if (get().loadError) throw new Error(get().loadError || "Unreadable browser workspace")
         const snapshot = await importBrowserWorkspace(get().projects, get().items)
-        const parsed = workspaceSchema.parse({ version: 2, projects: snapshot.projects, items: snapshot.items, activeId: snapshot.activeId ?? get().activeId })
+        // A saved null explicitly selects Personal, even if a legacy browser copy still has a project.
+        const parsed = workspaceSchema.parse({ version: 2, projects: snapshot.projects, items: snapshot.items, activeId: snapshot.activeId === undefined ? get().activeId : snapshot.activeId })
         set({ ...parsed, ready: true, loadError: null })
       } catch (failure) { set({ loadError: failure instanceof Error ? failure.message : String(failure) }) }
     },
@@ -115,6 +126,42 @@ export const useProjects = create<ProjectStore>((set, get) => {
 
 export const flushProjects = flushWorkspaceWrites
 
+export async function createDurableProject(record: WorkspaceProject, startingTasks: ProjectItem[], ownsSetup: () => boolean) {
+  const project = projectSchema.parse(record)
+  const tasks = startingTasks.map(task => itemSchema.parse(task))
+  const ids = new Set([project.id])
+  if (!project.id.trim()) throw new Error("A workspace needs an ID.")
+  for (const task of tasks) {
+    if (task.projectId !== project.id || task.type !== "task" || task.status !== "todo" || !task.id.trim() || ids.has(task.id)) {
+      throw new Error("Check the starting tasks for this workspace.")
+    }
+    if (new TextEncoder().encode(task.title).length > 1000) throw new Error("Shorten the starting tasks. Each line can use up to 1,000 bytes.")
+    ids.add(task.id)
+  }
+  await durableWorkspaceWrite(async () => {
+    const before = useProjects.getState()
+    if (!before.ready || before.loadError) throw new Error(before.loadError || "Local workspace is still opening.")
+    if (!ownsSetup()) return
+    if (before.projects.some(value => value.id === project.id) || before.items.some(value => ids.has(value.id))) {
+      throw new Error("A workspace or task with this ID already exists.")
+    }
+    if (isDesktop) await invokeCommand<void>("workspace_create_project", { project, tasks })
+    const current = useProjects.getState()
+    const select = ownsSetup() && current.activeId === before.activeId && current.ready && !current.loadError
+    const updates = {
+      projects: [...current.projects.filter(value => value.id !== project.id), project],
+      items: [...current.items.filter(value => !ids.has(value.id)), ...tasks],
+      activeId: select ? project.id : current.activeId,
+    }
+    if (!isDesktop) writeWorkspace({ version: 2, ...updates })
+    useProjects.setState(updates)
+    if (isDesktop && !select) {
+      try { await invokeCommand("workspace_select", { id: current.activeId }) }
+      catch { useProjects.setState({ loadError: "Workspace saved. The previous selection could not be restored. Reopen FRIDAY to check the active workspace." }) }
+    }
+  })
+}
+
 /** Capture and answer actions publish to the store only after storage acknowledges the save. */
 export async function saveDurableItem(item: Omit<ProjectItem, "sourceIds"> & { sourceIds?: string[] }) {
   const parsed = itemSchema.parse(item)
@@ -122,7 +169,6 @@ export async function saveDurableItem(item: Omit<ProjectItem, "sourceIds"> & { s
   if (!state.ready || state.loadError) throw new Error(state.loadError || "Local workspace is still opening.")
   if (parsed.projectId && !state.projects.some(project => project.id === parsed.projectId)) throw new Error("Project no longer exists.")
   if (isDesktop) {
-    const { durableWorkspaceWrite } = await import("./workspace-native")
     await durableWorkspaceWrite(() => nativeSave("item", parsed))
     useProjects.setState(current => ({ items: [...current.items.filter(record => record.id !== parsed.id), parsed] }))
   } else useProjects.getState().saveItem(parsed)

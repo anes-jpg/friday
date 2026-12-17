@@ -437,7 +437,7 @@ export const DenseMonochromeHUD: React.FC<DenseMonochromeHUDProps> = ({
                 (h, idx) => (
                   <div
                     key={idx}
-                    className="flex-1 bg-white hover:bg-[var(--color-acid)] transition-all rounded-[1px]"
+                    className="flex-1 bg-white hover:bg-[var(--color-acid)] rounded-[1px]"
                     style={{ height: `${h}px` }}
                   />
                 )
@@ -525,7 +525,7 @@ export const DenseMonochromeHUD: React.FC<DenseMonochromeHUDProps> = ({
             ].map((feed, idx) => (
               <div
                 key={idx}
-                className="p-2.5 bg-black/60 border border-white/10 rounded hover:border-white/30 transition-all cursor-pointer group"
+                className="p-2.5 bg-black/60 border border-white/10 rounded hover:border-white/30 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer group"
               >
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="w-3.5 h-3.5 text-zinc-400 group-hover:text-[var(--color-acid)] transition-colors mt-0.5 shrink-0" />

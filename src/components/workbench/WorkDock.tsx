@@ -1,8 +1,10 @@
 import { useState } from "react"
+import { motion } from "motion/react"
 import { useQuery } from "@tanstack/react-query"
+import { useAppMotion } from "@/components/motion/useAppMotion"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
-import { Activity, Files, FileDiff, Terminal, X, ArrowRight } from "lucide-react"
+import { Activity, Files, FileDiff, Terminal, X, ArrowRight, BrainCircuit } from "lucide-react"
 import { AssistantTabList } from "./AssistantTabList"
 import { WorkspaceCard, WorkspaceCardHeader, WorkspaceCardContent } from "./WorkspaceCard"
 import { VoiceContract } from "@/components/voice/VoiceContract"
@@ -18,6 +20,8 @@ import { ToolCallCard } from "@/surfaces/console/ToolCallCard"
 import { RunHistoryView } from "@/surfaces/console/RunHistoryView"
 import type { RunRecord } from "@/lib/workspace-native"
 import { useExtensions } from "@/lib/extensions"
+import { HarnessPanel } from "./HarnessPanel"
+import { WorkContextInspector } from "@/components/memory/WorkContextInspector"
 
 function ContextPanel() {
   const packages = useExtensions(s => s.packages)
@@ -28,10 +32,14 @@ function ContextPanel() {
   const projectId = useDailyWork(s => s.contextProjectId)
   const projects = useProjects(s => s.projects)
   const project = projects.find(p => p.id === projectId)
+  const thread = useActiveThread()
+  const heard = useFriday(s => s.utterance.heard)
+  const query = heard || thread?.messages.filter(message => message.role === "user").at(-1)?.content || ""
   return <div className="wb-panel-stack"><h3>Next request context</h3><p>{project ? `Project: ${project.name}` : "No project context selected"}</p>
     {selected.length === 0 && <p>Attach a file or select a saved source to include it in your next request.</p>}
     {selected.map(id => { const capture = captures.find(c => c.id === id); const note = items.find(i => i.id === id); return <article key={id}><header><strong>{capture?.title || note?.title || "Missing source"}</strong><Button size="sm" variant="ghost" onClick={() => useDailyWork.getState().selectSource(id, false)}>Remove</Button></header><p>{(capture?.text || note?.description || "Source no longer available").slice(0, 400)}</p></article> })}
     {project?.instructions && <details><summary>Project instructions</summary><p>{project.instructions}</p></details>}
+    <WorkContextInspector compact request={{ scope: { projectId: projectId || null, expectedProjectRoot: project?.rootPath || null }, query, selectedNodeIds: [], threadId: thread?.id || null, harnessSessionId: null }} />
     {selectedSkills.map(id => <article key={id}><header><strong>{packages.find(p => p.id === id)?.name || "Missing skill"}</strong><Button size="sm" variant="ghost" onClick={() => useWorkbench.getState().selectSkill(id, false)}>Remove</Button></header><p>Selected skill instructions</p></article>)}
     <Button variant="outline" onClick={() => useFriday.getState().setTab("skills")}>Choose skills and plugins</Button>
   </div>
@@ -47,9 +55,11 @@ const dockTabs = [
   { value: "context", label: "Context", icon: Files },
   { value: "changes", label: "Changes", icon: FileDiff },
   { value: "terminal", label: "Terminal", icon: Terminal },
+  { value: "harness", label: "Harness", icon: BrainCircuit },
 ] as const
 
 export function WorkDock() {
+  const { reduced, transition } = useAppMotion()
   const dockTab = useWorkbench(s => s.layout.dockTab)
   const orb = useFriday(s => s.orb)
   const threads = useFriday(s => s.threads)
@@ -65,7 +75,7 @@ export function WorkDock() {
     catch (failure) { setError(String(failure)) }
     await history.refetch()
   }
-  return <aside className="wb-dock" aria-label="AI work panel"><header><div><span className="instrument-label">Alongside your workspace</span><strong>AI work</strong></div><span data-active={orb !== "idle"}>{orb === "idle" ? "Ready" : orb}</span><Button variant="ghost" size="icon-sm" aria-label="Close AI work panel" onClick={() => useWorkbench.getState().configure({ dock: false })}><X size={16} /></Button></header>
+  return <motion.aside initial={reduced ? false : { x: 8, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={reduced ? { opacity: 0 } : { x: 8, opacity: 0 }} transition={transition} className="wb-dock" aria-label="AI work panel"><header><div><span className="instrument-label">Alongside your workspace</span><strong>AI work</strong></div><span data-active={orb !== "idle"}>{orb === "idle" ? "Ready" : orb}</span><Button variant="ghost" size="icon-sm" aria-label="Close AI work panel" onClick={() => useWorkbench.getState().configure({ dock: false })}><X size={16} /></Button></header>
     <Tabs className="wb-assistant-tabs" value={dockTab} onValueChange={value => useWorkbench.getState().configure({ dockTab: value as DockTab })}>
     <AssistantTabList items={dockTabs} value={dockTab} />
     <div className="wb-dock-content">
@@ -83,7 +93,8 @@ export function WorkDock() {
       <TabsContent value="context" className="assistant-panel"><ContextPanel /></TabsContent>
       <TabsContent value="changes" className="assistant-panel"><ChangesPanel /></TabsContent>
       <TabsContent value="terminal" className="assistant-panel" forceMount hidden={dockTab !== "terminal"}><InteractiveTerminal active={dockTab === "terminal"} /></TabsContent>
+      <TabsContent value="harness" className="assistant-panel" forceMount hidden={dockTab !== "harness"}><HarnessPanel /></TabsContent>
     </div>
     </Tabs>
-  </aside>
+  </motion.aside>
 }

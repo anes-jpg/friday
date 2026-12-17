@@ -35,6 +35,60 @@
   letter-spacing: -.035em;
 }
 
+/* Give the project hub a concise identity block before its working views. */
+:root .project-heading {
+  --project-kind-tone: rgb(112 140 158);
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  margin-bottom: 12px;
+  padding: 16px 20px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: linear-gradient(112deg, color-mix(in srgb, var(--project-kind-tone) 15%, transparent), transparent 46%), var(--glass-fill);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  backdrop-filter: blur(24px) saturate(1.12);
+}
+
+:root .project-heading[data-kind="design"] { --project-kind-tone: rgb(188 128 99); }
+:root .project-heading[data-kind="research"] { --project-kind-tone: rgb(194 154 92); }
+:root .project-heading[data-kind="code"] { --project-kind-tone: rgb(105 152 177); }
+:root .project-heading[data-kind="general"] { --project-kind-tone: rgb(129 142 151); }
+
+:root .project-heading-mark {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--project-kind-tone) 40%, var(--glass-edge));
+  border-radius: 18px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--project-kind-tone) 30%, var(--glass-fill)), color-mix(in srgb, var(--project-kind-tone) 12%, var(--content-plate)));
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  color: hsl(var(--ink));
+}
+
+:root .project-heading-mark > svg { width: 27px; height: 27px; }
+:root .project-heading-copy { min-width: 0; }
+:root .project-heading-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:root .project-heading-meta .instrument-label { color: hsl(var(--muted)); }
+:root .project-heading-status { padding: 2px 8px; border: 1px solid var(--glass-edge); border-radius: 999px; color: hsl(var(--ink)); font-size: 11px; line-height: 16px; text-transform: capitalize; }
+:root .project-heading h2 { overflow: hidden; margin: 4px 0 2px; font-size: 32px; line-height: 38px; letter-spacing: -.03em; text-overflow: ellipsis; }
+:root .project-heading p { max-width: 760px; overflow: hidden; margin: 0; font-size: 13px; line-height: 19px; text-overflow: ellipsis; }
+:root .project-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+:root .project-heading-actions > button { min-height: 36px; white-space: nowrap; }
+
+@container workspace-route (max-width: 700px) {
+  :root .project-heading { grid-template-columns: 48px minmax(0, 1fr); gap: 8px 12px; padding: 12px; border-radius: 16px; }
+  :root .project-heading .project-heading-mark { width: 48px; height: 48px; border-radius: 12px; }
+  :root .project-heading-mark > svg { width: 20px; height: 20px; }
+  :root .project-heading h2 { font-size: 22px; line-height: 27px; }
+  :root .project-heading p { font-size: 12px; line-height: 18px; }
+  :root .project-heading-actions { grid-column: 1 / -1; justify-content: flex-start; padding-top: 8px; border-top: 1px solid hsl(var(--line)); }
+}
+
 :root :is(.project-first-workspace h2, .market-hero h1) {
   font-family: var(--font-sans);
   font-size: clamp(32px, 4cqi, 48px);
@@ -243,7 +297,7 @@
 
 :root .map-place-point.is-selected {
   background: var(--color-acid);
-  box-shadow: 0 0 0 3px hsl(var(--surface)), 0 0 0 4px var(--color-acid);
+  box-shadow: 0 0 0 2px var(--map-marker-edge, var(--content-plate));
 }
 
 /* Category tint keeps its existing documented meaning; it is never an activity signal. */
@@ -474,3 +528,462 @@
 
   :root .operations-chart .chart-bar { fill: CanvasText; }
 }
+
+@media (min-width: 1100px) {
+  .friday-workspace .wb-dock { width: 288px; flex-basis: 288px; }
+  .friday-workspace .wb-dock > header { padding: 12px 16px; }
+  .friday-workspace .wb-dock > header strong { font-size: 18px; line-height: 24px; }
+  .friday-workspace .wb-dock .wm-card-header,
+  .friday-workspace .wb-dock .wm-card-content { padding: 16px; }
+  .friday-workspace .wb-dock .wm-card h3 { font-size: 18px; line-height: 24px; }
+  .friday-workspace .project-workspace { grid-template-columns: 176px minmax(0, 1fr); }
+  .friday-workspace .project-switcher { padding: 16px 12px; gap: 12px; }
+  .friday-workspace .project-switcher h1 { font-size: 24px; line-height: 30px; }
+  .friday-workspace .project-workspace .project-main { padding: 16px; }
+  .friday-workspace .project-workspace .project-heading { margin-bottom: 8px; }
+  .friday-workspace .project-heading h2 { margin-block: 4px; }
+  .friday-workspace .project-main > [data-slot=tabs] { margin-bottom: 8px; }
+  .friday-workspace .brand-workspace { padding-block: 8px; }
+  .friday-workspace .brand-workspace .service-heading { margin-bottom: 8px; }
+  .friday-workspace .brand-workspace .service-heading h3 { font-size: 20px; line-height: 26px; margin-block: 4px; }
+  .friday-workspace .brand-studio-intro h4 { font-size: 18px; line-height: 24px; }
+  .friday-workspace .brand-studio-intro p { font-size: 12px; line-height: 18px; }
+  .friday-workspace .brand-studio .studio-toolbar { gap: 4px; }
+  .friday-workspace .brand-studio .studio-toolbar > button { padding-inline: 8px; }
+  .friday-workspace .brand-studio .brand-export-scale select { max-width: 176px; font-size: 12px; }
+  .friday-workspace .settings-index { width: 192px; flex-basis: 192px; padding: 16px 12px; }
+  .friday-workspace .settings-index nav button { min-height: 36px; padding: 8px; gap: 8px; }
+  .friday-workspace .settings-search { margin-bottom: 16px; }
+  .friday-workspace .settings-scroll { padding: 16px; }
+  .friday-workspace .settings-page-title { margin-bottom: 16px; padding-bottom: 16px; }
+  .friday-workspace :is(.project-heading h2, .today-heading h2, .settings-page-title > h2, .records-heading h1, .monitor-heading h1, .service-heading h3) { font-size: 24px; line-height: 30px; }
+  .friday-workspace :is(.project-heading, .today-heading, .service-heading) { gap: 16px; margin-bottom: 16px; }
+  .friday-workspace :is(.settings-section, .service-panel, .today-section) { padding: 16px; }
+  .friday-workspace .work-command-center .work-center-heading { margin-bottom: 16px; }
+  .friday-workspace .work-command-center .work-center-heading h2 { font-size: 24px; line-height: 30px; margin-block: 4px; }
+  .friday-workspace .work-command-center .work-launch-strip { padding: 0; margin-block: 16px; gap: 8px; }
+  .friday-workspace .work-command-center .work-launch-strip .wm-action-card { padding: 16px; gap: 12px; }
+  .friday-workspace .work-command-center .work-task-queue > li { padding: 8px 12px; }
+  .friday-workspace .client-follow-up-heading { padding: 16px; }
+  .friday-workspace .client-follow-up-heading h3 { font-size: 18px; line-height: 24px; margin-block: 4px; }
+  .friday-workspace .client-follow-up-count strong { font-size: 24px; line-height: 32px; }
+  .friday-workspace .client-follow-up-content { padding: 0 16px 16px; gap: 8px; }
+  .friday-workspace .client-follow-up-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; }
+  .friday-workspace .client-follow-up-empty h4 { flex-basis: 100%; font-size: 14px; line-height: 20px; }
+  .friday-workspace .client-follow-up-empty p { flex: 1 1 280px; margin: 0; }
+  .friday-workspace .wb-dock .assistant-idle { padding-block: 16px; gap: 16px; }
+  .friday-workspace :is(.project-main, .settings-workspace, .wb-dock) button { font-size: 12px; }
+  .friday-workspace :is(.legacy-workspace, .monitor-workspace, .records-workspace) { padding: 16px; }
+}
+
+@media (min-width: 1100px) and (max-height: 800px) {
+  .friday-workspace .project-heading h2 { font-size: 20px; line-height: 26px; margin-block: 0; }
+  .friday-workspace .project-heading p { font-size: 12px; line-height: 18px; }
+  .friday-workspace .brand-studio { gap: 8px; }
+  .friday-workspace .brand-workspace .service-heading > div > p,
+  .friday-workspace .brand-studio-intro > div > p { display: none; }
+  .friday-workspace .brand-workspace .service-heading h3 { font-size: 18px; line-height: 24px; margin-block: 0; }
+  .friday-workspace .brand-studio-intro h4 { font-size: 16px; line-height: 22px; }
+}
+
+/* Folder-first Work directory. The directory fills the route; the project switcher
+   returns when a folder opens its existing project hub. */
+:root .project-workspace.is-directory {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root .project-workspace.is-directory .project-main {
+  min-width: 0;
+  padding: 20px;
+}
+
+:root .folder-directory {
+  container: folder-directory / inline-size;
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+
+:root .folder-directory-heading,
+:root .folder-directory-toolbar,
+:root .folder-section-heading,
+:root .folder-context-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+:root .folder-directory-heading {
+  align-items: flex-end;
+  padding-inline: 4px;
+}
+
+:root .folder-directory-heading h2 {
+  margin: 4px 0;
+  font: 600 28px/34px var(--font-sans);
+  letter-spacing: -.035em;
+}
+
+:root .folder-directory-heading p,
+:root .folder-context-card p,
+:root .folder-section-empty {
+  max-width: 62ch;
+  margin: 0;
+  color: hsl(var(--muted));
+  font-size: 13px;
+  line-height: 20px;
+}
+
+:root .folder-directory-actions,
+:root .project-view-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+:root .folder-directory-toolbar {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid hsl(var(--line));
+  border-radius: 16px;
+  background: hsl(var(--surface-raised) / .58);
+}
+
+:root .folder-directory-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: min(360px, 100%);
+  color: hsl(var(--muted));
+}
+
+:root .folder-directory-search input {
+  min-height: 30px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:root .folder-directory-count,
+:root .folder-section-heading > span {
+  color: hsl(var(--muted));
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+:root .folder-directory-layout {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 280px);
+  align-items: start;
+  gap: 16px;
+}
+
+:root .folder-directory-main,
+:root .folder-context-panel {
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+}
+
+:root .folder-section,
+:root .folder-context-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: linear-gradient(145deg, var(--glass-highlight), transparent 64%), var(--glass-fill);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  backdrop-filter: blur(24px) saturate(1.12);
+}
+
+:root .folder-section-heading {
+  margin-bottom: 12px;
+}
+
+:root .folder-section-heading h3,
+:root .folder-context-card h3 {
+  margin: 3px 0 0;
+  font: 600 17px/23px var(--font-sans);
+  letter-spacing: -.02em;
+}
+
+:root .folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 8px;
+}
+
+:root .folder-card {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+  text-align: left;
+  color: hsl(var(--ink));
+  border: 1px solid hsl(var(--line));
+  border-radius: 16px;
+  background: hsl(var(--surface-raised) / .52);
+  cursor: pointer;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root .folder-card:hover {
+  transform: translateY(-2px);
+  border-color: hsl(var(--line-strong));
+  background: hsl(var(--surface-raised) / .82);
+}
+
+:root .folder-card:focus-visible {
+  outline: 2px solid var(--color-acid);
+  outline-offset: 3px;
+}
+
+:root .folder-card.is-selected {
+  border-color: color-mix(in oklch, var(--color-acid) 62%, hsl(var(--line)));
+  background: color-mix(in oklch, var(--color-acid) 8%, hsl(var(--surface-raised) / .78));
+}
+
+:root .folder-card-top,
+:root .folder-card-footer,
+:root .folder-signal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+:root .folder-card-icon,
+:root .folder-record-icon {
+  display: grid;
+  place-items: center;
+  color: var(--color-acid);
+}
+
+:root .folder-card-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: color-mix(in oklch, var(--color-acid) 12%, hsl(var(--surface-raised)));
+}
+
+:root .folder-card-status {
+  color: hsl(var(--muted));
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+:root .folder-card-body {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+:root .folder-card-body strong,
+:root .folder-record-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+:root .folder-card-body small,
+:root .folder-card-path,
+:root .folder-record-list small,
+:root .folder-resume small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: hsl(var(--muted));
+  font-size: 11px;
+  line-height: 16px;
+}
+
+:root .folder-card-path {
+  display: block;
+  opacity: .8;
+}
+
+:root .folder-card-footer {
+  padding-top: 10px;
+  border-top: 1px solid hsl(var(--line));
+  color: hsl(var(--muted));
+  font-size: 11px;
+}
+
+:root .folder-card-footer svg,
+:root .folder-record-list > button > svg {
+  flex: 0 0 auto;
+  color: hsl(var(--muted));
+}
+
+:root .folder-directory-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 28px 8px 16px;
+  color: hsl(var(--muted));
+}
+
+:root .folder-directory-empty h3 {
+  margin: 0;
+  color: hsl(var(--ink));
+  font-size: 16px;
+}
+
+:root .folder-directory-empty p {
+  max-width: 48ch;
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+:root .folder-record-list {
+  display: grid;
+  gap: 4px;
+}
+
+:root .folder-record-list > button,
+:root .folder-resume {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  text-align: left;
+  color: hsl(var(--ink));
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root .folder-record-list > button:hover,
+:root .folder-record-list > button:focus-visible,
+:root .folder-resume:hover,
+:root .folder-resume:focus-visible {
+  transform: translateX(2px);
+  border-color: hsl(var(--line));
+  background: hsl(var(--surface-raised) / .72);
+  outline: none;
+}
+
+:root .folder-record-list > button > span:nth-child(2),
+:root .folder-resume > span {
+  min-width: 0;
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+
+:root .folder-record-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: hsl(var(--surface-raised));
+}
+
+:root .folder-context-card {
+  display: grid;
+  gap: 12px;
+}
+
+:root .folder-context-card > header > svg {
+  color: var(--color-acid);
+}
+
+:root .folder-context-card > header h3 {
+  max-width: 20ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root .folder-context-card > .button {
+  justify-content: center;
+}
+
+:root .folder-context-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+:root .folder-context-stats span,
+:root .folder-signal-row {
+  padding: 10px;
+  border-radius: 12px;
+  background: hsl(var(--surface-raised) / .62);
+  color: hsl(var(--muted));
+  font-size: 11px;
+}
+
+:root .folder-context-stats strong,
+:root .folder-signal-row strong {
+  display: block;
+  margin-bottom: 2px;
+  color: hsl(var(--ink));
+  font: 700 20px/24px var(--font-dots);
+  font-variant-numeric: tabular-nums;
+}
+
+:root .folder-signal-row {
+  color: hsl(var(--ink));
+}
+
+:root .folder-signal-row strong {
+  margin: 0;
+  font-size: 16px;
+  line-height: 20px;
+}
+
+:root .folder-resume {
+  width: 100%;
+  padding: 10px;
+}
+
+:root .folder-resume > svg:first-child {
+  flex: 0 0 auto;
+  color: var(--color-acid);
+}
+
+@container folder-directory (max-width: 840px) {
+  :root .folder-directory-layout { grid-template-columns: minmax(0, 1fr); }
+  :root .folder-context-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container folder-directory (max-width: 620px) {
+  :root .folder-directory-heading,
+  :root .folder-directory-toolbar { align-items: flex-start; flex-direction: column; }
+  :root .folder-directory-actions { width: 100%; }
+  :root .folder-directory-actions > button { flex: 1; justify-content: center; }
+  :root .folder-directory-search { width: 100%; }
+  :root .folder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root .folder-context-panel { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container folder-directory (max-width: 440px) {
+  :root .project-workspace.is-directory .project-main { padding: 12px; }
+  :root .folder-section,
+  :root .folder-context-card { padding: 12px; border-radius: 16px; }
+  :root .folder-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container workspace-route (max-width: 700px) {
+  :root .project-switcher { max-height: none; }
+  :root .project-switcher > .project-view-links { display: flex; width: 100%; }
+  :root .project-view-links > button { flex: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) {
+  .folder-card,
+  .folder-record-list > button,
+  .folder-resume { transition: none; }
+} }

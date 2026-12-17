@@ -1,67 +1,247 @@
 //! Real local HTTP + WebView2 + native Red review; no provider or user database.
 use super::*;
-use crate::{agent::{AgentCore, runs::RequestContext}, memory::db::Database, providers::glm::GlmConfig};
+use crate::{
+    agent::{runs::RequestContext, AgentCore},
+    memory::db::Database,
+    providers::glm::GlmConfig,
+};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 async fn script(app: &AppHandle, label: &str, script: &str) -> Value {
-    let (tx,rx)=tokio::sync::oneshot::channel();let tx=Arc::new(Mutex::new(Some(tx)));
-    window(app,label).unwrap().eval_with_callback(script,move|raw|{if let Some(tx)=tx.lock().unwrap().take(){let _=tx.send(raw);}}).unwrap();
-    serde_json::from_str(&tokio::time::timeout(Duration::from_secs(5),rx).await.unwrap().unwrap()).unwrap()
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let tx = Arc::new(Mutex::new(Some(tx)));
+    window(app, label)
+        .unwrap()
+        .eval_with_callback(script, move |raw| {
+            if let Some(tx) = tx.lock().unwrap().take() {
+                let _ = tx.send(raw);
+            }
+        })
+        .unwrap();
+    serde_json::from_str(
+        &tokio::time::timeout(Duration::from_secs(5), rx)
+            .await
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap()
 }
-async fn loaded(app: &AppHandle,label: &str,needle: &str)->PageSnapshot {
-    for _ in 0..100 { if let Ok(snapshot)=read(app,label).await {if snapshot.text.contains(needle){return snapshot;}} tokio::time::sleep(Duration::from_millis(50)).await; }
+async fn loaded(app: &AppHandle, label: &str, needle: &str) -> PageSnapshot {
+    for _ in 0..100 {
+        if let Ok(snapshot) = read(app, label).await {
+            if snapshot.text.contains(needle) {
+                return snapshot;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     panic!("Native page never contained {needle}")
 }
-fn args(snapshot:&PageSnapshot,control:&str,action:&str)->Value {
-    let element=snapshot.actions.iter().find(|element|element.label==control).unwrap();
-    let mut args=json!({"label":snapshot.label,"snapshotId":snapshot.snapshot_id,"url":snapshot.url,"control":control,"node":element.node,"action":action});
-    if element.frame!="main"{args["frame"]=json!(element.frame);args["frameUrl"]=json!(element.frame_url);}args
+fn args(snapshot: &PageSnapshot, control: &str, action: &str) -> Value {
+    let element = snapshot
+        .actions
+        .iter()
+        .find(|element| element.label == control)
+        .unwrap();
+    let mut args = json!({"label":snapshot.label,"snapshotId":snapshot.snapshot_id,"url":snapshot.url,"control":control,"node":element.node,"action":action});
+    if element.frame != "main" {
+        args["frame"] = json!(element.frame);
+        args["frameUrl"] = json!(element.frame_url);
+    }
+    args
 }
-async fn stage(agent:&AgentCore,name:&str,args:Value)->crate::agent::PendingPlan {
-    let result=agent.execute_request("Verify the authorized local browser fixture","command",RequestContext{request_id:Some(uuid::Uuid::now_v7().to_string()),project_id:Some("browser-fixture".into()),tool_call:Some(json!({"name":name,"args":args})),..Default::default()}).await.unwrap();
-    let plan=result.pending_plan.expect("Browser mutation must be staged");
-    assert_eq!(plan.tier,crate::tools::RiskTier::Red);
-    assert!(agent.confirm_plan_explicit(&plan.id,false).await.is_err(),"Red action must reject implicit confirmation");
+async fn stage(agent: &AgentCore, name: &str, args: Value) -> crate::agent::PendingPlan {
+    let result = agent
+        .execute_request(
+            "Verify the authorized local browser fixture",
+            "command",
+            RequestContext {
+                request_id: Some(uuid::Uuid::now_v7().to_string()),
+                project_id: Some("browser-fixture".into()),
+                tool_call: Some(json!({"name":name,"args":args})),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    let plan = result
+        .pending_plan
+        .expect("Browser mutation must be staged");
+    assert_eq!(plan.tier, crate::tools::RiskTier::Red);
+    assert!(
+        agent.confirm_plan_explicit(&plan.id, false).await.is_err(),
+        "Red action must reject implicit confirmation"
+    );
     plan
 }
-async fn reviewed(agent:&AgentCore,name:&str,args:Value)->Value {
+async fn reviewed(agent: &AgentCore, name: &str, args: Value) -> Value {
     println!("Native fixture review {name}: {}", args);
-    let plan=stage(agent,name,args).await;
-    let (_,results)=agent.confirm_plan_explicit(&plan.id,true).await.unwrap();
+    let plan = stage(agent, name, args).await;
+    let (_, results) = agent.confirm_plan_explicit(&plan.id, true).await.unwrap();
     println!("Native fixture completed {name}: {}", results[0].output);
-    assert_eq!(results.len(),1);if name=="browser.download"{assert!(results[0].undoable);assert!(results[0].receipt_id.is_some());}results[0].output.clone()
+    assert_eq!(results.len(), 1);
+    if name == "browser.download" {
+        assert!(results[0].undoable);
+        assert!(results[0].receipt_id.is_some());
+    }
+    results[0].output.clone()
 }
-async fn http_fixture()->(u16,Arc<Mutex<Vec<String>>>,tokio::task::JoinHandle<()>) {
-    let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let port=listener.local_addr().unwrap().port();
-    let uploads=Arc::new(Mutex::new(Vec::new()));let captured=uploads.clone();
-    let server=tokio::spawn(async move {loop{let Ok((mut socket,_))=listener.accept().await else{break;};let captured=captured.clone();tokio::spawn(async move{
-        let mut input=vec![];let mut buffer=[0u8;4096];
-        loop {let count=socket.read(&mut buffer).await.unwrap_or(0);if count==0{return;}input.extend_from_slice(&buffer[..count]);if input.windows(4).any(|part|part==b"\r\n\r\n"){break;}if input.len()>10000{return;}}
-        let header=String::from_utf8_lossy(&input).to_string();let target=header.split_whitespace().nth(1).unwrap_or("/").to_string();
-        if target=="/late" {tokio::time::sleep(Duration::from_secs(35)).await;}
-        if target=="/redirect" {let _=socket.write_all(b"HTTP/1.1 302 Found\r\nLocation: /download\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;return;}
-        if target=="/stream-oversized" {
-            let _=socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=large.bin\r\nConnection: close\r\n\r\n").await;
-            let bytes=vec![b'a';65536];for _ in 0..258 {if socket.write_all(&bytes).await.is_err(){break;}}return;
+async fn http_fixture() -> (u16, Arc<Mutex<Vec<String>>>, tokio::task::JoinHandle<()>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let uploads = Arc::new(Mutex::new(Vec::new()));
+    let captured = uploads.clone();
+    let server = tokio::spawn(async move {
+        loop {
+            let Ok((mut socket, _)) = listener.accept().await else {
+                break;
+            };
+            let captured = captured.clone();
+            tokio::spawn(async move {
+                let mut input = vec![];
+                let mut buffer = [0u8; 4096];
+                loop {
+                    let count = socket.read(&mut buffer).await.unwrap_or(0);
+                    if count == 0 {
+                        return;
+                    }
+                    input.extend_from_slice(&buffer[..count]);
+                    if input.windows(4).any(|part| part == b"\r\n\r\n") {
+                        break;
+                    }
+                    if input.len() > 10000 {
+                        return;
+                    }
+                }
+                let header = String::from_utf8_lossy(&input).to_string();
+                let target = header.split_whitespace().nth(1).unwrap_or("/").to_string();
+                if target == "/late" {
+                    tokio::time::sleep(Duration::from_secs(35)).await;
+                }
+                if target == "/redirect" {
+                    let _=socket.write_all(b"HTTP/1.1 302 Found\r\nLocation: /download\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                    return;
+                }
+                if target == "/stream-oversized" {
+                    let _=socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=large.bin\r\nConnection: close\r\n\r\n").await;
+                    let bytes = vec![b'a'; 65536];
+                    for _ in 0..258 {
+                        if socket.write_all(&bytes).await.is_err() {
+                            break;
+                        }
+                    }
+                    return;
+                }
+                if target == "/upload" {
+                    let end = input
+                        .windows(4)
+                        .position(|part| part == b"\r\n\r\n")
+                        .unwrap()
+                        + 4;
+                    let length = header
+                        .lines()
+                        .find_map(|line| {
+                            line.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .and_then(|length| length.trim().parse::<usize>().ok())
+                        })
+                        .unwrap_or(0);
+                    while input.len() < end + length {
+                        let count = socket.read(&mut buffer).await.unwrap_or(0);
+                        if count == 0 {
+                            break;
+                        }
+                        input.extend_from_slice(&buffer[..count]);
+                    }
+                    captured
+                        .lock()
+                        .unwrap()
+                        .push(String::from_utf8_lossy(&input[end..]).to_string());
+                    let body = "received abc";
+                    let _=socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await;
+                    return;
+                }
+                let page = format!(
+                    r#"<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Native browser fixture</title></head><body><h1>Local browser fixture</h1><label>Main name<input value="Old"></label><label>Attachment<input id="upload" type="file" onchange="this.files[0].text().then(text=>document.querySelector('#selection').textContent='Selected '+text)"></label><p id="selection"></p><button onclick="fetch('/upload',{{method:'POST',body:document.querySelector('#upload').files[0]}}).then(result=>result.text()).then(text=>document.querySelector('#result').textContent=text)">Submit fixture</button><p id="result"></p><button onclick="window.open('http://127.0.0.1:{port}/popup','_blank')">Open popup</button><a download href="/download">Download fixture</a><iframe title="Same origin form" src="/frame"></iframe><iframe title="Other origin form" src="http://localhost:{port}/frame"></iframe></body></html>"#
+                );
+                let (body, content_type) = match target.as_str() {
+                    "/frame" => (
+                        "<label>Frame name<input value='Frame old'></label>".into(),
+                        "text/html",
+                    ),
+                    "/popup" => (
+                        "<title>Popup fixture</title><h1>Reviewed popup fixture</h1>".into(),
+                        "text/html",
+                    ),
+                    "/download" => ("abc".into(), "application/octet-stream"),
+                    "/oversized" | "/truncated" | "/slow" | "/timeout" | "/stalled" => {
+                        ("abc".into(), "application/octet-stream")
+                    }
+                    _ => (page, "text/html"),
+                };
+                if target == "/download"
+                    && !header
+                        .to_ascii_lowercase()
+                        .contains("cookie: fixture=present")
+                {
+                    let _=socket.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                    return;
+                }
+                let length = if target == "/oversized" {
+                    16777217
+                } else if target == "/truncated" {
+                    100
+                } else if ["/slow", "/timeout", "/stalled"].contains(&target.as_str()) {
+                    1000
+                } else {
+                    body.len()
+                };
+                let disposition = if content_type == "application/octet-stream" {
+                    "Content-Disposition: attachment; filename=fixture.bin\r\n"
+                } else {
+                    ""
+                };
+                let _=socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {length}\r\n{disposition}Set-Cookie: fixture=present; Path=/; SameSite=Lax\r\nConnection: close\r\n\r\n").as_bytes()).await;
+                if target == "/stalled" {
+                    let _ = socket.write_all(b"a").await;
+                    tokio::time::sleep(Duration::from_secs(35)).await;
+                } else if target == "/slow" || target == "/timeout" {
+                    for _ in 0..1000 {
+                        if socket.write_all(b"a").await.is_err() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
+                } else {
+                    let _ = socket.write_all(body.as_bytes()).await;
+                }
+            });
         }
-        if target=="/upload" {let end=input.windows(4).position(|part|part==b"\r\n\r\n").unwrap()+4;let length=header.lines().find_map(|line|line.to_ascii_lowercase().strip_prefix("content-length:").and_then(|length|length.trim().parse::<usize>().ok())).unwrap_or(0);while input.len()<end+length{let count=socket.read(&mut buffer).await.unwrap_or(0);if count==0{break;}input.extend_from_slice(&buffer[..count]);}captured.lock().unwrap().push(String::from_utf8_lossy(&input[end..]).to_string());let body="received abc";let _=socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).as_bytes()).await;return;}
-        let page=format!(r#"<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Native browser fixture</title></head><body><h1>Local browser fixture</h1><label>Main name<input value="Old"></label><label>Attachment<input id="upload" type="file" onchange="this.files[0].text().then(text=>document.querySelector('#selection').textContent='Selected '+text)"></label><p id="selection"></p><button onclick="fetch('/upload',{{method:'POST',body:document.querySelector('#upload').files[0]}}).then(result=>result.text()).then(text=>document.querySelector('#result').textContent=text)">Submit fixture</button><p id="result"></p><button onclick="window.open('http://127.0.0.1:{port}/popup','_blank')">Open popup</button><a download href="/download">Download fixture</a><iframe title="Same origin form" src="/frame"></iframe><iframe title="Other origin form" src="http://localhost:{port}/frame"></iframe></body></html>"#);
-        let (body,content_type)=match target.as_str(){"/frame"=>("<label>Frame name<input value='Frame old'></label>".into(),"text/html"),"/popup"=>("<title>Popup fixture</title><h1>Reviewed popup fixture</h1>".into(),"text/html"),"/download"=>("abc".into(),"application/octet-stream"),"/oversized"|"/truncated"|"/slow"|"/timeout"|"/stalled"=>("abc".into(),"application/octet-stream"),_=>(page,"text/html")};
-        if target=="/download"&&!header.to_ascii_lowercase().contains("cookie: fixture=present"){let _=socket.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;return;}
-        let length=if target=="/oversized"{16777217}else if target=="/truncated"{100}else if ["/slow","/timeout","/stalled"].contains(&target.as_str()){1000}else{body.len()};
-        let disposition=if content_type=="application/octet-stream"{"Content-Disposition: attachment; filename=fixture.bin\r\n"}else{""};
-        let _=socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {length}\r\n{disposition}Set-Cookie: fixture=present; Path=/; SameSite=Lax\r\nConnection: close\r\n\r\n").as_bytes()).await;
-        if target=="/stalled" {let _=socket.write_all(b"a").await;tokio::time::sleep(Duration::from_secs(35)).await;}else if target=="/slow"||target=="/timeout" {for _ in 0..1000{if socket.write_all(b"a").await.is_err(){break;}tokio::time::sleep(Duration::from_millis(100)).await;}}else{let _=socket.write_all(body.as_bytes()).await;}
-    });}});
-    (port,uploads,server)
+    });
+    (port, uploads, server)
 }
 
 #[test]
-#[ignore="Runs real visible WebView2 against authorized loopback fixtures; no microphone/provider/user records"]
+#[ignore = "Runs real visible WebView2 against authorized loopback fixtures; no microphone/provider/user records"]
 fn browser_live_native_workflow() {
-    let mut context=tauri::generate_context!();context.config_mut().app.windows.clear();context.config_mut().identifier=format!("com.friday.browser-fixture-{}",uuid::Uuid::now_v7());
-    let app=tauri::Builder::default().any_thread().manage(BrowserSessions::default()).invoke_handler(|invoke|{invoke.resolver.reject("Isolated browser windows cannot invoke FRIDAY commands");true}).build(context).unwrap();
-    let handle=app.handle().clone();let result=Arc::new(Mutex::new(None));let worker_result=result.clone();
+    let mut context = tauri::generate_context!();
+    context.config_mut().app.windows.clear();
+    context.config_mut().identifier =
+        format!("com.friday.browser-fixture-{}", uuid::Uuid::now_v7());
+    let app = tauri::Builder::default()
+        .any_thread()
+        .manage(BrowserSessions::default())
+        .invoke_handler(|invoke| {
+            invoke
+                .resolver
+                .reject("Isolated browser windows cannot invoke FRIDAY commands");
+            true
+        })
+        .build(context)
+        .unwrap();
+    let handle = app.handle().clone();
+    let result = Arc::new(Mutex::new(None));
+    let worker_result = result.clone();
     let worker=std::thread::Builder::new().name("browser-workflow-fixture".into()).stack_size(8*1024*1024).spawn(move||{
         let outcome=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||tokio::runtime::Runtime::new().unwrap().block_on(Box::pin(async{
             let (port,uploads,server)=http_fixture().await;let origin=format!("http://127.0.0.1:{port}");
@@ -112,6 +292,14 @@ fn browser_live_native_workflow() {
         }))));
         *worker_result.lock().unwrap()=Some(outcome.is_ok());handle.exit(0);
     }).unwrap();
-    app.run_return(|_,event|{if let tauri::RunEvent::ExitRequested{api,code:None,..}=event {api.prevent_exit();}});
-    worker.join().unwrap();assert_eq!(*result.lock().unwrap(),Some(true));
+    app.run_return(|_, event| {
+        if let tauri::RunEvent::ExitRequested {
+            api, code: None, ..
+        } = event
+        {
+            api.prevent_exit();
+        }
+    });
+    worker.join().unwrap();
+    assert_eq!(*result.lock().unwrap(), Some(true));
 }

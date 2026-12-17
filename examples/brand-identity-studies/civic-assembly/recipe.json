@@ -1,0 +1,16 @@
+{
+  "direction": "monument",
+  "layoutVersion": "directional",
+  "name": "Civic Assembly",
+  "tagline": "Places shaped together.",
+  "industry": "Independent architecture practice",
+  "audience": "Community-led organizations planning shared spaces.",
+  "headline": "Make space for common ground.",
+  "accent": "#A8BBC6",
+  "paper": "#E5E3DD",
+  "ink": "#202729",
+  "typeface": "sans",
+  "mark": "monogram",
+  "markVariation": 1,
+  "fontSource": "board"
+}

@@ -10,7 +10,7 @@ try {
   await page.goto(`${process.argv[4] || "http://127.0.0.1:1420"}/?surface=console`,{waitUntil:"domcontentloaded",timeout:90000})
   await page.getByRole("button",{name:"Library",exact:true}).click()
   await page.getByLabel("Extensions",{exact:true}).click()
-  await page.getByRole("group",{name:"Extension category"}).getByRole("button",{name:"MCP servers",exact:true}).click()
+  await page.getByRole("navigation",{name:"Filter library",exact:true}).getByRole("button",{name:/^MCPs(?:,|$)/}).click()
   await page.locator(".mcp-card").first().waitFor({timeout:45000})
   const firstCount=await page.locator(".mcp-card").count()
   assert.ok(firstCount>0)

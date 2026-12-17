@@ -4,8 +4,8 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, UIA_ButtonControlTypeId, UIA_CONTROLTYPE_ID,
-    UIA_EditControlTypeId, UIA_HyperlinkControlTypeId, UIA_TextControlTypeId,
+    CUIAutomation, IUIAutomation, UIA_ButtonControlTypeId, UIA_EditControlTypeId,
+    UIA_HyperlinkControlTypeId, UIA_TextControlTypeId, UIA_CONTROLTYPE_ID,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
@@ -60,7 +60,10 @@ impl WindowsPerceptionEngine {
         unsafe {
             let mut pt = POINT { x: 0, y: 0 };
             if let Err(e) = GetCursorPos(&mut pt) {
-                return Err(format!("Failed to query physical mouse cursor position: {}", e));
+                return Err(format!(
+                    "Failed to query physical mouse cursor position: {}",
+                    e
+                ));
             }
 
             let hwnd = WindowFromPoint(pt);
@@ -74,9 +77,7 @@ impl WindowsPerceptionEngine {
                         Err(_) => String::new(),
                     };
 
-                    let control_id = elem
-                        .CurrentControlType()
-                        .unwrap_or(UIA_CONTROLTYPE_ID(0));
+                    let control_id = elem.CurrentControlType().unwrap_or(UIA_CONTROLTYPE_ID(0));
 
                     let control_type = match control_id {
                         id if id == UIA_ButtonControlTypeId => "Button",
@@ -242,6 +243,8 @@ mod tests {
         let engine = WindowsPerceptionEngine::new();
         assert!(engine.actuate_element("button-1", "click", None).is_err());
         assert!(engine.actuate_element("button-1", "focus", None).is_err());
-        assert!(engine.actuate_element("button-1", "type", Some("x")).is_err());
+        assert!(engine
+            .actuate_element("button-1", "type", Some("x"))
+            .is_err());
     }
 }

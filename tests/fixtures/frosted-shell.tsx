@@ -22,6 +22,12 @@ mockIPC((command, payload) => {
   if (["app_minimize", "app_close", "app_start_dragging", "workspace_save"].includes(command)) return null
   if (command === "get_speech_runtime_status") return { available: true, source: "bundled", error: null }
   if (command === "get_speech_service_status") return { ready: true, error: null }
+  if (command === "get_active_thread") return null
+  if (command === "get_speech_status") return { status: "stopped", error: null, rms: 0, partial_available: false, startup_ms: null, metrics: null, generation: 1 }
+  if (command === "dsh_runtime_status") return { phase: "notInstalled", version: "0.2.2rc2", installed: false, integrityVerified: false, downloadedBytes: 0, totalBytes: 0, message: "Isolated shell fixture" }
+  if (command === "dsh_office_status") return { phase: "notInstalled", operationId: null, installed: false, version: "0.2.3", nodeVersion: "22.23.5", progress: null, message: "Isolated shell fixture" }
+  if (command === "dsh_status") return { runtimeId: null, providerId: null, model: null, running: false, initialized: false, profile: null, cwd: null, pendingRequests: 0, diagnostics: [], eventCount: 0 }
+  if (command === "dsh_session_list") return []
   if (["get_run_history", "get_reconcile_actions"].includes(command)) return []
   unexpected.push(command)
   throw new Error(`Unexpected Frosted Shell fixture command: ${command}`)

@@ -155,7 +155,7 @@ export function Inspector() {
                 <div
                   key={w.hwnd}
                   onClick={() => focusAppWindow(w.title)}
-                  className={`flex items-center justify-between p-1.5 rounded text-[10px] font-instrument border cursor-pointer transition-all ${
+                  className={`flex items-center justify-between p-1.5 rounded text-[10px] font-instrument border cursor-pointer transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     w.isActive
                       ? "border-[hsl(var(--signal))] bg-[hsl(var(--signal))]/10 text-[hsl(var(--ink))]"
                       : "border-black/10 dark:border-white/10 bg-[hsl(var(--surface))] text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:border-black/20"

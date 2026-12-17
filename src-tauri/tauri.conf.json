@@ -27,6 +27,23 @@
         "shadow": true,
         "center": true,
         "visible": true
+      },
+      {
+        "title": "FRIDAY Command Island",
+        "label": "notch",
+        "width": 480,
+        "height": 176,
+        "minWidth": 184,
+        "minHeight": 22,
+        "resizable": false,
+        "fullscreen": false,
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "focusable": false,
+        "visible": false
       }
     ],
     "security": {
@@ -52,7 +69,9 @@
       "../scripts/companion_gateway.py",
       "../scripts/companion_protocol.py",
       "../scripts/companion-requirements.txt",
-      "../core/stt_daemon.py"
+      "../core/stt_daemon.py",
+      "resources/harness-schedule-planner/",
+      "resources/harness-schedule-runtime/win-x64/"
     ],
     "windows": {
       "wix": {

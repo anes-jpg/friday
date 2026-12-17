@@ -1,0 +1,55 @@
+.hq-folder {
+  --pocket-light: #d4e2e6;
+  --pocket-mid: #8eacb4;
+  --pocket-deep: #405662;
+  display: block;
+  width: min(100%, 144px);
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hq-folder[data-tone="cyan"] {
+  --pocket-light: #b5ecf4;
+  --pocket-mid: #76b9cf;
+  --pocket-deep: #206982;
+}
+
+.hq-folder[data-tone="blue"] {
+  --pocket-light: #bedbff;
+  --pocket-mid: #76aaef;
+  --pocket-deep: #235bbd;
+}
+
+.hq-folder[data-tone="amber"] {
+  --pocket-light: #ffe5bf;
+  --pocket-mid: #ebae71;
+  --pocket-deep: #b36b31;
+}
+
+.hq-folder[data-tone="coral"] {
+  --pocket-light: #ffd6cf;
+  --pocket-mid: #f2988d;
+  --pocket-deep: #b24d45;
+}
+
+.hq-folder-type {
+  fill: #314d72;
+  font: 700 20px/1 var(--font-sans);
+  letter-spacing: -.04em;
+}
+
+.hq-folder-glyph {
+  color: #141a22;
+}
+
+.hq-folder-glyph > svg {
+  overflow: visible;
+}
+
+/* Draw the die-cut backing and ink as separate vector passes. */
+.hq-folder-glyph > svg:first-child {
+  stroke: white;
+  stroke-width: 6;
+  fill: white;
+}

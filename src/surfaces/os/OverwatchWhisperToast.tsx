@@ -39,7 +39,6 @@ export const OverwatchWhisperToast: React.FC<OverwatchWhisperToastProps> = ({
   className,
 }) => {
   const { reduced, transition } = useWorkspaceMotion()
-  if (items.length === 0) return null
 
   return (
     <div
@@ -94,7 +93,7 @@ export const OverwatchWhisperToast: React.FC<OverwatchWhisperToastProps> = ({
                 <button
                   type="button"
                   onClick={() => onDismiss(item.id)}
-                  className="p-1 rounded-[var(--radius-control)] text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+                  className="p-1 rounded-[var(--radius-control)] text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-white/5 cursor-pointer shrink-0"
                   title="Dismiss"
                   aria-label="Dismiss notification"
                 >
@@ -116,7 +115,7 @@ export const OverwatchWhisperToast: React.FC<OverwatchWhisperToastProps> = ({
                   <button
                     type="button"
                     onClick={() => onDismiss(item.id)}
-                    className="px-2.5 py-1 rounded-[var(--radius-control)] text-xs text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded-[var(--radius-control)] text-xs text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] cursor-pointer"
                   >
                     Ignore
                   </button>
@@ -124,7 +123,7 @@ export const OverwatchWhisperToast: React.FC<OverwatchWhisperToastProps> = ({
                     <button
                       type="button"
                       onClick={() => onAccept(item)}
-                      className="flex items-center gap-1.5 px-3 py-1 rounded-[var(--radius-control)] bg-[hsl(var(--signal))] text-white text-xs font-semibold hover:brightness-110 shadow-xs transition-all cursor-pointer"
+                      className="flex items-center gap-1.5 px-3 py-1 rounded-[var(--radius-control)] bg-[hsl(var(--signal))] text-white text-xs font-semibold hover:brightness-110 shadow-xs cursor-pointer"
                     >
                       <span>Fix with FRIDAY</span>
                       <ArrowRight className="size-3" />

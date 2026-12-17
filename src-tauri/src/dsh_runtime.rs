@@ -1164,7 +1164,11 @@ mod tests {
         assert!(!task.is_finished());
         assert!(!roots.active().exists());
         drop(guard);
-        assert!(task.await.unwrap().is_ok());
+        let installed = task.await.expect("The serialized install task should join");
+        assert!(
+            installed.is_ok(),
+            "The serialized runtime installation failed: {installed:?}"
+        );
         assert!(verify_install(&roots, &pinned).is_ok());
     }
 

@@ -5,7 +5,10 @@ import { useProjects } from "./projects"
 import { useWorkbench } from "./workbench"
 import { memoryFromBackend } from "./memory-record"
 import { stopBackgroundExecutions } from "./execution-stop"
+import { freezeHarnessVoiceDestination, sameHarnessVoiceDestination, useHarnessWorkspace } from "./harness-workspace"
+import type { VoiceDestination, VoiceRecording } from "./voice-recording"
 import type { NativeRecoveryRequest } from "./run-recovery"
+import type { ChatTurnObserver, ChatTurnOwner, ChatTurnStatus } from "./chat-turn-lifecycle"
 /** FRIDAY store — Zustand state with real AI dispatch & voice synthesis.
  *
  * Shared across Console and all surfaces, powered by Claude's clean domain model
@@ -71,12 +74,18 @@ import {
 } from "./voice"
 import { PHRASE_BANK_CATALOG, playInstantAcousticCue } from "./phrasebank"
 import { executeAiTurn, getAiConfig } from "./ai"
+import { captureBrowserWorkContext } from "./work-context"
 import { useSettings } from "./settings"
 import { flushWorkspaceWrites, type RunEvent } from "./workspace-native"
 import { toast } from "sonner"
 
-interface PendingRequest { id: string; threadId: string; runId?: string; cancelled: boolean; controller: AbortController; lastSequence?:number }
+interface PendingRequest { id: string; threadId: string; runId?: string; cancelled: boolean; controller: AbortController; lastSequence?:number; owner?: ChatTurnOwner; onTurnUpdate?: ChatTurnObserver; terminalStatus?: ChatTurnStatus; settledStatus?: ChatTurnStatus }
 const pendingRequests = new Map<string, PendingRequest>()
+function notifyTurnSettled(request: PendingRequest, status: ChatTurnStatus, error?: string) {
+  if (!request.owner || request.settledStatus === status || (request.settledStatus && ["completed", "failed", "cancelled", "interrupted"].includes(request.settledStatus))) return
+  request.settledStatus = status
+  request.onTurnUpdate?.({ kind: "settled", owner: request.owner, runId: request.runId, status, ...(error ? { error } : {}) })
+}
 const toolHistoryReads = new Map<string, number>()
 
 export async function refreshThreadToolHistory(threadId: string) {
@@ -98,6 +107,8 @@ export function acceptRunEvent(event: RunEvent) {
   if (event.sequence <= (request.lastSequence || 0)) return
   request.lastSequence=event.sequence
   request.runId = event.run_id
+  if (["completed", "cancelled", "interrupted", "failed"].includes(event.status)) request.terminalStatus = event.status as ChatTurnStatus
+  if (request.owner) request.onTurnUpdate?.({ kind: "run", owner: request.owner, runId: event.run_id, status: event.status })
   if (["completed", "cancelled", "interrupted", "failed"].includes(event.status)) {
     const summary = typeof event.detail.show === "string" ? event.detail.show : typeof event.detail.message === "string" ? event.detail.message : typeof event.detail.error === "string" ? event.detail.error : `Run ${event.status}. Completed actions remain in run history.`
     useFriday.setState(state => ({ threads: state.threads.map(thread => ({ ...thread, messages: thread.messages.map(message => message.runId === event.run_id || message.pending_plan?.run_id === event.run_id ? { ...message, pendingPlan: null, pending_plan: null, show: summary, content: summary } : message) })) }))
@@ -124,18 +135,26 @@ export function acceptRunEvent(event: RunEvent) {
 
 export async function cancelActiveExecution() {
   const started=performance.now()
+  const owner = useFriday.getState().utteranceOwner
   stopFridayVoice()
   useFriday.getState().setDoing(null)
   useFriday.getState().setOrb("idle")
-  const request = visibleRequestId ? pendingRequests.get(visibleRequestId) : undefined
+  const request = owner?.destination?.kind !== "harness" && visibleRequestId ? pendingRequests.get(visibleRequestId) : undefined
   if (request) {
     request.cancelled = true
     request.controller.abort()
+    notifyTurnSettled(request, "cancelled")
   }
   await Promise.all([
     invokeCommand("barge_in").catch(() => {}),
     request && isDesktop ? invokeCommand("cancel_request", { requestId: request.id }).catch(() => {}) : Promise.resolve(),
     request?.runId && isDesktop ? invokeCommand("cancel_run", { runId: request.runId }).catch(() => {}) : Promise.resolve(),
+    owner?.destination?.kind === "harness" ? import("./harness-voice").then(module => module.cancelHarnessVoiceInstruction(owner)).catch((failure: unknown) => {
+      if (useFriday.getState().utteranceOwner?.requestId === owner.requestId) {
+        useFriday.getState().setResult({ say: "I could not confirm that Harness work stopped. Check its original session.", show: String(failure), delivery: { emotion: "calm-concerned", pace: 1, energy: 0.4, pause_before_ms: 0, emphasis: [] } })
+      }
+      window.dispatchEvent(new CustomEvent("friday:voice-error", { detail: String(failure) }))
+    }) : Promise.resolve(),
   ])
   recordLatency("barge",performance.now()-started)
 }
@@ -187,7 +206,12 @@ export interface UtteranceOwner {
   providerProfileId?: string
   sourceIds?: string[]
   taskId?: string
+  expectedProjectRoot?: string
+  recordingId?: string
+  destination?: VoiceDestination
 }
+
+export type VoiceCaptureContext = Partial<Pick<UtteranceOwner, "threadId" | "projectId" | "providerProfileId" | "sourceIds" | "taskId">> & { destination?: VoiceDestination }
 
 const EMPTY_UTTERANCE: Utterance = {
   heard: "",
@@ -369,6 +393,7 @@ interface State {
   level: number
   utterance: Utterance
   utteranceOwner: UtteranceOwner | null
+  voiceRecording: VoiceRecording | null
   acknowledged: boolean
   micMuted: boolean
   conversationUntil: number | null
@@ -504,7 +529,8 @@ interface State {
   setActiveSurface: (s: string) => void
   setActiveConsoleTab: (t: ConsoleTab) => void
   setPaletteOpen: (o: boolean) => void
-  startVoiceCapture: (context?: Partial<Pick<UtteranceOwner, "threadId" | "projectId" | "providerProfileId" | "sourceIds" | "taskId">>) => Promise<void>
+  homeVoiceContext?: () => VoiceCaptureContext
+  startVoiceCapture: (context?: VoiceCaptureContext) => Promise<void>
   stopVoiceCapture: () => Promise<void>
   bargeIn: () => Promise<unknown>
   updateAudioRms: (v: number) => void
@@ -538,6 +564,7 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
   level: 0,
   utterance: EMPTY_UTTERANCE,
   utteranceOwner: null,
+  voiceRecording: null,
   acknowledged: false,
   micMuted: false,
   conversationUntil: null,
@@ -1317,7 +1344,7 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
     const stoppedVisibleRequest = visibleRequestId
     const stoppedAutomations = new Map(useFriday.getState().automations.map(auto => [auto.id, auto]))
     const requests = [...pendingRequests.values()]
-    for (const request of requests) { request.cancelled = true; request.controller.abort() }
+    for (const request of requests) { request.cancelled = true; request.controller.abort(); notifyTurnSettled(request, "cancelled") }
     stopWebSpeechRecognition()
     stopFridayVoice()
     set(state => ({
@@ -1334,12 +1361,12 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
     let failed = false
     if (isDesktop) {
       try {
-        const report = await invokeCommand<{ cancelled_runs: number; paused_automations: number; cancelled_automations: number; stopped_previews?: number; stopped_terminals?: number; automations_paused: boolean; errors: string[] }>("stop_all", { requestIds: requests.map(request => request.id) })
+        const report = await invokeCommand<{ cancelled_runs: number; paused_automations: number; cancelled_automations: number; stopped_previews?: number; stopped_terminals?: number; harness_stopped?: boolean; automations_paused: boolean; errors: string[] }>("stop_all", { requestIds: requests.map(request => request.id) })
         if (report.automations_paused) set(state => ({ automations: state.automations.map(auto => stoppedAutomations.get(auto.id) === auto ? { ...auto, enabled: false, next_run: undefined } : auto) }))
-        failed = report.errors.length > 0
+        failed = report.errors.length > 0 || report.harness_stopped !== true
         say = failed ? "The stop request had a problem. Check the details on screen." : "Cancellation requested for active work. Scheduled automations are paused."
-        show = `Requested cancellation for ${report.cancelled_runs} active turns and ${report.cancelled_automations} automation attempts. Stopped ${report.stopped_previews ?? 0} managed website previews and ${report.stopped_terminals ?? 0} interactive terminals. Paused ${report.paused_automations} schedules. An action already executing may finish; check run history and reconcile any completed changes.`
-        if (failed) show += `\n\nCould not complete:\n${report.errors.join("\n")}`
+        show = `Requested cancellation for ${report.cancelled_runs} active turns and ${report.cancelled_automations} automation attempts. Stopped ${report.stopped_previews ?? 0} managed website previews and ${report.stopped_terminals ?? 0} interactive terminals. ${report.harness_stopped === true ? "Harness runtime stopped." : "Harness runtime stop could not be confirmed."} Paused ${report.paused_automations} schedules. An action already executing may finish; check run history and reconcile any completed changes.`
+        if (report.errors.length) show += `\n\nCould not complete:\n${report.errors.join("\n")}`
       } catch (error) {
         failed = true
         say = "I could not confirm that native work stopped. Check the details on screen."
@@ -1369,27 +1396,77 @@ export const useFriday: UseBoundStore<StoreApi<State>> = create<State>((set) => 
     stopFridayVoice()
     const current = useFriday.getState()
     const daily = useDailyWork.getState()
-    const threadId = context.threadId || current.activeThreadId
-    const projectId = Object.hasOwn(context, "projectId") ? context.projectId : daily.contextProjectId ?? useProjects.getState().projects.find(record => record.threadId === threadId)?.id
+    const recordingId = crypto.randomUUID()
+    let destination: VoiceDestination = { kind: "chat" }
+    if (context.destination) destination = context.destination.kind === "harness" ? freezeHarnessVoiceDestination(context.destination) : Object.freeze({ ...context.destination })
+    else if (daily.captureOpen) {
+      const captureId = daily.draft.id || crypto.randomUUID()
+      if (!daily.draft.id) useDailyWork.setState({ draft: { ...daily.draft, id: captureId } })
+      destination = { kind: "capture", captureId, projectId: daily.draft.projectId }
+    }
+    else if (useHarnessWorkspace.getState().voiceTarget) destination = freezeHarnessVoiceDestination(useHarnessWorkspace.getState().voiceTarget!.destination)
+    // Hotkeys and voice retries share the visible HQ scope. Explicit targets keep their owner.
+    if (current.tab === "home" && destination.kind === "chat" && current.homeVoiceContext && !Object.keys(context).length) {
+      try { context = current.homeVoiceContext() }
+      catch (failure) {
+        useFriday.setState({ orb: "idle" })
+        window.dispatchEvent(new CustomEvent("friday:voice-error", { detail: String(failure) }))
+        return Promise.resolve()
+      }
+    }
+    const harness = destination.kind === "harness" ? destination : null
+    const threadId = harness ? null : context.threadId || current.activeThreadId
+    const projectId = harness ? harness.projectId ?? undefined : Object.hasOwn(context, "projectId") ? context.projectId : daily.contextProjectId ?? useProjects.getState().projects.find(record => record.threadId === threadId)?.id
     const project = useProjects.getState().projects.find(record => record.id === projectId)
-    useFriday.setState({ orb: "idle", micMuted: false, utterance: EMPTY_UTTERANCE,
-      utteranceOwner: { threadId, projectId,
-        providerProfileId: context.providerProfileId || project?.providerId || current.activeModelId,
-        sourceIds: [...(context.sourceIds ?? daily.selectedSourceIds)], taskId: Object.hasOwn(context, "taskId") ? context.taskId : daily.selectedTaskId } });
+    const sourceIds = harness ? [] : [...(context.sourceIds ?? daily.selectedSourceIds)]
+    Object.freeze(sourceIds)
+    const owner: UtteranceOwner = Object.freeze({ threadId, projectId,
+      providerProfileId: harness?.providerProfileId || context.providerProfileId || project?.providerId || current.activeModelId,
+      sourceIds, taskId: harness ? undefined : Object.hasOwn(context, "taskId") ? context.taskId : daily.selectedTaskId,
+      ...(harness ? { requestId: recordingId, runId: harness.goalInput?.runId } : {}),
+      expectedProjectRoot: harness ? harness.root ?? undefined : project?.rootPath, recordingId, destination })
+    const recording: VoiceRecording = { id: recordingId, owner, destination, phase: "starting" }
+    const reviewTurn = useHarnessWorkspace.getState().voiceTurn
+    const preserveReview = Boolean(harness && reviewTurn && current.utteranceOwner?.destination?.kind === "harness"
+      && current.utteranceOwner.requestId === reviewTurn.requestId
+      && sameHarnessVoiceDestination(current.utteranceOwner.destination, harness)
+      && sameHarnessVoiceDestination(reviewTurn.destination, harness)
+      && reviewTurn.actions.some(action => action.status === "awaiting_review" && action.plan
+        && action.runtimeId === harness.runtimeId && (reviewTurn.input
+          ? !reviewTurn.input.uncertainty && reviewTurn.input.request.requestId === current.utteranceOwner?.requestId
+            && reviewTurn.input.request.runId === harness.goalInput?.runId
+            && reviewTurn.input.ticket?.progress?.actionIds.includes(action.id)
+            && reviewTurn.input.ticket.progress.calls.some(call => call.sdkSessionId === action.sdkSessionId && call.callId === action.callId)
+          : reviewTurn.turn?.callIds.includes(action.callId))))
+    // A separate approval recording must not erase the exact preview it refers
+    // to. Its ASR token stays new; only the displayed original contract persists.
+    useFriday.setState({ orb: "idle", micMuted: false,
+      utterance: preserveReview ? { ...current.utterance, partial: "" } : EMPTY_UTTERANCE,
+      utteranceOwner: preserveReview ? current.utteranceOwner : owner, voiceRecording: recording });
     const acknowledged=performance.now()
     playInstantAcousticCue()
     window.dispatchEvent(new CustomEvent("friday:voice-acknowledged", { detail: { acknowledgement_ms: performance.now()-acknowledged } }))
-    return invokeCommand<void>("start_mic_capture").then(() => {
-      if (!useFriday.getState().micMuted) useFriday.setState({ orb: "listening" })
+    return invokeCommand<void>("start_mic_capture", { recordingId }).then(() => {
+      const latest = useFriday.getState()
+      if (latest.voiceRecording?.id === recordingId && latest.voiceRecording.phase === "starting" && !latest.micMuted) {
+        useFriday.setState({ orb: "listening", voiceRecording: { ...recording, phase: "ready" } })
+      }
     }).catch((error: unknown) => {
-      useFriday.setState({ orb: "idle", micMuted: true });
+      const latest = useFriday.getState().voiceRecording
+      if (latest?.id !== recordingId || latest.phase === "finished" || latest.phase === "failed") return
+      useFriday.setState({ orb: "idle", micMuted: true, voiceRecording: { ...recording, phase: "failed" } });
       window.dispatchEvent(new CustomEvent("friday:voice-error", { detail: String(error) }))
     });
   },
   stopVoiceCapture: () => {
     stopWebSpeechRecognition();
-    return invokeCommand<void>("finish_mic_capture").catch((error:unknown)=>{
-      useFriday.setState({orb:"idle"});
+    const recording = useFriday.getState().voiceRecording
+    if (!recording || ["finishing", "finished", "failed"].includes(recording.phase)) return Promise.resolve()
+    useFriday.setState({ voiceRecording: { ...recording, phase: "finishing" } })
+    return invokeCommand<void>("finish_mic_capture", { recordingId: recording.id }).catch((error:unknown)=>{
+      const latest = useFriday.getState().voiceRecording
+      if (latest?.id !== recording.id || latest.phase === "finished" || latest.phase === "failed") return
+      useFriday.setState({orb:"idle", voiceRecording: { ...recording, phase: "failed" }});
       window.dispatchEvent(new CustomEvent("friday:voice-error",{detail:String(error)}))
     });
   },
@@ -1550,7 +1627,7 @@ export function formatAutoThreadTitle(prompt: string): string {
 }
 
 /** Dispatches a real message turn into the active thread and queries the configured provider. */
-export async function sendChatMessage(text: string, expandedMode: boolean = false, context: { projectId?: string; providerProfileId?: string; threadId?: string; sourceIds?: string[]; taskId?: string; routineId?: string; expectedProjectRoot?: string; nativeRecovery?: NativeRecoveryRequest; toolCall?: { name: string; args: Record<string, unknown> } } = {}) {
+export async function sendChatMessage(text: string, expandedMode: boolean = false, context: { projectId?: string; providerProfileId?: string; threadId?: string; sourceIds?: string[]; taskId?: string; routineId?: string; expectedProjectRoot?: string; nativeRecovery?: NativeRecoveryRequest; toolCall?: { name: string; args: Record<string, unknown> }; onTurnUpdate?: ChatTurnObserver } = {}) {
   const clean = text.trim()
   if (!clean) return
   if (/^(quick capture|capture)(?:\s|$)/i.test(clean) && !context.routineId && !context.nativeRecovery) {
@@ -1588,7 +1665,9 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
   const associatedProject = useProjects.getState().projects.find(project => project.threadId === threadId)
   const projectId = Object.hasOwn(context, "projectId") ? context.projectId : associatedProject?.id || daily.contextProjectId
   const selectedTask = useProjects.getState().items.find(item => item.id === daily.selectedTaskId && item.type === "task" && (item.projectId || undefined) === projectId)
-  context = { ...context, projectId, sourceIds: [...(context.sourceIds ?? daily.selectedSourceIds)], taskId: Object.hasOwn(context, "taskId") ? context.taskId : selectedTask?.id }
+  const capturedProject = structuredClone(useProjects.getState().projects.find(project => project.id === projectId))
+  const skillIds = context.toolCall ? [] : [...useWorkbench.getState().selectedSkills]
+  context = { ...context, projectId, expectedProjectRoot: context.expectedProjectRoot ?? capturedProject?.rootPath, sourceIds: [...(context.sourceIds ?? daily.selectedSourceIds)], taskId: Object.hasOwn(context, "taskId") ? context.taskId : selectedTask?.id }
   for (const id of context.sourceIds || []) {
     const capture = daily.captures.find(record => record.id === id)
     if (capture?.extractionError) throw new Error(capture.extractionError)
@@ -1603,9 +1682,15 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
   const defaultConfig = getAiConfig()
   const selectedProfile = useSettings.getState().saved.profiles.find(profile => profile.id === providerProfileId)
   const providerConfig = selectedProfile && useSettings.getState().loaded ? { baseUrl: selectedProfile.baseUrl, model: selectedProfile.model, apiKey: selectedProfile.baseUrl === defaultConfig.baseUrl ? defaultConfig.apiKey : "" } : defaultConfig
-  const request: PendingRequest = { id: crypto.randomUUID(), threadId, cancelled: false, controller: new AbortController() }
+  const request: PendingRequest = { id: crypto.randomUUID(), threadId, cancelled: false, controller: new AbortController(), onTurnUpdate: context.onTurnUpdate }
+  const owner: ChatTurnOwner = { requestId: request.id, threadId, projectId, providerProfileId, expectedProjectRoot: context.expectedProjectRoot }
+  request.owner = owner
+  // A durable originating receipt must be accepted before dispatch can write or execute.
+  context.onTurnUpdate?.({ kind: "dispatched", owner })
   pendingRequests.set(request.id, request)
   visibleRequestId = request.id
+  let turnStatus: ChatTurnStatus = "failed"
+  let turnError: string | undefined
 
   const userMsgId = `m-${Date.now()}-u`
   const asstMsgId = `m-${Date.now()}-a`
@@ -1640,6 +1725,12 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
   store.setOrb("thinking")
 
   try {
+    // Capture loaded records and policy before persistence can yield to another
+    // project selection. Explicit attachments stay in their existing pipeline.
+    const browserWorkContext = !isDesktop && !context.nativeRecovery && !context.toolCall
+      ? await captureBrowserWorkContext({ scope: { projectId: projectId || null, expectedProjectRoot: context.expectedProjectRoot || null }, query: clean, selectedNodeIds: [], threadId, harnessSessionId: null })
+      : undefined
+    if (request.cancelled) return
     const recentMessages = (currentThread?.messages || []).map((m) => ({
       role: m.role,
       content: m.content,
@@ -1648,8 +1739,9 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
     await flushWorkspaceWrites()
     if (request.cancelled) return
     useFriday.setState({ chatWork: { threadId, label: "Working through your request…" } })
-    const aiRes = await executeAiTurn(clean, recentMessages, expandedMode ? "expanded" : "command", { ...context, skillIds: context.toolCall ? [] : [...useWorkbench.getState().selectedSkills], sharedSources, providerConfig, providerProfileId, threadId, requestId: request.id, signal: request.controller.signal })
+    const aiRes = await executeAiTurn(clean, recentMessages, expandedMode ? "expanded" : "command", { ...context, skillIds, sharedSources, browserWorkContext, capturedProject, providerConfig, providerProfileId, threadId, requestId: request.id, signal: request.controller.signal })
     request.runId = aiRes.runId
+    turnStatus = aiRes.failed ? "failed" : aiRes.pendingPlan ? "awaiting_confirmation" : "completed"
     if (isDesktop) { await useProjects.getState().hydrate(true); await useDailyWork.getState().hydrate(true) }
     recordLatency("ttft",aiRes.ttftMs)
     if (request.cancelled) return
@@ -1780,6 +1872,7 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
     // Synchronize associative memory facts from backend SQLite
     store.loadFactsFromBackend().catch(() => {})
   } catch (err: unknown) {
+    turnError = typeof err === "string" ? err : err instanceof Error ? err.message : String(err)
     if (request.cancelled) return
     const errMsg = typeof err === "string" ? err : err instanceof Error ? err.message : JSON.stringify(err)
     store.pushMessage(threadId, {
@@ -1804,6 +1897,7 @@ export async function sendChatMessage(text: string, expandedMode: boolean = fals
       delivery: { emotion: "calm-concerned", pace: 1, energy: 0.6, pause_before_ms: 0, emphasis: [] },
     })
   } finally {
+    notifyTurnSettled(request, request.cancelled ? "cancelled" : request.terminalStatus || turnStatus, turnError)
     if (!request.runId || !useFriday.getState().threads.some(thread => thread.messages.some(message => message.pendingPlan?.run_id === request.runId))) pendingRequests.delete(request.id)
   }
 }

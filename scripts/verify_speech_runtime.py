@@ -42,9 +42,10 @@ def run(bundle, output):
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     # Verify imports before starting a service; no installed user packages qualify.
     imports = subprocess.run([str(python), "-B", "-c",
-        "import sys,importlib.util,numpy,sounddevice,piper,needle; "
+        "import sys,importlib.util; sys.path.insert(0, sys.argv[1]); "
+        "import piper_server; import numpy,sounddevice,piper,needle; "
         "assert sys.flags.isolated; assert importlib.util.find_spec('huggingface_hub') is None; "
-        "assert importlib.util.find_spec('pip') is None; print(sys.path)"],
+        "assert importlib.util.find_spec('pip') is None; print(sys.path)", str(scripts)],
         cwd=empty, env=environment, capture_output=True, text=True, timeout=30, check=True, creationflags=flags)
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))

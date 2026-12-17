@@ -101,9 +101,13 @@ impl OverwatchManager {
                 id: format!("ow-{}", now_timestamp_ms()),
                 category: OverwatchCategory::PanicStacktrace,
                 title: "Rust Panic Intercepted".to_string(),
-                summary: format!("Detected thread panic in your copied buffer: {}", error_line),
-                suggestion: "Would you like me to inspect the caller line and prepare an unwrap fix?"
-                    .to_string(),
+                summary: format!(
+                    "Detected thread panic in your copied buffer: {}",
+                    error_line
+                ),
+                suggestion:
+                    "Would you like me to inspect the caller line and prepare an unwrap fix?"
+                        .to_string(),
                 code_snippet: Some(trimmed.lines().take(6).collect::<Vec<_>>().join("\n")),
                 timestamp: now_timestamp_ms(),
                 dismissed: false,

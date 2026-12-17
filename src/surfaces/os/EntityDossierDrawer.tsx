@@ -21,6 +21,7 @@ import {
   CheckCircle2,
   Lock,
 } from "lucide-react"
+import { useAppMotion } from "@/components/motion/useAppMotion"
 import { ipcTerminateProcessSocket } from "@/lib/ipc"
 import { cn } from "@/lib/utils"
 
@@ -46,14 +47,15 @@ export const EntityDossierDrawer: React.FC<EntityDossierDrawerProps> = ({
   const [isTerminating, setIsTerminating] = useState(false)
   const [isTerminated, setIsTerminated] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
+  const { reduced, transition } = useAppMotion()
 
-  if (!entity) return null
-
-  const details = entity.details || {}
-  const isProcessSocket =
-    entity.type === "socket" ||
-    entity.id.startsWith("sock-") ||
-    Boolean(details.pid)
+  const selectedEntity = entity
+  const details = selectedEntity?.details || {}
+  const isProcessSocket = Boolean(selectedEntity && (
+    selectedEntity.type === "socket" ||
+    selectedEntity.id.startsWith("sock-") ||
+    details.pid
+  ))
 
   const pid = typeof details.pid === "number" ? details.pid : 0
   const processName =
@@ -61,10 +63,11 @@ export const EntityDossierDrawer: React.FC<EntityDossierDrawerProps> = ({
       ? details.process_name
       : typeof details.title === "string"
         ? details.title
-        : "Unknown"
+        : selectedEntity?.name || "Unknown"
 
   // Handle slide termination
   const handleSlideChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!selectedEntity) return
     const val = Number(e.target.value)
     setSlideProgress(val)
 
@@ -88,21 +91,21 @@ export const EntityDossierDrawer: React.FC<EntityDossierDrawerProps> = ({
   }
 
   const getEntityIcon = () => {
-    if (entity.id.startsWith("sat-")) return <Radio className="size-4 text-[hsl(var(--signal))]" />
-    if (entity.id.startsWith("flight-")) return <Plane className="size-4 text-[#fbbf24]" />
-    if (entity.id.startsWith("vessel-")) return <Anchor className="size-4 text-[#34d399]" />
-    if (entity.id.startsWith("cable-")) return <Globe className="size-4 text-[#38bdf8]" />
-    if (entity.id.startsWith("quake-")) return <Activity className="size-4 text-[#f87171]" />
+    if (selectedEntity?.id.startsWith("sat-")) return <Radio className="size-4 text-[hsl(var(--signal))]" />
+    if (selectedEntity?.id.startsWith("flight-")) return <Plane className="size-4 text-[#fbbf24]" />
+    if (selectedEntity?.id.startsWith("vessel-")) return <Anchor className="size-4 text-[#34d399]" />
+    if (selectedEntity?.id.startsWith("cable-")) return <Globe className="size-4 text-[#38bdf8]" />
+    if (selectedEntity?.id.startsWith("quake-")) return <Activity className="size-4 text-[#f87171]" />
     return <Terminal className="size-4 text-[hsl(var(--signal))]" />
   }
 
   return (
-    <AnimatePresence>
-      <motion.aside
-        initial={{ x: "100%", opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        exit={{ x: "100%", opacity: 0 }}
-        transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+    <AnimatePresence initial={false}>
+      {selectedEntity && <motion.aside
+        initial={reduced ? false : { x: "100%", opacity: 0 }}
+        animate={reduced ? { opacity: 1 } : { x: 0, opacity: 1 }}
+        exit={reduced ? { opacity: 0 } : { x: "100%", opacity: 0 }}
+        transition={transition}
         className="fixed top-12 right-3 bottom-18 z-40 w-96 rounded-[var(--radius-panel)] border border-white/10 bg-[#111318]/95 backdrop-blur-2xl shadow-2xl flex flex-col overflow-hidden text-[hsl(var(--ink))] select-none"
       >
         {/* Drawer Header */}
@@ -112,9 +115,9 @@ export const EntityDossierDrawer: React.FC<EntityDossierDrawerProps> = ({
               {getEntityIcon()}
             </div>
             <div className="min-w-0">
-              <h4 className="font-semibold text-sm truncate">{entity.name}</h4>
+              <h4 className="font-semibold text-sm truncate">{selectedEntity.name}</h4>
               <p className="text-[11px] font-mono text-[hsl(var(--muted))] uppercase tracking-wider">
-                {entity.type || "TELEMETRY NODE"}
+                {selectedEntity.type || "TELEMETRY NODE"}
               </p>
             </div>
           </div>
@@ -184,7 +187,7 @@ export const EntityDossierDrawer: React.FC<EntityDossierDrawerProps> = ({
               {/* Bencho-style Slide to Confirm Bar */}
               <div className="relative p-1 rounded-[var(--radius-panel)] border border-rose-500/30 bg-rose-950/20 overflow-hidden">
                 <svg className="absolute inset-y-0 left-0 w-full h-full pointer-events-none" preserveAspectRatio="none">
-                  <rect x="0" y="0" width={`${slideProgress}%`} height="100%" className="fill-rose-600/30 transition-all duration-75" />
+                  <rect x="0" y="0" width="100%" height="100%" transform={`scale(${slideProgress / 100} 1)`} className={cn("dossier-slide-fill fill-rose-600/30", !reduced && "transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)]")} />
                 </svg>
 
                 <div className="relative flex items-center justify-between px-3 py-2 text-xs font-mono">
@@ -200,7 +203,7 @@ export const EntityDossierDrawer: React.FC<EntityDossierDrawerProps> = ({
                         ? "RELEASE TO KILL"
                         : "SLIDE TO TERMINATE"}
                   </span>
-                  <ArrowRight className="size-3.5 text-rose-400/60 animate-pulse" />
+                  <ArrowRight className="size-3.5 text-rose-400/60" />
                 </div>
 
                 <input
@@ -224,7 +227,7 @@ export const EntityDossierDrawer: React.FC<EntityDossierDrawerProps> = ({
             </div>
           )}
         </div>
-      </motion.aside>
+      </motion.aside>}
     </AnimatePresence>
   )
 }

@@ -5,10 +5,11 @@ import { downloadBlob } from "@/lib/creative/archive"
 import { importLocalMockupFiles, listLocalMockupTemplates, readLocalMockupTemplate, removeLocalMockupTemplate, saveLocalMockupTemplates } from "@/lib/local-mockup-templates"
 import { checkMockupSignal, type LocalMockupTemplate } from "@/lib/mockup-template-files"
 
-export function LocalMockupLibrary({ locked, hasArtwork, onPrepare }: { locked: boolean; hasArtwork: boolean; onPrepare: (template: LocalMockupTemplate) => void }) {
+export function LocalMockupLibrary({ locked, hasArtwork, onPrepare, incomingFiles }: { locked: boolean; hasArtwork: boolean; onPrepare: (template: LocalMockupTemplate) => void; incomingFiles?: File[] }) {
   const [templates, setTemplates] = useState<LocalMockupTemplate[]>([]), [selected, setSelected] = useState("")
   const [busy, setBusy] = useState(false), [importing, setImporting] = useState(false), [notice, setNotice] = useState(""), [error, setError] = useState("")
   const input = useRef<HTMLInputElement>(null), operation = useRef<AbortController | null>(null), alive = useRef(false)
+  const incoming = useRef<File[] | undefined>(undefined)
   const current = templates.find(item => item.id === selected) || templates[0]
   const refresh = async () => { const items = await listLocalMockupTemplates(); if (alive.current) setTemplates(items) }
   useEffect(() => {
@@ -33,11 +34,14 @@ export function LocalMockupLibrary({ locked, hasArtwork, onPrepare }: { locked: 
     if (alive.current && checked[0]) setSelected(checked[0].template.id)
     return checked.length + " PSD templates checked and saved locally. Identical files use one library entry."
   }, true)
+  useEffect(() => {
+    if (!locked && !operation.current && incomingFiles?.length && incoming.current !== incomingFiles) { incoming.current = incomingFiles; importFiles(incomingFiles) }
+  }, [incomingFiles, locked])
   return <section className="local-mockup-library" aria-label="Your downloaded mockups" aria-busy={busy}>
     <header><div><strong>Your downloaded mockups</strong><p>Import the original PSDs or their ZIP once. Keep every scene here, then export a working kit with the selected PSD and your brand artwork.</p></div><span>{templates.length}/24 local templates</span></header>
     <div className="local-mockup-actions">
       <input ref={input} type="file" multiple accept=".psd,.zip" className="sr-only" aria-label="Choose local PSD templates or ZIP" disabled={locked || busy} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ""; if (files.length) importFiles(files) }} />
-      <Button type="button" variant="outline" disabled={locked || busy} onClick={() => input.current?.click()}><FolderOpen size={16} />Import downloaded templates</Button>
+      <button type="button" className="local-mockup-drop" disabled={locked || busy} onClick={() => input.current?.click()} onDragOver={event => event.preventDefault()} onDrop={event => { event.preventDefault(); event.stopPropagation(); const files = Array.from(event.dataTransfer.files); if (files.length) importFiles(files) }}><FolderOpen size={20} /><strong>Add a PSD scene</strong><span>Drop PSDs or their ZIP here, or click this label.</span></button>
       {busy && importing && <Button type="button" variant="outline" onClick={() => operation.current?.abort()}>Cancel import</Button>}
       {error && <Button type="button" variant="ghost" disabled={locked || busy} onClick={() => void run(async () => { await refresh(); return "Local library refreshed." })}>Retry library</Button>}
     </div>

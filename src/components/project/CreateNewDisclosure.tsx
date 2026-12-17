@@ -231,7 +231,7 @@ const GridItem: FC<GridItemProps> = ({ icon, label, description, onClick }) => {
       onClick={onClick}
       whileHover={{ y: -1 }}
       whileTap={{ scale: 0.98 }}
-      className="group relative flex flex-col items-center justify-center gap-1.5 rounded-lg border border-white/5 bg-white/[0.02] p-2.5 text-center transition-all hover:border-white/15 hover:bg-white/[0.06] cursor-pointer"
+      className="group relative flex flex-col items-center justify-center gap-1.5 rounded-lg border border-white/5 bg-white/[0.02] p-2.5 text-center transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-white/15 hover:bg-white/[0.06] cursor-pointer"
     >
       <div className="text-white/60 transition-colors group-hover:text-white">
         {icon}
@@ -307,7 +307,7 @@ export const CreateNewDisclosure: FC<CreateNewDisclosureProps> = ({
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-[#161719] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white/90 shadow-sm transition-all hover:border-white/25 hover:bg-[#1c1d21] focus:outline-none"
+        className="flex cursor-pointer items-center gap-2 rounded-xl border border-white/15 bg-[#161719] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white/90 shadow-sm transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-white/25 hover:bg-[#1c1d21] focus:outline-none"
       >
         <HugeiconsIcon
           icon={open ? Cancel01Icon : Add01Icon}

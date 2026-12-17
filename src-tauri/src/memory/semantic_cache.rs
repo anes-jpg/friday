@@ -17,12 +17,17 @@ impl SemanticCache {
     fn usable_answer(say: &str, show: &str) -> bool {
         let say = say.to_lowercase();
         let show = show.to_lowercase();
-        !say.contains("couldn't") && !say.contains("failed") && !say.contains("error")
-            && !say.contains("are you sure") && !say.contains("confirm")
-            && !show.contains("processed: **") && !show.contains("completed processing:")
+        !say.contains("couldn't")
+            && !say.contains("failed")
+            && !say.contains("error")
+            && !say.contains("are you sure")
+            && !say.contains("confirm")
+            && !show.contains("processed: **")
+            && !show.contains("completed processing:")
             && !show.contains("these excerpts come from the linked pages")
             && !show.contains("search excerpts are source material")
-            && !show.contains("http://") && !show.contains("https://")
+            && !show.contains("http://")
+            && !show.contains("https://")
             && say.trim().len() >= 5
     }
 
@@ -32,10 +37,18 @@ impl SemanticCache {
 
         // Strip common leading wake-words
         for prefix in &[
-            "hey friday,", "hey friday:", "hey friday",
-            "hi friday,", "hi friday:", "hi friday",
-            "ok friday,", "ok friday:", "ok friday",
-            "friday,", "friday:", "friday ",
+            "hey friday,",
+            "hey friday:",
+            "hey friday",
+            "hi friday,",
+            "hi friday:",
+            "hi friday",
+            "ok friday,",
+            "ok friday:",
+            "ok friday",
+            "friday,",
+            "friday:",
+            "friday ",
         ] {
             if clean.starts_with(prefix) {
                 clean = clean[prefix.len()..].trim().to_string();
@@ -46,13 +59,16 @@ impl SemanticCache {
         // Keep alphanumeric chars and spaces only
         let filtered: String = clean
             .chars()
-            .map(|c| if c.is_alphanumeric() || c.is_whitespace() { c } else { ' ' })
+            .map(|c| {
+                if c.is_alphanumeric() || c.is_whitespace() {
+                    c
+                } else {
+                    ' '
+                }
+            })
             .collect();
 
-        let tokens: Vec<String> = filtered
-            .split_whitespace()
-            .map(|s| s.to_string())
-            .collect();
+        let tokens: Vec<String> = filtered.split_whitespace().map(|s| s.to_string()).collect();
 
         let normalized = tokens.join(" ");
         (normalized, tokens)
@@ -93,7 +109,9 @@ impl SemanticCache {
                 let query_set: HashSet<&str> = tokens.iter().map(|s| s.as_str()).collect();
 
                 for item in recent {
-                    if item.tool_name.is_some() || !Self::usable_answer(&item.say, &item.show) { continue; }
+                    if item.tool_name.is_some() || !Self::usable_answer(&item.say, &item.show) {
+                        continue;
+                    }
                     let (_, item_tokens) = Self::normalize(&item.prompt);
                     if item_tokens.len() < 3 {
                         continue;
@@ -166,15 +184,26 @@ mod tests {
         let entry = DbSemanticCacheEntry {
             id: "legacy-placeholder".into(),
             query_hash: SemanticCache::compute_hash(&SemanticCache::normalize(prompt).0),
-            prompt: prompt.into(), say: "I've checked that for you.".into(),
+            prompt: prompt.into(),
+            say: "I've checked that for you.".into(),
             show: format!("### Operator Observation\nProcessed: **{prompt}**"),
-            tool_name: None, hit_count: 1, created_at: 1, last_accessed_at: 1,
+            tool_name: None,
+            hit_count: 1,
+            created_at: 1,
+            last_accessed_at: 1,
         };
         db.lock().unwrap().store_semantic_cache(&entry).unwrap();
         let cache = SemanticCache::new(db);
         assert!(cache.lookup(prompt).is_none());
-        assert!(cache.lookup("look for the details on the surface ultra").is_none());
-        cache.store("empty provider result", "I couldn't get an answer from your AI provider.", "No answer was returned.", None);
+        assert!(cache
+            .lookup("look for the details on the surface ultra")
+            .is_none());
+        cache.store(
+            "empty provider result",
+            "I couldn't get an answer from your AI provider.",
+            "No answer was returned.",
+            None,
+        );
         assert!(cache.lookup("empty provider result").is_none());
     }
 

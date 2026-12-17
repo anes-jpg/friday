@@ -35,6 +35,26 @@ useSettings.setState({ saved: structuredClone(initial), draft: structuredClone(i
 const fixture = {
   get saveCount() { return saves.length },
   get testCount() { return tests.length },
+  // Use the same imported store as SettingsTab. An unversioned dynamic import
+  // from a verifier can create another store after Vite timestamps an update.
+  inspectGatewayCredentialSeparation() {
+    const state = useSettings.getState()
+    const serialized = JSON.stringify([state.draft, state.saved, localStorage])
+    return {
+      draftsContainFixtures: state.keys.primary === "fixture-api-token"
+        && state.headers.primary?.["x-openai-actor-authorization"] === "fixture-header-token",
+      publicExcludesFixtures: !serialized.includes("fixture-api-token")
+        && !serialized.includes("fixture-header-token"),
+    }
+  },
+  inspectRenamedGatewayCredential() {
+    const values = useSettings.getState().headers.primary ?? {}
+    return {
+      count: Object.keys(values).length,
+      correctName: Object.hasOwn(values, "x-renamed-gateway"),
+      correctValue: values["x-renamed-gateway"] === "fixture-rename-token",
+    }
+  },
   completeSave(index: number) {
     const call = saves[index]
     const committed = structuredClone(call.settings)

@@ -60,6 +60,7 @@ mod tests {
         for (id, project_id) in [("personal", None), ("project", Some("message-project"))] {
             let sdk_id = format!("sdk-{id}");
             db.create_dsh_session(DshSessionRecord {
+                runtime_config: None,
                 id: id.into(),
                 sdk_session_id: sdk_id.clone(),
                 project_id: project_id.map(str::to_string),

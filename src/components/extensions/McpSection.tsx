@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { motion } from "motion/react"
+import { AnimatePresence, motion } from "motion/react"
 import { Cable, ArrowUpRight, Server, Terminal, Globe, ShieldCheck, Plus, Unplug } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { WorkspaceNavigation, useWorkspaceMotion } from "@/components/workbench/WorkspaceNavigation"
 import { useMcp, registryConfig, readRegistry, parseArgumentList, parseEnvironment, parseMcpHeaders, type McpConfig, type RegistryServer } from "@/lib/mcp"
-import { filterMcpCatalog, identifyMcpPreset, mcpCategories, mcpPresetConfig, type McpCategory, type McpPreset } from "@/lib/mcp-catalog"
+import { filterMcpCatalog, identifyMcpPreset, mcpCategories, mcpCatalog, mcpPresetConfig, type McpCategory, type McpPreset } from "@/lib/mcp-catalog"
 import { parseMcpArguments } from "@/lib/mcp-tool-form"
 import { filterMcpConnections, filterMcpTools, mcpConnectionOverview, mcpNeedsAttention, mcpStateLabel, type McpConnectionFilter } from "@/lib/mcp-view"
 import { isDesktop } from "@/lib/ipc"
@@ -17,13 +17,20 @@ import { McpGuidedSetup } from "./McpGuidedSetup"
 import { McpSignIn } from "./McpSignIn"
 import { McpToolForm } from "./McpToolForm"
 import { McpServiceMark } from "./McpServiceMark"
+import { MarketplaceArtwork, McpRegistryArtwork } from "./MarketplaceArtwork"
 import { McpContentBrowser } from "./McpContentBrowser"
+import { LibraryFavorite } from "./LibraryFavorite"
+import { libraryFavoriteKey, libraryNameCompare, matchesLibraryConnection, useLibraryView } from "@/lib/library-view"
 import "@/styles/mcp-hub.css"
 
 export interface McpManageRequest { id: string; sequence: number }
 
-export function McpSection({ view, query, visible, addRequest, manageRequest, onSaved, onBrowse, onClearSearch }: { view: string; query: string; visible: boolean; addRequest: number; manageRequest?: McpManageRequest | null; onSaved?: () => void; onBrowse?: () => void; onClearSearch?: () => void }) {
+export function McpSection({ view, query, visible, addRequest, manageRequest, overviewPreview = false, onViewAll, onSaved, onBrowse, onClearSearch }: { view: string; query: string; visible: boolean; addRequest: number; manageRequest?: McpManageRequest | null; overviewPreview?: boolean; onViewAll?: () => void; onSaved?: () => void; onBrowse?: () => void; onClearSearch?: () => void }) {
   const { servers, error, ready, busy } = useMcp()
+  const { status: libraryStatus, sort, favorites } = useLibraryView()
+  const showCatalog = (view === "marketplace" && libraryStatus === "all") || libraryStatus === "favorites"
+  const showInstalled = view !== "marketplace" || libraryStatus !== "all"
+  const previewMode = overviewPreview && libraryStatus === "all" && !query.trim()
   const { reduced, transition } = useWorkspaceMotion()
   const [catalog, setCatalog] = useState<RegistryServer[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -75,19 +82,21 @@ export function McpSection({ view, query, visible, addRequest, manageRequest, on
   useEffect(() => {
     const request = ++generation.current
     setCatalog([]); setCursor(null); setLoading(false); setRegistryError("")
-    if (!visible || view !== "marketplace") return
+    if (!visible || !showCatalog || previewMode) return
     const timer = window.setTimeout(() => void load(null, request), 350)
     return () => { window.clearTimeout(timer); controller.current?.abort() }
     // load belongs to this query generation; stale native replies are ignored.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, view, visible])
+  }, [query, showCatalog, visible, previewMode])
   const report = async (action: () => Promise<void>) => { setNotice(""); try { await action() } catch (e) { setNotice(String(e)) } }
   const server = servers.find(s => s.config.id === selected)
   const selectedTool = server?.status.tools.find(t => t.name === tool)
-  const installed = filterMcpConnections(servers, query, connectionFilter)
+  const installed = filterMcpConnections(servers, query, previewMode ? "all" : connectionFilter).filter(item => matchesLibraryConnection(item, libraryStatus, favorites)).sort((left, right) => libraryNameCompare(sort)(left.config.name, right.config.name))
   const overview = mcpConnectionOverview(servers)
   const visibleTools = filterMcpTools(server?.status.tools || [], toolQuery)
-  const curated = filterMcpCatalog(query, category)
+  const curated = filterMcpCatalog(query, previewMode ? "All" : category).filter(item => libraryStatus !== "favorites" || favorites.includes(libraryFavoriteKey("connector", item.id))).sort((left, right) => libraryNameCompare(sort)(left.name, right.name))
+  const previewCount = showCatalog ? curated.length : installed.length
+  const registryEntries = catalog.filter(item => libraryStatus !== "favorites" || favorites.includes(libraryFavoriteKey("registry", item.name))).sort((left, right) => libraryNameCompare(sort)(left.title || left.name, right.title || right.name))
   useEffect(() => { setTool(""); setToolArgs("{}"); setToolQuery(""); setNotice("") }, [server?.config.id, server?.status.sessionId])
   useEffect(() => {
     if (!manageRequest || !ready || !visible || view !== "installed" || handledManageRequest.current === manageRequest.sequence) return
@@ -102,45 +111,62 @@ export function McpSection({ view, query, visible, addRequest, manageRequest, on
     setSelected(null); setNavigationNotice("This connection is no longer saved. Choose a connection from the current list.")
   }, [selected, ready, servers])
   return <>
-    {visible && <motion.section key={view} className="mcp-section" aria-label="MCP servers" initial={{opacity:0,y:reduced ? 0 : 8}} animate={{opacity:1,y:0}} transition={transition}>
+    {visible && previewMode && <section className="mcp-section market-overview-group market-mcp-overview" aria-label="MCP servers preview">
+      <div className="market-section-heading"><div><h2>MCPs<span>{Math.min(3,previewCount)} of {previewCount} {showCatalog ? "services" : "saved"}</span></h2></div></div>
+      {navigationNotice && <p className="settings-notice" role="status">{navigationNotice}</p>}
+      {!showCatalog && !ready && <p className="market-footnote" role="status">Loading saved connections…</p>}
+      {(notice || error) && <p className="settings-notice" role="status">{notice || error}</p>}
+      <div className="market-grid market-overview-grid" data-has-leading-row={previewCount >= 3}>
+        <button type="button" className="market-group-action" onClick={() => {setCategory("All");setConnectionFilter("all");if(onViewAll) onViewAll(); else openSetup(registryConfig())}}><span className="market-group-action-icon" aria-hidden="true"><Cable size={18}/></span><strong>Browse MCPs</strong><span>Review available services and saved connections.</span><ArrowUpRight size={16} aria-hidden="true"/></button>
+        {showCatalog && curated.slice(0,3).map(entry => {
+          const saved = servers.find(item => identifyMcpPreset(item.config.url)?.id === entry.id)
+          return <article className="market-card" key={entry.id}><div className="market-card-top"><span className="market-icon"><McpServiceMark id={entry.id}/></span><span className="market-kind">{entry.category}</span><LibraryFavorite itemKey={libraryFavoriteKey("connector",entry.id)} name={entry.name}/></div><h3>{entry.name}</h3><p>{entry.description}</p><div className="market-card-footer"><span className="market-card-detail" title={`${entry.publisher} · ${saved ? mcpStateLabel(saved) : "Available for setup"}`}>{saved ? mcpStateLabel(saved) : "Available"}</span><Button type="button" variant="outline" size="sm" onClick={() => {if(saved){setSelected(saved.config.id);setTool("");setToolArgs("{}");setNotice("")}else openSetup(mcpPresetConfig(entry),null,entry)}}>{saved ? "Manage connection" : "Review setup"}<ArrowUpRight size={14}/></Button></div></article>
+        })}
+        {!showCatalog && installed.slice(0,3).map(item => <article className="market-card" key={item.config.id}><div className="market-card-top"><span className="market-icon">{item.config.transport === "http" ? <McpServiceMark id={identifyMcpPreset(item.config.url)?.id}/> : <Terminal/>}</span><span className="market-status" data-state={item.status.state}>{mcpStateLabel(item)}</span><LibraryFavorite itemKey={libraryFavoriteKey("mcp",item.config.id)} name={item.config.name}/></div><h3>{item.config.name}</h3><p title={item.config.transport === "http" ? item.config.url : item.config.program}>{item.config.transport === "http" ? item.config.url : item.config.program}</p><div className="market-card-footer"><span className="market-card-detail">{item.status.state === "connected" ? `${item.status.tools.length} tools` : item.hasCredentials ? "Credentials saved" : "No credentials"}</span><Button type="button" variant="outline" size="sm" onClick={() => {setSelected(item.config.id);setTool("");setToolArgs("{}");setNotice("")}}>Manage<ArrowUpRight size={14}/></Button><Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void report(() => useMcp.getState().connection(item.config.id,!["connected","connecting"].includes(item.status.state)))}>{["connected","connecting"].includes(item.status.state) ? "Disconnect" : "Connect"}</Button></div></article>)}
+      </div>
+    </section>}
+    {visible && !previewMode && <motion.section key={view} className="mcp-section" aria-label="MCP servers" initial={{opacity:0,y:reduced ? 0 : 8}} animate={{opacity:1,y:0}} transition={transition}>
       <div className="market-section-heading"><div><span className="instrument-label">{view === "marketplace" ? "Open ecosystem" : "Your connections"}</span><h2>Connections Hub <span>{view === "marketplace" ? "" : installed.length}</span></h2></div><Button variant="outline" size="sm" onClick={() => openSetup(registryConfig())}><Plus />Custom server</Button></div>
       <p className="market-section-copy">{view === "marketplace" ? "Find a service, review its setup and connect the tools you need." : "Search by service or discovered tool. Open a connection to review a tool call or read its sources."}</p>
       {navigationNotice && <p className="settings-notice" role="status">{navigationNotice}</p>}
       {!isDesktop && <p className="market-runtime-note"><Server size={15} />Browse here. Connect servers and store credentials in the Windows app.</p>}
       {(notice || error) && <p className="settings-notice" role="status">{notice || error}</p>}
-      {view === "marketplace" ? <>
-        <section className="mcp-curated-catalog" aria-label="Vendor connectors"><div className="mcp-catalog-heading"><div><span className="instrument-label">Vendor connections</span><h3>Connect the services you use</h3></div><span className="market-kind">{curated.length} available</span></div><p className="market-section-copy">Official remote endpoints with setup requirements. Choose a service, save its connection and authorize the access you need.</p>
+      {showCatalog && <>
+        <section className="mcp-marketplace-banner" aria-label="MCP marketplace introduction"><div className="mcp-marketplace-copy"><span className="instrument-label">THE MCP MARKETPLACE</span><h2>Bring your tools into FRIDAY.</h2><p>Connect real services to FRIDAY, or search the live open server registry. Each connection gets its own access review.</p><div className="mcp-marketplace-facts"><span><strong>{mcpCatalog.length}</strong> curated services</span><span><strong>Live</strong> MCP registry</span><span><strong>Access</strong> reviewed with you</span></div><Button type="button" variant="outline" onClick={() => document.querySelector(".mcp-registry-heading")?.scrollIntoView({block:"start"})}>Explore the full registry<ArrowUpRight size={14}/></Button></div><div className="mcp-marketplace-art" aria-hidden="true"><div className="mcp-marketplace-orbit mcp-marketplace-orbit-one"/><div className="mcp-marketplace-orbit mcp-marketplace-orbit-two"/><div className="mcp-marketplace-logo-cloud">{mcpCatalog.slice(0,8).map(entry=><span className="mcp-marketplace-logo" key={entry.id} data-tone={entry.id}><McpServiceMark id={entry.id}/></span>)}</div></div></section>
+        <section className="mcp-curated-catalog" aria-label="Recommended integrations"><div className="mcp-catalog-heading"><div><span className="instrument-label">RECOMMENDED INTEGRATIONS</span><h3>Connect the tools your work already uses</h3></div><span className="market-kind">{curated.length} ready to review</span></div><p className="market-section-copy">Real service endpoints, published setup guidance and an explicit connection review before anything can access your account.</p>
           <div className="mcp-category-filter" aria-label="Connector categories">{mcpCategories.map(item => <button type="button" key={item} aria-pressed={category === item} onClick={() => setCategory(item)}>{item}</button>)}</div>
-          <div className="market-grid mcp-vendor-grid">{curated.map(entry => {
+          <div className="market-grid mcp-vendor-grid"><AnimatePresence initial={false}>{curated.map(entry => {
             const saved = servers.find(item => identifyMcpPreset(item.config.url)?.id === entry.id)
-            return <article className="market-card mcp-vendor-card" key={entry.id}><div className="market-card-top"><span className="market-icon"><McpServiceMark id={entry.id}/></span><span className="market-kind">{entry.category}</span></div><h3>{entry.name}</h3><p>{entry.description}</p><div className="market-card-meta"><span>{entry.auth === "none" ? "Public documentation" : entry.auth === "bearer" ? "Token setup" : entry.auth === "oauth-or-bearer" ? "Sign-in or token" : "Browser sign-in"}</span><span className="market-status" data-state={saved?.status.state || "available"}>{saved ? mcpStateLabel(saved) : "Available"}</span></div><small className="market-provenance">{entry.publisher} · vendor endpoint</small><Button type="button" variant="ghost" className="market-card-action" onClick={() => {if(saved){setSelected(saved.config.id);setTool("");setToolArgs("{}");setNotice("")}else openSetup(mcpPresetConfig(entry),null,entry)}}>{saved ? "Manage connection" : "Review setup"}<ArrowUpRight size={16}/></Button></article>
-          })}</div>{!curated.length && <p className="market-section-copy">No vendor connectors match this search and category. The registry below may have more options.</p>}
-        </section><div className="mcp-catalog-heading"><div><span className="instrument-label">Official MCP Registry</span><h3>Explore more servers</h3></div></div>
-        <div className="market-grid">{catalog.map(entry => <article className="market-card mcp-card" key={`${entry.name}@${entry.version}`}>
-          <div className="market-card-top"><span className="market-icon"><Cable size={22} /></span><span className="market-kind">MCP server</span></div>
+            return <motion.article className="market-card mcp-vendor-card" key={entry.id} initial={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : -4 }} transition={transition}><MarketplaceArtwork id={entry.id} name={entry.name} label={entry.publisher}><McpServiceMark id={entry.id}/></MarketplaceArtwork><div className="market-card-top"><span className="market-kind">{entry.category}</span><LibraryFavorite itemKey={libraryFavoriteKey("connector", entry.id)} name={entry.name} /></div><h3>{entry.name}</h3><p>{entry.description}</p><div className="market-card-meta"><span>{entry.auth === "none" ? "Public documentation" : entry.auth === "bearer" ? "Token setup" : entry.auth === "oauth-or-bearer" ? "Sign-in or token" : "Browser sign-in"}</span><span className="market-status" data-state={saved?.status.state || "available"}>{saved ? mcpStateLabel(saved) : "Available"}</span></div><small className="market-provenance">{entry.publisher} · vendor endpoint</small><Button type="button" variant="ghost" className="market-card-action" onClick={() => {if(saved){setSelected(saved.config.id);setTool("");setToolArgs("{}");setNotice("")}else openSetup(mcpPresetConfig(entry),null,entry)}}>{saved ? "Manage connection" : "Review setup"}<ArrowUpRight size={16}/></Button></motion.article>
+          })}</AnimatePresence></div>{!curated.length && <p className="market-section-copy">No vendor connectors match this search and category. The registry below may have more options.</p>}
+        </section><div className="mcp-catalog-heading mcp-registry-heading"><div><span className="instrument-label">LIVE OFFICIAL CATALOG</span><h3>Browse the live MCP server catalog</h3><p>Search the Model Context Protocol Registry, save a connection, then choose what access to grant.</p></div><span className="market-kind">Paginated live registry</span></div>
+        <div className="market-grid"><AnimatePresence initial={false}>{registryEntries.map(entry => <motion.article className="market-card mcp-card" key={`${entry.name}@${entry.version}`} initial={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : -4 }} transition={transition}>
+          <McpRegistryArtwork server={entry}/><div className="market-card-top"><span className="market-kind">MCP server</span><LibraryFavorite itemKey={libraryFavoriteKey("registry", entry.name)} name={entry.title || entry.name} /></div>
           <h3>{entry.title || entry.name.split("/").at(-1)}</h3><p>{entry.description}</p>
           <div className="market-card-meta"><span>{entry.remotes?.some(r => r.type === "streamable-http") ? "Remote HTTP" : entry.packages?.length ? "Local package" : "Custom setup"}</span><span>v{entry.version}</span></div>
           <small className="market-provenance">{entry.name}</small>
           <Button variant="ghost" className="market-card-action" onClick={() => openSetup(registryConfig(entry), entry)}>Review setup<ArrowUpRight size={16} /></Button>
-        </article>)}</div>
+        </motion.article>)}</AnimatePresence></div>
         {loading && <p role="status" className="market-loading">Reading MCP Registry…</p>}
         {registryError && <div className="market-empty" role="status"><h3>Registry unavailable</h3><p>{registryError}</p><Button variant="outline" onClick={() => void load(null, generation.current)}>Try again</Button></div>}
-        {!loading && !registryError && !catalog.length && <div className="market-empty"><h3>No servers found</h3><p>Try a different search, or add a custom connection.</p></div>}
+        {!loading && !registryError && !registryEntries.length && <div className="market-empty"><h3>{libraryStatus === "favorites" ? "No favorite registry servers in these results" : "No servers found"}</h3><p>Try a different search, or add a custom connection.</p></div>}
         {cursor && <Button variant="outline" disabled={loading} onClick={() => void load(cursor, generation.current)}>Load more servers</Button>}
         <p className="market-footnote">Source: registry.modelcontextprotocol.io · Publisher descriptions are unverified. Registry listing does not grant tool permissions.</p>
-      </> : <>
+      </>}
+      {showInstalled && <>
         <section className="mcp-connection-overview" aria-label="Connection overview"><div><strong>{overview.connected}</strong><span>connected</span></div><div><strong>{overview.tools}</strong><span>tools available</span></div><div><strong>{overview.attention}</strong><span>need attention</span></div>{overview.connecting > 0 && <p role="status">{overview.connecting} connecting</p>}</section>
         <div className="mcp-category-filter" role="group" aria-label="Connection status">{([{id:"all",label:"All saved",count:overview.total},{id:"connected",label:"Connected",count:overview.connected},{id:"attention",label:"Needs attention",count:overview.attention},{id:"offline",label:"Not connected",count:overview.offline}] as const).map(item => <button type="button" key={item.id} aria-pressed={connectionFilter === item.id} onClick={() => setConnectionFilter(item.id)}>{item.label}<span className="mcp-filter-count">{item.count}</span></button>)}</div>
         {!ready && <p className="market-loading" role="status">Loading saved connections…</p>}
-        <div className="market-grid">{installed.map(item => <article className="market-card" key={item.config.id}>
-          <div className="market-card-top"><span className="market-icon">{item.config.transport === "http" ? <McpServiceMark id={identifyMcpPreset(item.config.url)?.id}/> : <Terminal />}</span><span className="market-status" data-state={item.status.state}>{mcpStateLabel(item)}</span></div>
+        <div className="market-grid"><AnimatePresence initial={false}>{installed.map(item => <motion.article className="market-card" key={item.config.id} initial={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: reduced ? 1 : 0, y: reduced ? 0 : -4 }} transition={transition}>
+          <div className="market-card-top"><span className="market-icon">{item.config.transport === "http" ? <McpServiceMark id={identifyMcpPreset(item.config.url)?.id}/> : <Terminal />}</span><span className="market-status" data-state={item.status.state}>{mcpStateLabel(item)}</span><LibraryFavorite itemKey={libraryFavoriteKey("mcp", item.config.id)} name={item.config.name} /></div>
           <h3>{item.config.name}</h3><p className="market-provenance">{item.config.transport === "http" ? item.config.url : item.config.program}</p>
           <div className="market-card-meta"><span>{item.status.state === "connected" ? `${item.status.tools.length} tools discovered` : item.hasCredentials ? "Credentials saved" : "No credentials"}</span><span>{item.config.transport === "http" ? "HTTP" : "stdio"}</span></div>
           {item.status.error && <p className="wb-error">{item.status.error}</p>}
           {mcpNeedsAttention(item) && item.status.state === "connected" && <p className="mcp-discovery-notice">Some sources could not be discovered. Open Manage for details.</p>}
           <div className="market-card-footer"><Button variant="outline" size="sm" onClick={() => {setSelected(item.config.id); setTool(""); setToolArgs("{}"); setNotice("")}}>Manage</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => void report(() => useMcp.getState().connection(item.config.id, !["connected", "connecting"].includes(item.status.state)))}>{["connected", "connecting"].includes(item.status.state) ? <><Unplug />Disconnect</> : <><Cable />Connect</>}</Button></div>
-        </article>)}</div>
+        </motion.article>)}</AnimatePresence></div>
         {ready && !installed.length && <div className="market-empty"><Cable size={28} /><h3>{servers.length ? "No matching connections" : "Add your first connection"}</h3><p>{servers.length ? "Try another search or connection status." : "Choose a service from the catalog or use your own MCP endpoint."}</p>{servers.length ? <Button variant="outline" onClick={() => {setConnectionFilter("all");onClearSearch?.()}}>Clear filters</Button> : <>{onBrowse && <Button variant="outline" onClick={onBrowse}>Browse connectors</Button>}<Button variant="ghost" onClick={() => openSetup(registryConfig())}>Add custom server</Button></>}</div>}
+        {libraryStatus === "updates" && <p className="market-footnote">MCP servers do not report package update availability here. Manage a saved connection to inspect its current service details.</p>}
       </>}
     </motion.section>}
     <Dialog open={Boolean(draft)} onOpenChange={open => {if (!open) closeSetup()}}><DialogContent className="market-dialog"><DialogHeader><DialogTitle>{draft?.name || "Add MCP server"}</DialogTitle><DialogDescription>Save a connection, then connect explicitly from Installed. Local servers run with your Windows user permissions.</DialogDescription></DialogHeader>

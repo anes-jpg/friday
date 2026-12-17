@@ -1,0 +1,453 @@
+{
+  "checkedAt": "2026-12-03T21:36:01.818Z",
+  "scope": "Actual OpenMotionChat + FridayComposer and production adapters/styles with synthetic service/IPC state. No native provider, remote service or packaged-app acceptance.",
+  "checks": [
+    "The actual composer command opens a video brief without sending ordinary chat",
+    "The full command brief survives intact",
+    "The persisted conversation folder wins over the unrelated active folder",
+    "Video creation uses the reviewed store with exact conversation and destination",
+    "Staging a video request never confirms it automatically",
+    "The inline review shows exact native arguments and source preview",
+    "Explicit confirmation dispatches once and does not call a created project a finished video",
+    "desktop brief and create receipt: chat panel fits without horizontal overflow",
+    "desktop brief and create receipt: every visible control fits the chat panel",
+    "A replaced native preview disables an already-open chat review",
+    "Switching conversation removes the prior conversation’s review and receipts",
+    "A Harness session cannot borrow a chat receipt with the same raw ID",
+    "A video follow-up preserves the existing draft and adds exact project/version identity",
+    "Adding a follow-up to the draft performs no remote video action",
+    "Active-goal sessions retain the brief and explain the actual follow-up destination",
+    "A same-conversation root change clears local busy state without rebinding or replaying work",
+    "A root change removes stale review and request controls",
+    "A queued remote export has actual queued status and no playable artifact",
+    "390px light queued export: chat panel fits without horizontal overflow",
+    "390px light queued export: every visible control fits the chat panel",
+    "Only a validated completed remote receipt exposes the MP4 preview",
+    "390px light completed export: chat panel fits without horizontal overflow",
+    "390px light completed export: every visible control fits the chat panel",
+    "A newer originless workspace export receipt hides the stale playable preview"
+  ],
+  "errors": [],
+  "consoleErrors": [],
+  "externalRequests": [],
+  "downloads": [],
+  "geometry": [
+    {
+      "label": "desktop brief and create receipt",
+      "viewport": 1100,
+      "pageWidth": 1100,
+      "x": 194,
+      "right": 906,
+      "scrollWidth": 710,
+      "clientWidth": 710,
+      "controls": [
+        {
+          "name": "Make a videoOpenMotion · brief, review and preview",
+          "x": 195,
+          "right": 905,
+          "width": 710
+        },
+        {
+          "name": "OpenMotion connection",
+          "x": 211,
+          "right": 889,
+          "width": 678
+        },
+        {
+          "name": "",
+          "x": 211,
+          "right": 889,
+          "width": 678
+        },
+        {
+          "name": "Make a concise launch film with exact on-screen copy",
+          "x": 211,
+          "right": 889,
+          "width": 678
+        },
+        {
+          "name": "Prepare video for review",
+          "x": 211,
+          "right": 378.28125,
+          "width": 167.28125
+        },
+        {
+          "name": "Inspect created project",
+          "x": 724.15625,
+          "right": 889,
+          "width": 164.84375
+        },
+        {
+          "name": "Link an existing project or refresh its saved version",
+          "x": 211,
+          "right": 889,
+          "width": 678
+        },
+        {
+          "name": "Inspect project",
+          "x": 211,
+          "right": 333.515625,
+          "width": 122.515625
+        },
+        {
+          "name": "Open this folder’s studio and full request history",
+          "x": 211,
+          "right": 889,
+          "width": 678
+        }
+      ]
+    },
+    {
+      "label": "390px light queued export",
+      "viewport": 390,
+      "pageWidth": 391,
+      "x": 8,
+      "right": 382,
+      "scrollWidth": 372,
+      "clientWidth": 372,
+      "controls": [
+        {
+          "name": "Make a videoExport queued · 0%",
+          "x": 9,
+          "right": 381,
+          "width": 372
+        },
+        {
+          "name": "OpenMotion connection",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "Review MP4 export",
+          "x": 25,
+          "right": 166.15625,
+          "width": 141.15625
+        },
+        {
+          "name": "Add video edit to chat",
+          "x": 174.15625,
+          "right": 308.265625,
+          "width": 134.109375
+        },
+        {
+          "name": "New video",
+          "x": 25,
+          "right": 97.90625,
+          "width": 72.90625
+        },
+        {
+          "name": "Link an existing project or refresh its saved version",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "Inspect project",
+          "x": 25,
+          "right": 147.515625,
+          "width": 122.515625
+        },
+        {
+          "name": "Review exact source-file edits",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "Prepare exact edits for review",
+          "x": 25,
+          "right": 199.3125,
+          "width": 174.3125
+        },
+        {
+          "name": "Check remote export",
+          "x": 25,
+          "right": 177.46875,
+          "width": 152.46875
+        },
+        {
+          "name": "Request remote cancellation",
+          "x": 185.46875,
+          "right": 354.28125,
+          "width": 168.8125
+        },
+        {
+          "name": "Open this folder’s studio and full request history",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        }
+      ]
+    },
+    {
+      "label": "390px light completed export",
+      "viewport": 390,
+      "pageWidth": 391,
+      "x": 8,
+      "right": 382,
+      "scrollWidth": 372,
+      "clientWidth": 372,
+      "controls": [
+        {
+          "name": "Make a videoExport completed · 100%",
+          "x": 9,
+          "right": 381,
+          "width": 372
+        },
+        {
+          "name": "OpenMotion connection",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "Review MP4 export",
+          "x": 25,
+          "right": 166.15625,
+          "width": 141.15625
+        },
+        {
+          "name": "Add video edit to chat",
+          "x": 174.15625,
+          "right": 308.265625,
+          "width": 134.109375
+        },
+        {
+          "name": "New video",
+          "x": 25,
+          "right": 97.90625,
+          "width": 72.90625
+        },
+        {
+          "name": "Link an existing project or refresh its saved version",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "Inspect project",
+          "x": 25,
+          "right": 147.515625,
+          "width": 122.515625
+        },
+        {
+          "name": "Review exact source-file edits",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "Prepare exact edits for review",
+          "x": 25,
+          "right": 199.3125,
+          "width": 174.3125
+        },
+        {
+          "name": "Check remote export",
+          "x": 25,
+          "right": 177.46875,
+          "width": 152.46875
+        },
+        {
+          "name": "Preview launch.mp4",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "Open short-lived MP4 link",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        },
+        {
+          "name": "Open this folder’s studio and full request history",
+          "x": 25,
+          "right": 365,
+          "width": 340
+        }
+      ]
+    }
+  ],
+  "unexpectedIpc": [
+    "get_active_thread",
+    "get_active_thread",
+    "get_active_thread",
+    "get_active_thread",
+    "get_active_thread",
+    "get_active_thread"
+  ],
+  "snapshot": {
+    "ready": true,
+    "scenario": "queued",
+    "theme": "light",
+    "epoch": 1,
+    "draft": "",
+    "conversation": {
+      "kind": "chat",
+      "id": "chat-1"
+    },
+    "calls": [
+      {
+        "command": "mcp:hydrate",
+        "args": {}
+      }
+    ],
+    "unexpected": [
+      "get_active_thread"
+    ],
+    "entries": [
+      {
+        "service": "motion",
+        "kind": "observe",
+        "externalProjectId": "61111111-2222-4333-8444-555555555555",
+        "operation": {
+          "requestId": "51111111-2222-4333-8444-555555555555",
+          "threadId": "native-51111111-2222-4333-8444-555555555555",
+          "projectId": "video-folder-1",
+          "expectedProjectRoot": "C:/Fixture/Product",
+          "providerProfileId": "fixture-provider",
+          "serviceGeneration": 4000,
+          "connection": {
+            "id": "fixture-motion",
+            "name": "OpenMotion",
+            "transport": "http",
+            "url": "https://apps.open-design.ai/mcp",
+            "program": "",
+            "args": [],
+            "source": "OpenMotion official Cloud MCP · 69f15883f73694b7506282e4662cc071b6923b45",
+            "version": ""
+          },
+          "sessionId": "fixture-mcp-session",
+          "label": "Inspect the original video export",
+          "tool": "openmotion_get_project",
+          "arguments": {
+            "projectId": "61111111-2222-4333-8444-555555555555",
+            "exportJobId": "fixture-export"
+          }
+        },
+        "attempted": true,
+        "status": "completed",
+        "acknowledged": false,
+        "createdAt": 4000
+      },
+      {
+        "service": "motion",
+        "kind": "observe",
+        "externalProjectId": "61111111-2222-4333-8444-555555555555",
+        "origin": {
+          "kind": "chat",
+          "conversationId": "chat-1"
+        },
+        "operation": {
+          "requestId": "31111111-2222-4333-8444-555555555555",
+          "threadId": "native-31111111-2222-4333-8444-555555555555",
+          "projectId": "video-folder-1",
+          "expectedProjectRoot": "C:/Fixture/Product",
+          "providerProfileId": "fixture-provider",
+          "serviceGeneration": 3000,
+          "connection": {
+            "id": "fixture-motion",
+            "name": "OpenMotion",
+            "transport": "http",
+            "url": "https://apps.open-design.ai/mcp",
+            "program": "",
+            "args": [],
+            "source": "OpenMotion official Cloud MCP · 69f15883f73694b7506282e4662cc071b6923b45",
+            "version": ""
+          },
+          "sessionId": "fixture-mcp-session",
+          "label": "Inspect the original video export",
+          "tool": "openmotion_get_project",
+          "arguments": {
+            "projectId": "61111111-2222-4333-8444-555555555555",
+            "exportJobId": "fixture-export"
+          }
+        },
+        "attempted": true,
+        "status": "completed",
+        "acknowledged": false,
+        "createdAt": 3000
+      },
+      {
+        "service": "motion",
+        "kind": "export",
+        "externalProjectId": "61111111-2222-4333-8444-555555555555",
+        "operation": {
+          "requestId": "11111111-2222-4333-8444-555555555555",
+          "threadId": "native-11111111-2222-4333-8444-555555555555",
+          "projectId": "video-folder-1",
+          "expectedProjectRoot": "C:/Fixture/Product",
+          "providerProfileId": "fixture-provider",
+          "serviceGeneration": 2000,
+          "connection": {
+            "id": "fixture-motion",
+            "name": "OpenMotion",
+            "transport": "http",
+            "url": "https://apps.open-design.ai/mcp",
+            "program": "",
+            "args": [],
+            "source": "OpenMotion official Cloud MCP · 69f15883f73694b7506282e4662cc071b6923b45",
+            "version": ""
+          },
+          "sessionId": "fixture-mcp-session",
+          "label": "Render the reviewed launch video",
+          "tool": "openmotion_export_request",
+          "arguments": {
+            "action": "request",
+            "requestId": "11111111-2222-4333-8444-555555555555",
+            "projectId": "61111111-2222-4333-8444-555555555555",
+            "expectedRevision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "versionId": "video-version-1"
+          }
+        },
+        "origin": {
+          "kind": "chat",
+          "conversationId": "chat-1"
+        },
+        "attempted": true,
+        "status": "completed",
+        "acknowledged": false,
+        "createdAt": 2000
+      }
+    ]
+  },
+  "failure": "AssertionError [ERR_ASSERTION]: The isolated chat fixture used no unexpected native routes\n    at check (file:///C:/Users/anesx/Desktop/friday/scripts/verify-open-motion-chat.mjs:16:42)\n    at file:///C:/Users/anesx/Desktop/friday/scripts/verify-open-motion-chat.mjs:124:3"
+}

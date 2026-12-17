@@ -58,7 +58,7 @@ export const PillSidebar: React.FC<PillSidebarProps> = ({
                 onClick={() => onSelectTab(item.id)}
                 title={item.label}
                 className={cn(
-                  "w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer shrink-0",
+                  "w-9 h-9 rounded-full flex items-center justify-center transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer shrink-0",
                   activeTab === item.id
                     ? "bg-white text-black shadow-[0_0_20px_rgba(255,255,255,0.6)] scale-105"
                     : "text-zinc-400 hover:text-white hover:bg-white/10"

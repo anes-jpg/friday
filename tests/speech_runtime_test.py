@@ -1,6 +1,7 @@
 """Offline bundle integrity and Piper protocol; never opens audio devices."""
 import importlib.util
 import json
+import platform
 from pathlib import Path
 import sys
 import tempfile
@@ -78,6 +79,20 @@ class SpeechBundleTests(unittest.TestCase):
 
 
 class PiperHealthTests(unittest.TestCase):
+    def test_wmi_probe_guard_replaces_slow_platform_probe(self):
+        original = getattr(platform, "_wmi_query", None)
+        if original is None:
+            self.skipTest("platform._wmi_query is only available on Windows builds")
+        try:
+            sentinel = lambda *_arguments: "unexpected sentinel result"
+            with patch.object(platform, "_wmi_query", sentinel):
+                piper.disable_slow_windows_wmi_probe()
+                with self.assertRaisesRegex(OSError, "WMI platform probe unavailable"):
+                    platform._wmi_query("OS", "Version")
+        finally:
+            if original is not None:
+                platform._wmi_query = original
+
     def health(self, voices):
         with patch.object(piper, "VOICES", voices):
             server = piper.ThreadedHTTPServer(("127.0.0.1", 0), piper.PiperRequestHandler)

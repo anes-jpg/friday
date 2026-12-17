@@ -1,6 +1,7 @@
 """Raw Windows-compatible speech protocol checks; no microphone/model imports."""
 import json
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -29,6 +30,20 @@ else:
 
 
 class SpeechPipeTests(unittest.TestCase):
+    def test_adapter_disables_slow_windows_wmi_probe(self):
+        if not hasattr(platform, "_wmi_query"):
+            self.skipTest("platform._wmi_query is only available on Windows builds")
+        process = subprocess.run(
+            [sys.executable, "-I", "-S", "-B", "-c",
+             "import runpy,sys,platform; m=runpy.run_path(sys.argv[1]); "
+             "assert callable(m['disable_slow_windows_wmi_probe']); "
+             "platform._wmi_query('OS','Version')" , str(ADAPTER)],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10, check=False,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn(b"WMI platform probe unavailable", process.stderr)
+
     def run_adapter(self, mode, payload, input_bytes=None):
         env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0", "PYTHONDONTWRITEBYTECODE": "1"}
         process = subprocess.run(

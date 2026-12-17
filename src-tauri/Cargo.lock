@@ -2431,6 +2431,7 @@ version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-openai",
+ "base64 0.22.1",
  "cap-std",
  "chrono",
  "chrono-tz",
@@ -2438,6 +2439,7 @@ dependencies = [
  "enigo",
  "eventsource-stream",
  "fastembed",
+ "flate2",
  "futures-util",
  "git2",
  "hound",
@@ -2462,9 +2464,11 @@ dependencies = [
  "sentry",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sherpa-onnx",
  "sherpa-rs",
  "sqlite-vec",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -2493,6 +2497,7 @@ dependencies = [
  "windows 0.58.0",
  "windows 0.62.2",
  "windows-capture",
+ "zip 2.4.2",
 ]
 
 [[package]]

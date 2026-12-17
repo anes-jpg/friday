@@ -32,6 +32,15 @@ describe("launch route restoration", () => {
     expect(state.useFriday.getState().tab).toBe("studio")
     expect(sessionStorage.setItem).toHaveBeenCalledWith("friday-work-view", "brand")
   })
+  it("restores the saved folder directory into Work without changing the launch defaults", async () => {
+    const state = await setup()
+    state.useDailyWork.setState(current => ({ preferences: { ...current.preferences, previousView: "projects", previousWorkView: "directory" } }))
+    const restoring = state.restoreLaunchView(() => false)
+    state.finish(); await restoring
+    expect(state.useFriday.getState().tab).toBe("projects")
+    expect(sessionStorage.setItem).toHaveBeenCalledWith("friday-work-view", "directory")
+    expect(state.useDailyWork.getState().launchReady).toBe(true)
+  })
   it("starts at Home when restoration is disabled", async () => {
     const state = await setup()
     state.useDailyWork.setState(current => ({ preferences: { ...current.preferences, restoreView: false } }))

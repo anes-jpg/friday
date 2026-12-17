@@ -10,7 +10,7 @@ const executablePath = process.argv[3] || "C:/Users/anesx/AppData/Local/ms-playw
 const origin = process.argv[4] || "http://127.0.0.1:1466"
 const out = path.resolve(process.argv[5] || "scratch/brand-client-rollout-2026-11-13/rendered")
 await mkdir(out, { recursive: true })
-const checks = [], errors = [], screenshots = [], downloads = [], layouts = [], focus = []
+const checks = [], errors = [], screenshots = [], downloads = [], layouts = [], focus = [], imageProbes = []
 const check = (name, value) => { assert.ok(value, name); checks.push(name) }
 const logo = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><path fill="#ff7043" d="M5 50 L35 5 L65 50 Z"/><circle fill="#ffffff" cx="75" cy="30" r="18"/></svg>'
 const browser = await chromium.launch({ headless: true, executablePath })
@@ -43,7 +43,7 @@ const studio = async () => {
 const saveDownload = async (button, filename) => { const pending = page.waitForEvent("download"); await button.click(); const download = await pending; const file = path.join(out, filename || download.suggestedFilename()); await download.saveAs(file); downloads.push(file); return file }
 const pngProbe = async file => {
   const bytes = await readFile(file)
-  return page.evaluate(async bytes => {
+  const probe = await page.evaluate(async bytes => {
     const blob = new Blob([new Uint8Array(bytes)], { type: "image/png" }), bitmap = await createImageBitmap(blob)
     const canvas = document.createElement("canvas"); canvas.width = bitmap.width; canvas.height = bitmap.height; const context = canvas.getContext("2d"); context.drawImage(bitmap, 0, 0)
     const ratio = canvas.width / 1200, sample = (x, y) => Array.from(context.getImageData(Math.round(x * ratio), Math.round(y * ratio), 1, 1).data)
@@ -51,6 +51,8 @@ const pngProbe = async file => {
     const probe = { width: canvas.width, height: canvas.height, background: sample(5, 5), logo: portrait ? sample(754, 330) : sample(620, 197), texture: portrait ? sample(600, 1250) : sample(600, 710), mobile: portrait ? sample(250, 336) : sample(230, 300), swatch: portrait ? sample(411, 870) : sample(1004, 440) }
     bitmap.close(); canvas.width = 0; canvas.height = 0; return probe
   }, Array.from(bytes))
+  imageProbes.push({ file: path.basename(file), ...probe })
+  return probe
 }
 let failure
 try {
@@ -58,6 +60,24 @@ try {
   await page.waitForFunction(() => Boolean(window.rolloutFixture), null, { timeout: 180000 })
   const oldName = page.getByLabel("Brand / business name", { exact: true })
   if (await oldName.isVisible()) await oldName.fill("Atelier Atlas · أطلس")
+  await page.getByRole("button", { name: "Confirm facts & save", exact: true }).click()
+  await page.getByRole("status").filter({ hasText: "Brand facts reviewed and saved" }).waitFor()
+  await page.getByLabel("Approver", { exact: true }).fill("Samira · Café El Bahdja")
+  await page.getByLabel("Approval evidence or reference", { exact: true }).fill("Client reply email, reference CLIENT-42")
+  check("Approval capture is enabled for a reviewed brand after required evidence is entered", await page.getByRole("button", { name: "Record received client approval", exact: true }).isEnabled())
+  await page.getByRole("button", { name: "Record received client approval", exact: true }).click()
+  await page.getByRole("status").filter({ hasText: "Client approval reference recorded" }).waitFor()
+  check("The UI records the approver and evidence reference against the reviewed revision", await page.evaluate(() => { const brand = window.rolloutFixture.readBrand(), latest = brand?.clientApprovalHistory?.at(-1); return Boolean(brand && latest && latest.brandRevision === brand.revision && latest.approvedBy === "Samira · Café El Bahdja" && latest.evidence === "Client reply email, reference CLIENT-42") }))
+  check("The editor labels the approval as current for the saved revision", await page.getByText("Approval recorded for the current saved revision (1).", { exact: true }).isVisible())
+  await screenshot("client-approval-current")
+  await page.getByLabel("Facts and claims the owner has confirmed", { exact: true }).fill("Updated service facts awaiting client review.")
+  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await page.getByRole("status").filter({ hasText: "Brand draft saved" }).waitFor()
+  check("The editor marks prior client approval stale after a brand revision", await page.getByText("Approval is recorded for an earlier brand revision (1); the current revision needs new client approval.", { exact: true }).isVisible())
+  await screenshot("client-approval-stale")
+  await page.locator(".service-inline select").selectOption({ label: "Brand · Approval source" })
+  await page.getByRole("button", { name: "Copy facts as draft", exact: true }).click()
+  check("Copying another project's brand facts clears source approval and review metadata", await page.evaluate(() => { const projectId = window.rolloutFixture.projectIds.project, recovery = JSON.parse(localStorage.getItem(`friday-brand-recovery-v1:${projectId}`) || "null"), draft = recovery?.draft; return draft?.name === "Approval source" && draft.facts === "Owner-confirmed source facts" && !draft.clientApprovalHistory && draft.reviewedRevision === undefined && draft.reviewedAt === undefined && draft.designProfile === undefined && draft.board === undefined }))
   await studio()
   check("New brand boards start with the portrait reference composition", await page.getByLabel("Board composition", { exact: true }).inputValue() === "portrait")
   await page.getByLabel("Board composition", { exact: true }).selectOption("landscape"); await idle()
@@ -66,14 +86,17 @@ try {
   await page.getByLabel("Base color · 500", { exact: true }).fill("#247e91")
   await idle()
   check("All six board tile actions are present", await page.locator(".brand-board-hit").count() === 6)
+  await page.getByRole("button", { name: "Palette", exact: true }).click()
   const beforeColor = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--color-acid").trim())
   const colors = await page.locator(".brand-studio-ramp").textContent()
   check("Exact chosen base color is shown in the board ramp", colors.includes("#247e91"))
   await page.getByRole("button", { name: "Show all 11 colors", exact: true }).click()
   check("Disclosure shows every generated stop", await page.locator(".brand-studio-ramp code").count() === 11)
   check("Customer palette leaves activity token unchanged", beforeColor === await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--color-acid").trim()))
+  await page.getByRole("button", { name: "Board", exact: true }).click()
   await page.getByRole("button", { name: "Edit board wordmark", exact: true }).click()
-  check("Wordmark tile focuses its actual editor", await page.getByLabel("Board wordmark", { exact: true }).evaluate(element => element === document.activeElement))
+  check("Wordmark tile opens its contextual editor", await page.getByRole("dialog", { name: "Edit board wordmark", exact: true }).isVisible() && await page.getByLabel("Wordmark text", { exact: true }).evaluate(element => element === document.activeElement))
+  await page.keyboard.press("Escape")
   await page.getByLabel("Import logo", { exact: true }).setInputFiles({ name: "atlas-original.svg", mimeType: "image/svg+xml", buffer: Buffer.from(logo) })
   await page.getByRole("status").filter({ hasText: "atlas-original.svg imported and checked" }).waitFor(); await idle()
   const originalFile = await saveDownload(page.getByRole("button", { name: "Download original logo", exact: true }), "original-logo.svg")
@@ -85,7 +108,7 @@ try {
   await page.getByLabel("Import material image", { exact: true }).setInputFiles({ name: "amber-texture.png", mimeType: "image/png", buffer: Buffer.from(textureBytes) })
   await page.getByRole("status").filter({ hasText: "amber-texture.png imported and checked" }).waitFor(); await idle()
   const fontPath = path.resolve("src/assets/fonts/Manrope-Variable.ttf")
-  await page.getByLabel("Import custom font", { exact: true }).setInputFiles(fontPath)
+  await page.getByLabel("Import primary font file", { exact: true }).setInputFiles(fontPath)
   await page.getByRole("status").filter({ hasText: "Manrope-Variable.ttf imported and checked" }).waitFor(); await idle()
   check("Imported custom font is selected and decoded", await page.getByRole("combobox", { name: /^Typeface/ }).inputValue() === "custom" && await page.evaluate(() => Array.from(document.fonts).some(font => font.family.startsWith("BrandCustom_") && font.status === "loaded")))
   await screenshot("brand-dark-desktop")
@@ -143,8 +166,9 @@ try {
   await page.getByLabel("Import logo", { exact: true }).setInputFiles({ name: "held-replacement.svg", mimeType: "image/svg+xml", buffer: Buffer.from(logo) })
   await page.waitForFunction(() => window.rolloutFixture.writePending)
   check("Reopen is disabled during a held native asset import", await page.getByRole("button", { name: "Reopen saved brand", exact: true }).isDisabled())
-  await page.getByRole("button", { name: "Cancel", exact: true }).click(); await idle()
-  await page.evaluate(() => window.rolloutFixture.releaseAssetWrite()); await page.waitForFunction(() => !window.rolloutFixture.writePending)
+  await page.getByRole("button", { name: "Cancel", exact: true }).click()
+  check("Cancelled import retains ownership while the native write is pending cleanup", await page.locator(".brand-studio").getAttribute("aria-busy") === "true")
+  await page.evaluate(() => window.rolloutFixture.releaseAssetWrite()); await page.waitForFunction(() => !window.rolloutFixture.writePending); await idle()
   check("Cancelled delayed import does not replace the existing logo", await page.locator(".brand-studio-asset").filter({ hasText: "atlas-original.svg" }).count() === 1 && await page.locator(".brand-studio-asset").filter({ hasText: "held-replacement.svg" }).count() === 0)
   check("Cancelled import preserves other unfinished board changes", await page.getByLabel("Mobile concept tagline", { exact: true }).inputValue() === "A retained local draft")
   const previousDownloads = downloadEvents.length
@@ -189,10 +213,10 @@ try {
       await page.keyboard.press("Tab"); await control.focus()
       const result = await control.evaluate(element => {
         const style = getComputedStyle(element), root = getComputedStyle(document.documentElement)
-        return { focusVisible: element === document.activeElement && element.matches(":focus-visible"), ring: style.getPropertyValue("--tw-ring-color").trim(), expected: `hsl(${root.getPropertyValue("--ink").trim()})`, outline: style.outlineColor, shadow: style.boxShadow, acid: root.getPropertyValue("--color-acid").trim() }
+        return { focusVisible: element === document.activeElement && element.matches(":focus-visible"), ring: style.getPropertyValue("--tw-ring-color").trim(), expected: root.getPropertyValue("--color-acid").trim(), outline: style.outlineColor, shadow: style.boxShadow, acid: root.getPropertyValue("--color-acid").trim() }
       })
       focus.push({ theme, kind, ...result })
-      check(`${theme} shared ${kind} keyboard focus ring is neutral`, result.focusVisible && result.ring.replace(/\s+/g, "") === result.expected.replace(/\s+/g, "") && result.shadow.includes(result.outline))
+      check(`${theme} shared ${kind} keyboard focus uses the approved violet interaction token`, result.focusVisible && result.ring.replace(/\s+/g, "") === result.expected.replace(/\s+/g, "") && result.shadow.includes(result.outline))
       check(`${theme} shared ${kind} focus preserves violet activity token`, result.acid === beforeColor)
     }
   }
@@ -211,7 +235,7 @@ try {
   check("No browser runtime exceptions", errors.length === 0)
 } catch (error) { failure = error.stack || String(error); await screenshot("failure").catch(() => {}) }
 finally {
-  await writeFile(path.join(out, "report.json"), JSON.stringify({ result: failure ? "failed" : "passed", passed: !failure, checks: checks.length, names: checks, errors, screenshots: screenshots.map(file => path.relative(process.cwd(), file).replaceAll("\\", "/")), downloads: downloads.map(file => path.relative(process.cwd(), file).replaceAll("\\", "/")), layouts, focus, failure, limits: ["Isolated browser fixture mocks native storage and clipboard; installed Windows behavior is verified separately.", "Fixture matches Console/ProjectWorkspace containment and spans the omitted sidebar for isolated work-pane captures.", "Fixture client-detail route receives the real helper event; root ProjectWorkspace integration is covered by its own tests."] }, null, 2))
+  await writeFile(path.join(out, "report.json"), JSON.stringify({ result: failure ? "failed" : "passed", passed: !failure, checks: checks.length, names: checks, errors, imageProbes, screenshots: screenshots.map(file => path.relative(process.cwd(), file).replaceAll("\\", "/")), downloads: downloads.map(file => path.relative(process.cwd(), file).replaceAll("\\", "/")), layouts, focus, failure, limits: ["Isolated browser fixture mocks native storage and clipboard; installed Windows behavior is verified separately.", "Fixture matches Console/ProjectWorkspace containment and spans the omitted sidebar for isolated work-pane captures.", "Fixture client-detail route receives the real helper event; root ProjectWorkspace integration is covered by its own tests."] }, null, 2))
   await browser.close()
 }
 if (failure) { console.error(failure); process.exitCode = 1 } else console.log(`Passed ${checks.length} brand/client browser checks; ${screenshots.length} screenshots; ${downloads.length} real exports; zero runtime exceptions.`)

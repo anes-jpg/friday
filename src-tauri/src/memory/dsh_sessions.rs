@@ -94,6 +94,8 @@ pub struct DshSessionRecord {
     pub updated_at: i64,
     /// Incremented on each successful update.
     pub revision: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_config: Option<crate::dsh_provider::DshRuntimeConfig>,
 }
 
 /// A bounded, content-free event row. Raw SDK payloads are deliberately not
@@ -171,6 +173,8 @@ fn safe_event_identifier(
 }
 
 fn validate_session(session: &DshSessionRecord) -> rusqlite::Result<()> {
+    crate::dsh_provider::validate_canonical_runtime_config(session.runtime_config.as_ref())
+        .map_err(|_| invalid("Stored Harness working limits are invalid or noncanonical"))?;
     if session
         .provider_fingerprint
         .as_deref()
@@ -195,7 +199,7 @@ fn validate_session(session: &DshSessionRecord) -> rusqlite::Result<()> {
     safe_runtime_identifier(&session.model, 300, "Model identifier is invalid")?;
     bounded_text(
         &session.name,
-        300,
+        480,
         "DeepSeek Harness session needs a bounded name",
     )?;
     match (&session.project_id, &session.root) {
@@ -255,7 +259,15 @@ fn session_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DshSessionRecor
             Box::new(error),
         )
     })?;
+    let raw_config: Option<String> = row.get(13)?;
+    let runtime_config = raw_config.map(|raw| {
+        serde_json::from_str::<crate::dsh_provider::DshRuntimeConfig>(&raw)
+            .map_err(|_| invalid("Stored Harness working limits could not be decoded"))
+    }).transpose()?;
+    crate::dsh_provider::validate_canonical_runtime_config(runtime_config.as_ref())
+        .map_err(|_| invalid("Stored Harness working limits are invalid or noncanonical"))?;
     Ok(DshSessionRecord {
+        runtime_config,
         id: row.get(0)?,
         sdk_session_id: row.get(1)?,
         project_id: row.get(2)?,
@@ -272,7 +284,7 @@ fn session_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DshSessionRecor
     })
 }
 
-const SESSION_COLUMNS: &str = "id,sdk_session_id,project_id,root,profile,provider,model,name,status,created_at,updated_at,revision,provider_fingerprint";
+const SESSION_COLUMNS: &str = "id,sdk_session_id,project_id,root,profile,provider,model,name,status,created_at,updated_at,revision,provider_fingerprint,runtime_config_json";
 
 impl Database {
     /// Initialize the independent DSH session index and event history.
@@ -289,6 +301,7 @@ impl Database {
                 provider TEXT NOT NULL,
                 model TEXT NOT NULL,
                 provider_fingerprint TEXT,
+                runtime_config_json TEXT,
                 name TEXT NOT NULL,
                 status TEXT NOT NULL CHECK(status IN ('created','idle','running','awaiting_approval','awaiting_input','completed','failed','stopped','archived')),
                 created_at INTEGER NOT NULL,
@@ -326,6 +339,15 @@ impl Database {
             transaction
                 .execute_batch("ALTER TABLE dsh_sessions ADD COLUMN provider_fingerprint TEXT;")?;
         }
+        let has_runtime_config = {
+            let mut statement = transaction.prepare("PRAGMA table_info(dsh_sessions)")?;
+            let names = statement.query_map([], |row| row.get::<_, String>(1))?;
+            names.collect::<rusqlite::Result<Vec<_>>>()?.iter()
+                .any(|name| name == "runtime_config_json")
+        };
+        if !has_runtime_config {
+            transaction.execute_batch("ALTER TABLE dsh_sessions ADD COLUMN runtime_config_json TEXT;")?;
+        }
         transaction.commit()
     }
 
@@ -335,6 +357,8 @@ impl Database {
         &self,
         mut session: DshSessionRecord,
     ) -> rusqlite::Result<DshSessionRecord> {
+        session.runtime_config = crate::dsh_provider::canonical_runtime_config(session.runtime_config.as_ref())
+            .map_err(|_| invalid("Harness working limits are invalid"))?;
         validate_session(&session)?;
         if let Some(root) = session.root.as_deref() {
             session.root = Some(
@@ -346,20 +370,7 @@ impl Database {
             );
         }
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        validate_project(
-            &transaction,
-            session.project_id.as_deref(),
-            session.root.as_deref(),
-        )?;
-        let timestamp = now_ms();
-        session.created_at = timestamp;
-        session.updated_at = timestamp;
-        session.revision = 1;
-        transaction.execute(
-            "INSERT INTO dsh_sessions(id,sdk_session_id,project_id,root,profile,provider,model,name,status,created_at,updated_at,revision,provider_fingerprint)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
-            params![session.id, session.sdk_session_id, session.project_id, session.root, session.profile, session.provider, session.model, session.name, session.status.as_str(), timestamp, timestamp, session.revision, session.provider_fingerprint],
-        )?;
+        let session = create_dsh_session_in_transaction(&transaction, session, now_ms())?;
         transaction.commit()?;
         Ok(session)
     }
@@ -430,6 +441,7 @@ impl Database {
             || current.model != session.model
             || (current.provider_fingerprint.is_some()
                 && current.provider_fingerprint != session.provider_fingerprint)
+            || current.runtime_config != session.runtime_config
             || current.created_at != session.created_at
         {
             return Err(invalid(
@@ -685,6 +697,38 @@ impl Database {
     }
 }
 
+/// Insert a validated session as part of a larger native admission transaction.
+/// The caller owns the transaction: allocation and its occurrence receipt either
+/// both commit or both roll back. No SDK operation occurs here.
+pub(super) fn create_dsh_session_in_transaction(
+    transaction: &Transaction<'_>,
+    mut session: DshSessionRecord,
+    at_ms: i64,
+) -> rusqlite::Result<DshSessionRecord> {
+    session.runtime_config = crate::dsh_provider::canonical_runtime_config(session.runtime_config.as_ref())
+        .map_err(|_| invalid("Harness working limits are invalid"))?;
+    validate_session(&session)?;
+    if at_ms < 0 {
+        return Err(invalid("DeepSeek Harness session timestamp is invalid"));
+    }
+    validate_project(
+        transaction,
+        session.project_id.as_deref(),
+        session.root.as_deref(),
+    )?;
+    session.created_at = at_ms;
+    session.updated_at = at_ms;
+    session.revision = 1;
+    let runtime_config_json = session.runtime_config.as_ref().map(serde_json::to_string).transpose()
+        .map_err(|_| invalid("Harness working limits could not be encoded"))?;
+    transaction.execute(
+        "INSERT INTO dsh_sessions(id,sdk_session_id,project_id,root,profile,provider,model,name,status,created_at,updated_at,revision,provider_fingerprint,runtime_config_json)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+        params![session.id, session.sdk_session_id, session.project_id, session.root, session.profile, session.provider, session.model, session.name, session.status.as_str(), at_ms, at_ms, session.revision, session.provider_fingerprint,runtime_config_json],
+    )?;
+    Ok(session)
+}
+
 fn validate_project(
     transaction: &Transaction<'_>,
     project_id: Option<&str>,
@@ -740,6 +784,7 @@ mod tests {
 
     fn fixture(project_id: Option<&str>, root: Option<&str>) -> DshSessionRecord {
         DshSessionRecord {
+            runtime_config: None,
             id: "friday-session-1".into(),
             sdk_session_id: "sdk-session-1".into(),
             project_id: project_id.map(str::to_string),
@@ -758,6 +803,58 @@ mod tests {
 
     fn database() -> Database {
         Database::open_in_memory().expect("In-memory database")
+    }
+
+    #[test]
+    fn durable_session_names_preserve_unicode_and_full_byte_boundary() {
+        // General session names do not inherit the schedule editor's
+        // 120-UTF-16-unit limit. They must hold every accepted schedule title.
+        for name in ["界".repeat(120), "界".repeat(160), "x".repeat(480)] {
+            let database = database();
+            let mut request = fixture(None, None);
+            request.name = name.clone();
+            let saved = database
+                .create_dsh_session(request)
+                .expect("Preserve a bounded session name exactly");
+            assert_eq!(saved.name, name);
+            assert_eq!(
+                database
+                    .get_dsh_session(&saved.id)
+                    .expect("Read exact name"),
+                Some(saved)
+            );
+        }
+    }
+
+    #[test]
+    fn durable_session_name_byte_overflow_cannot_create_or_update() {
+        let database = database();
+        let mut request = fixture(None, None);
+        request.name = "界".repeat(160);
+        let mut saved = database
+            .create_dsh_session(request)
+            .expect("Accept the 480-byte boundary");
+        let original = saved.clone();
+        saved.name.push('x');
+        assert_eq!(saved.name.len(), 481);
+        assert!(database
+            .update_dsh_session(&saved, original.revision)
+            .is_err());
+        assert_eq!(
+            database
+                .get_dsh_session(&original.id)
+                .expect("A rejected rename leaves the stored name and revision intact"),
+            Some(original)
+        );
+
+        let empty = self::database();
+        let mut oversized = fixture(None, None);
+        oversized.name = "x".repeat(481);
+        assert!(empty.create_dsh_session(oversized).is_err());
+        assert!(empty
+            .list_dsh_sessions(None, DSH_SESSION_LIST_LIMIT)
+            .expect("Rejected creation leaves no session")
+            .is_empty());
     }
 
     #[test]
@@ -1292,4 +1389,56 @@ mod tests {
             .expect("Read cursor count");
         assert_eq!(cursors, 0);
     }
+    #[test]
+    fn runtime_config_migrates_a_v9_table_without_changing_its_saved_binding() {
+        let conn = rusqlite::Connection::open_in_memory().expect("Legacy connection");
+        conn.execute_batch("CREATE TABLE dsh_sessions (
+            id TEXT PRIMARY KEY,sdk_session_id TEXT NOT NULL,project_id TEXT,root TEXT,
+            profile TEXT NOT NULL,provider TEXT NOT NULL,model TEXT NOT NULL,
+            name TEXT NOT NULL,status TEXT NOT NULL,created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,revision INTEGER NOT NULL,provider_fingerprint TEXT);
+            INSERT INTO dsh_sessions VALUES ('old','sdk-old',NULL,NULL,'sdk','profile:primary','model','History','idle',1,2,3,'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');").expect("Historical table");
+        let db = Database { conn };
+        db.init_dsh_session_schema().expect("Add optional policy column");
+        db.init_dsh_session_schema().expect("Idempotent migration");
+        let row = db.get_dsh_session("old").expect("Read historical session").expect("Session retained");
+        assert_eq!(row.runtime_config, None);
+        assert_eq!(row.provider_fingerprint.as_deref(), Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"));
+        assert_eq!((row.created_at, row.updated_at, row.revision), (1,2,3));
+    }
+
+    #[test]
+    fn runtime_config_roundtrip_rename_archive_and_immutability() {
+        let db = database();
+        let policy = crate::dsh_provider::DshRuntimeConfig { context_window_tokens: 131_072, ..Default::default() };
+        let mut request = fixture(None, None); request.runtime_config = Some(policy.clone());
+        request.provider_fingerprint = Some("b".repeat(64));
+        let mut saved = db.create_dsh_session(request).expect("Save custom session");
+        assert_eq!(db.get_dsh_session(&saved.id).expect("Read").expect("Found").runtime_config, Some(policy.clone()));
+        saved.name = "Renamed".into();
+        saved = db.update_dsh_session(&saved, saved.revision).expect("Rename without changing limits");
+        saved.status = DshSessionStatus::Archived;
+        saved = db.update_dsh_session(&saved, saved.revision).expect("Archive without changing limits");
+        assert_eq!(saved.runtime_config, Some(policy));
+        let revision = saved.revision;
+        let mut mutated = saved.clone(); mutated.runtime_config = None;
+        assert!(db.update_dsh_session(&mutated, revision).is_err());
+        assert_eq!(db.get_dsh_session(&saved.id).expect("Read unchanged").expect("Found"), saved);
+    }
+
+    #[test]
+    fn runtime_config_rejects_malformed_persisted_and_normalizes_complete_defaults() {
+        let db = database();
+        let mut request = fixture(None, None); request.runtime_config = Some(Default::default());
+        let saved = db.create_dsh_session(request).expect("Canonicalize defaults");
+        assert_eq!(saved.runtime_config, None);
+        for raw in ["{}", "null", "{\"schemaVersion\":99}", "not json"] {
+            db.conn.execute("UPDATE dsh_sessions SET runtime_config_json=?1 WHERE id=?2", params![raw,saved.id]).expect("Inject corrupt storage");
+            assert!(db.get_dsh_session(&saved.id).is_err());
+        }
+        let noncanonical = serde_json::to_string(&crate::dsh_provider::DshRuntimeConfig::default()).expect("Complete defaults");
+        db.conn.execute("UPDATE dsh_sessions SET runtime_config_json=?1 WHERE id=?2", params![noncanonical,saved.id]).expect("Inject noncanonical stored defaults");
+        assert!(db.get_dsh_session(&saved.id).is_err());
+    }
+
 }

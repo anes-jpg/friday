@@ -1,0 +1,88 @@
+.harness-settings {
+  --dsh-panel: color-mix(in srgb, var(--glass-fill) 88%, hsl(var(--surface)) 12%);
+  --dsh-plate: color-mix(in srgb, var(--content-plate) 76%, hsl(var(--surface-raised)) 24%);
+  --dsh-line: color-mix(in srgb, var(--glass-edge) 68%, hsl(var(--line)) 32%);
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  width: min(100%, 960px);
+  margin-inline: auto;
+}
+
+.harness-settings .harness-settings-card {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--dsh-line);
+  border-radius: 24px;
+  background: var(--dsh-plate);
+  box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.32);
+}
+
+.harness-settings .harness-settings-card-heading {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: start;
+  gap: 12px;
+  padding: 0;
+}
+
+.harness-settings .harness-settings-card-heading > div { min-width: 0; }
+.harness-settings .harness-settings-card-heading h3 { margin: 4px 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.harness-settings .harness-settings-card-heading p { max-width: 680px; margin: 0; color: hsl(var(--muted)); font-size: 12px; line-height: 1.6; }
+.harness-settings-icon { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--dsh-line); border-radius: 12px; background: color-mix(in srgb, var(--glass-control) 72%, hsl(var(--surface-raised)) 28%); color: hsl(var(--ink)); }
+
+.harness-settings .harness-settings-card-content { display: grid; gap: 16px; min-width: 0; padding: 0; }
+
+.harness-settings-runtime-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.harness-settings-runtime-facts > div { display: grid; gap: 6px; min-width: 0; padding: 12px; border: 1px solid var(--dsh-line); border-radius: 16px; background: color-mix(in srgb, var(--glass-control) 72%, hsl(var(--surface-raised)) 28%); }
+.harness-settings-runtime-facts dt { color: hsl(var(--muted)); font-size: 11px; }
+.harness-settings-runtime-facts dd { margin: 0; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+.harness-settings-root { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: hsl(var(--muted)); font-size: 12px; line-height: 1.5; }
+.harness-settings-root code { color: hsl(var(--ink)); overflow-wrap: anywhere; }
+.harness-settings-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.harness-settings-diagnostics { border-top: 1px solid var(--dsh-line); padding-top: 12px; }
+.harness-settings-diagnostics summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; }
+.harness-settings-diagnostics summary span { margin-left: auto; color: hsl(var(--muted)); }
+.harness-settings-diagnostics ul { display: grid; gap: 6px; margin: 10px 0 0; padding-left: 28px; color: hsl(var(--muted)); font-size: 12px; line-height: 1.5; }
+
+.harness-settings-preferences { display: grid; gap: 0; }
+.harness-settings-field { display: grid; gap: 8px; min-width: 0; font-size: 12px; }
+.harness-settings-field > span { font-weight: 600; }
+.harness-settings-field select { min-width: 0; width: 100%; border: 1px solid hsl(var(--line-strong)); border-radius: 8px; padding: 8px 12px; background: hsl(var(--canvas)); color: hsl(var(--ink)); font-size: 12px; }
+.harness-settings-field small, .harness-settings-switch-row small { color: hsl(var(--muted)); font-size: 11px; line-height: 1.5; }
+.harness-settings-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 0; border-bottom: 1px solid hsl(var(--line)); }
+.harness-settings-switch-row > span { display: grid; gap: 4px; min-width: 0; }
+.harness-settings-switch-row strong { font-size: 12px; font-weight: 600; }
+.harness-settings-switch-row [data-slot="switch"] { flex: 0 0 auto; }
+.harness-settings-preferences > .harness-settings-field { padding: 16px 0; border-bottom: 1px solid hsl(var(--line)); }
+.harness-settings-preferences > .harness-settings-field:first-child { padding-top: 0; }
+.harness-settings-preferences > .harness-settings-field:last-child { padding-bottom: 0; border-bottom: 0; }
+.harness-settings-provider-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--dsh-line); padding-top: 12px; }
+.harness-settings-provider-link p { max-width: 620px; margin: 0; color: hsl(var(--muted)); font-size: 12px; line-height: 1.5; }
+
+.harness-settings-context-selectors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.harness-settings-context-selectors > .harness-settings-field { padding: 12px; border: 1px solid var(--dsh-line); border-radius: 16px; background: color-mix(in srgb, var(--glass-control) 72%, hsl(var(--surface-raised)) 28%); }
+.harness-settings-note, .harness-settings-error { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px; border: 1px solid var(--dsh-line); border-radius: 12px; color: hsl(var(--muted)); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.harness-settings-error { color: hsl(var(--danger)); }
+.harness-settings-footnote { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 4px 4px 12px; color: hsl(var(--muted)); font-size: 11px; line-height: 1.5; }
+
+@media (max-width: 760px) {
+  .harness-settings-runtime-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .harness-settings-context-selectors { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .harness-settings .harness-settings-card { padding: 12px; }
+  .harness-settings-provider-link { align-items: flex-start; flex-direction: column; }
+  .harness-settings-runtime-facts { grid-template-columns: minmax(0, 1fr); }
+  .harness-settings .harness-settings-card-heading { grid-template-columns: 32px minmax(0, 1fr); }
+  .harness-settings .harness-settings-card-heading > button { grid-column: 2; grid-row: 2; justify-self: start; }
+}

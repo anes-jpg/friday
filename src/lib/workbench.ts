@@ -9,12 +9,12 @@ const documentSchema = z.object({
   readOnly: z.boolean().default(false), error: z.string().optional(),
 })
 export type WorkbenchDocument = z.infer<typeof documentSchema>
-export type DockTab = "activity" | "context" | "changes" | "terminal"
+export type DockTab = "activity" | "context" | "changes" | "terminal" | "harness"
 const layoutSchema = z.object({
   direction: z.enum(["horizontal", "vertical"]).default("horizontal"),
   ratio: z.number().int().min(3).max(7).default(5),
   explorer: z.boolean().default(false), dock: z.boolean().default(true),
-  dockTab: z.enum(["activity", "context", "changes", "terminal"]).default("activity"),
+  dockTab: z.enum(["activity", "context", "changes", "terminal", "harness"]).default("activity"),
   maximized: z.enum(["none", "main", "side"]).default("none"),
 })
 const sessionSchema = z.object({

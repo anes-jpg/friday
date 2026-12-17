@@ -62,3 +62,17 @@ memory_store/
 .codex/
 .friday-bts-*/
 SJC SFX Pack Vol 1 (Giveaway)/
+
+# Audited pure recurrence package; keep other resource payloads ignored.
+!src-tauri/resources/
+src-tauri/resources/*
+!src-tauri/resources/harness-schedule-planner/
+!src-tauri/resources/harness-schedule-planner/**
+
+# Independently pinned recurrence runtime: only its executable and full license.
+!src-tauri/resources/harness-schedule-runtime/
+src-tauri/resources/harness-schedule-runtime/*
+!src-tauri/resources/harness-schedule-runtime/win-x64/
+src-tauri/resources/harness-schedule-runtime/win-x64/*
+!src-tauri/resources/harness-schedule-runtime/win-x64/node.exe
+!src-tauri/resources/harness-schedule-runtime/win-x64/LICENSE

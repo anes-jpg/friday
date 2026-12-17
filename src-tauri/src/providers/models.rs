@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,7 +51,7 @@ pub struct ModelTelemetry {
     pub tracker_history: Vec<TrackerBlock>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct AiModel {
     pub id: String,
     pub name: String,
@@ -58,11 +59,32 @@ pub struct AiModel {
     pub base_url: String,
     #[serde(skip_serializing)]
     pub api_key: Option<String>,
+    #[serde(skip)]
+    pub request_headers: BTreeMap<String, String>,
     pub capabilities: Vec<String>,
     pub status: ModelStatus,
     pub priority: u32,
     pub is_active: bool,
     pub telemetry: ModelTelemetry,
+}
+
+impl std::fmt::Debug for AiModel {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AiModel")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("provider", &self.provider)
+            .field("base_url", &self.base_url)
+            .field("api_key", &"[redacted]")
+            .field("request_header_count", &self.request_headers.len())
+            .field("capabilities", &self.capabilities)
+            .field("status", &self.status)
+            .field("priority", &self.priority)
+            .field("is_active", &self.is_active)
+            .field("telemetry", &self.telemetry)
+            .finish()
+    }
 }
 
 impl AiModel {
@@ -209,6 +231,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "local_edge".to_string(),
             base_url: "http://127.0.0.1:11434/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec![
                 "chat".to_string(),
                 "local_edge".to_string(),
@@ -235,6 +258,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "local_edge".to_string(),
             base_url: "http://127.0.0.1:11434/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec![
                 "chat".to_string(),
                 "local_edge".to_string(),
@@ -261,6 +285,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "local_edge".to_string(),
             base_url: "http://127.0.0.1:11434/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec![
                 "chat".to_string(),
                 "local_edge".to_string(),
@@ -287,6 +312,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "local_edge".to_string(),
             base_url: "http://127.0.0.1:11434/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec![
                 "chat".to_string(),
                 "local_edge".to_string(),
@@ -314,6 +340,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "agentrouter".to_string(),
             base_url: "https://agentrouter.org/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec!["chat".to_string(), "responses".to_string()],
             status: ModelStatus::Normal,
             priority: 4,
@@ -334,6 +361,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "agentrouter".to_string(),
             base_url: "https://agentrouter.org/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec![
                 "chat".to_string(),
                 "responses".to_string(),
@@ -358,6 +386,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "agentrouter".to_string(),
             base_url: "https://agentrouter.org/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec!["claude_native".to_string()],
             status: ModelStatus::Demote,
             priority: 2,
@@ -378,6 +407,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "agentrouter".to_string(),
             base_url: "https://agentrouter.org/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec!["claude_native".to_string()],
             status: ModelStatus::Demote,
             priority: 3,
@@ -398,6 +428,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "agentrouter".to_string(),
             base_url: "https://agentrouter.org/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec!["claude_native".to_string()],
             status: ModelStatus::NoTraffic,
             priority: 4,
@@ -418,6 +449,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "agentrouter".to_string(),
             base_url: "https://agentrouter.org/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec![
                 "chat".to_string(),
                 "claude_native".to_string(),
@@ -442,6 +474,7 @@ pub fn get_default_models_fleet() -> Vec<AiModel> {
             provider: "agentrouter".to_string(),
             base_url: "https://agentrouter.org/v1".to_string(),
             api_key: None,
+            request_headers: BTreeMap::new(),
             capabilities: vec!["chat".to_string(), "responses".to_string()],
             status: ModelStatus::NoTraffic,
             priority: 6,
@@ -466,60 +499,251 @@ pub async fn test_model_ping(
     api_key: &str,
 ) -> Result<(u64, u64, String), String> {
     crate::providers::glm::validate_provider_config(&model.base_url, &model.name)?;
-    if api_key.trim().is_empty() && !crate::providers::glm::is_local_endpoint(&model.base_url) { return Err("No API key configured for model test".to_string()); }
-    let effective_key = if api_key.trim().is_empty() { "ollama" } else { api_key.trim() };
+    crate::provider_headers::validate_values(&model.request_headers)?;
+    if api_key.trim().is_empty()
+        && model.request_headers.is_empty()
+        && !crate::providers::glm::is_local_endpoint(&model.base_url)
+    {
+        return Err("No API key configured for model test".to_string());
+    }
+    let effective_key =
+        if api_key.trim().is_empty() && crate::providers::glm::is_local_endpoint(&model.base_url) {
+            "ollama"
+        } else {
+            api_key.trim()
+        };
     let url = crate::providers::glm::normalize_api_url(&model.base_url);
+    let responses_api = url.ends_with("/responses");
     let is_reasoner = model.name.contains("reasoner") || model.name.contains("r1");
-    let model_tag = if model.provider == "local_edge" { &model.id } else { &model.name };
+    let model_tag = if model.provider == "local_edge" {
+        &model.id
+    } else {
+        &model.name
+    };
 
     let mut map = serde_json::Map::new();
     map.insert("model".to_string(), json!(model_tag));
-    map.insert(
-        "messages".to_string(),
-        json!([
-            { "role": "user", "content": "ping" }
-        ]),
-    );
-    map.insert("max_tokens".to_string(), json!(16));
-    if !is_reasoner {
-        map.insert("temperature".to_string(), json!(0.0));
+    let input = json!([{ "role": "user", "content": "ping" }]);
+    if responses_api {
+        map.insert("input".to_string(), input);
+        map.insert("store".to_string(), json!(false));
+        map.insert("max_output_tokens".to_string(), json!(16));
+    } else {
+        map.insert("messages".to_string(), input);
+        map.insert("max_tokens".to_string(), json!(16));
+        if !is_reasoner {
+            map.insert("temperature".to_string(), json!(0.0));
+        }
     }
     map.insert("stream".to_string(), json!(false));
     let payload = Value::Object(map);
 
     let start = Instant::now();
-    let res = http
-        .post(&url)
-        .bearer_auth(effective_key)
+    let mut request = http.post(&url);
+    if !effective_key.is_empty() {
+        request = request.bearer_auth(effective_key);
+    }
+    let res = crate::providers::glm::apply_request_headers(request, &model.request_headers)?
         .json(&payload)
         .timeout(Duration::from_secs(15))
         .send()
         .await
-        .map_err(|e| format!("Request error: {}", e))?;
+        .map_err(|_| "The model connection request failed".to_string())?;
 
     let ttft = start.elapsed().as_millis() as u64;
 
     if !res.status().is_success() {
         let status = res.status();
-        let body = res.text().await.unwrap_or_default();
-        return Err(format!("HTTP {}: {}", status, body));
+        return Err(format!("Model test returned HTTP {status}"));
     }
 
     let body: Value = res
         .json()
         .await
-        .map_err(|e| format!("JSON parse error: {}", e))?;
+        .map_err(|_| "The model test returned invalid JSON".to_string())?;
+    if body.get("error").is_some_and(|error| !error.is_null()) {
+        return Err("The provider returned a model test error".into());
+    }
     let total_latency = start.elapsed().as_millis() as u64;
 
-    let content = body
-        .get("choices")
-        .and_then(|c| c.as_array())
-        .and_then(|a| a.first())
-        .and_then(|f| f.get("message"))
-        .and_then(|m| m.get("content").or_else(|| m.get("reasoning_content")))
-        .and_then(|c| c.as_str())
-        .unwrap_or("OK")
-        .to_string();
+    let content = if responses_api {
+        crate::providers::responses::output_items(&body)?.0
+    } else {
+        body.get("choices")
+            .and_then(|c| c.as_array())
+            .and_then(|a| a.first())
+            .and_then(|f| f.get("message"))
+            .and_then(|m| {
+                m.get("content")
+                    .and_then(Value::as_str)
+                    .or_else(|| m.get("reasoning_content").and_then(Value::as_str))
+            })
+            .unwrap_or_default()
+            .to_string()
+    };
+    if content.trim().is_empty() {
+        return Err("The model test returned no response text".into());
+    }
 
     Ok((ttft, total_latency, content))
+}
+
+#[cfg(test)]
+mod gateway_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn gateway_responses_ping_uses_native_payload_and_requires_actual_text() {
+        use crate::providers::glm::tests::gateway_fixture;
+        for (body, success) in [
+            (
+                json!({"status":"completed","error":null,"output":[{"type":"message","content":[{"type":"output_text","text":"Actual Responses pong"}]}]}),
+                true,
+            ),
+            (
+                json!({"status":"incomplete","incomplete_details":{"reason":"fixture-ping-response-secret"},"output":[{"type":"message","content":[{"type":"output_text","text":"partial"}]}]}),
+                false,
+            ),
+            (
+                json!({"status":"failed","error":{"message":"fixture-ping-response-secret"},"output":[]}),
+                false,
+            ),
+            (json!({"status":"completed","output":[]}), false),
+            (
+                json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"   "}]}]}),
+                false,
+            ),
+            (
+                json!({"status":"completed","output":[{"type":"function_call","call_id":"unexpected-ping-tool","name":"read","arguments":"{}"}]}),
+                false,
+            ),
+        ] {
+            let (url, server) =
+                gateway_fixture(vec![(200, "application/json".into(), body.to_string())]).await;
+            let mut model = get_default_models_fleet().remove(0);
+            model.provider = "profile:responses-ping".into();
+            model.base_url = format!("{url}/responses/");
+            model.name = "vendor/responses-ping:model".into();
+            model.request_headers.insert(
+                "x-openai-actor-authorization".into(),
+                "fixture-ping-response-secret".into(),
+            );
+            let client = crate::providers::glm::inference_client().expect("Responses ping client");
+            let result = test_model_ping(&client, &model, "fixture-responses-ping-key").await;
+            if success {
+                assert_eq!(
+                    result.expect("actual completed Responses ping").2,
+                    "Actual Responses pong"
+                );
+            } else {
+                let error = result.expect_err("Responses ping must not fabricate success");
+                assert!(!error.contains("fixture-ping-response-secret"));
+                assert!(!error.contains("fixture-responses-ping-key"));
+            }
+            let requests = server.await.expect("Responses ping request capture");
+            assert_eq!(requests.len(), 1);
+            let (headers, payload) = &requests[0];
+            assert_eq!(
+                headers["x-openai-actor-authorization"],
+                "fixture-ping-response-secret"
+            );
+            assert_eq!(
+                headers["authorization"],
+                "Bearer fixture-responses-ping-key"
+            );
+            assert_eq!(payload["model"], "vendor/responses-ping:model");
+            assert_eq!(
+                payload["input"],
+                json!([{ "role":"user", "content":"ping" }])
+            );
+            assert_eq!(payload["store"], false);
+            assert_eq!(payload["stream"], false);
+            assert_eq!(payload["max_output_tokens"], 16);
+            for forbidden in ["messages", "max_tokens", "temperature"] {
+                assert!(payload.get(forbidden).is_none());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn gateway_chat_ping_rejects_missing_text_instead_of_fabricating_ok() {
+        use crate::providers::glm::tests::gateway_fixture;
+        for body in [
+            json!({"choices":[]}),
+            json!({"choices":[{"message":{"content":" "}}]}),
+        ] {
+            let (url, server) =
+                gateway_fixture(vec![(200, "application/json".into(), body.to_string())]).await;
+            let mut model = get_default_models_fleet().remove(0);
+            model.base_url = url;
+            let client = crate::providers::glm::inference_client().expect("chat ping client");
+            assert!(test_model_ping(&client, &model, "fixture-chat-ping-key")
+                .await
+                .expect_err("no fabricated ping success")
+                .contains("no response text"));
+            server.await.expect("empty chat ping capture");
+        }
+    }
+
+    #[test]
+    fn gateway_model_credentials_are_not_serialized_debugged_or_deserialized() {
+        let mut model = get_default_models_fleet().remove(0);
+        model.api_key = Some("fixture-model-api-secret".into());
+        model.request_headers.insert(
+            "x-openai-actor-authorization".into(),
+            "fixture-model-gateway-secret".into(),
+        );
+        let mut public = serde_json::to_value(&model).expect("model public DTO");
+        assert!(public.get("request_headers").is_none());
+        assert!(!public.to_string().contains("fixture-model-gateway-secret"));
+        let debug = format!("{model:?}");
+        assert!(!debug.contains("fixture-model-api-secret"));
+        assert!(!debug.contains("fixture-model-gateway-secret"));
+        public["request_headers"] =
+            json!({"x-openai-actor-authorization":"untrusted-import-secret"});
+        let imported: AiModel = serde_json::from_value(public).expect("untrusted model import");
+        assert!(imported.request_headers.is_empty());
+    }
+
+    #[tokio::test]
+    async fn gateway_model_ping_sends_its_own_headers_and_redacts_http_failures() {
+        use crate::providers::glm::tests::gateway_fixture;
+        for status in [200, 401] {
+            let body = if status == 200 {
+                json!({"choices":[{"message":{"content":"pong"}}]})
+            } else {
+                json!({"error":"fixture-ping-gateway-secret"})
+            };
+            let (url, server) =
+                gateway_fixture(vec![(status, "application/json".into(), body.to_string())]).await;
+            let mut model = get_default_models_fleet().remove(0);
+            model.provider = "profile:ping-gateway".into();
+            model.base_url = url;
+            model.name = "vendor/ping:model".into();
+            model.request_headers.insert(
+                "x-openai-actor-authorization".into(),
+                "fixture-ping-gateway-secret".into(),
+            );
+            let client = crate::providers::glm::inference_client().expect("ping inference client");
+            let result = test_model_ping(&client, &model, "fixture-ping-api-key").await;
+            if status == 200 {
+                assert_eq!(result.expect("gateway ping result").2, "pong");
+            } else {
+                assert!(!result
+                    .expect_err("gateway ping failure")
+                    .contains("fixture-ping-gateway-secret"));
+            }
+            let requests = server.await.expect("gateway ping capture");
+            assert_eq!(
+                requests[0].0["x-openai-actor-authorization"],
+                "fixture-ping-gateway-secret"
+            );
+            assert_eq!(
+                requests[0].0["authorization"],
+                "Bearer fixture-ping-api-key"
+            );
+            assert_eq!(requests[0].1["model"], "vendor/ping:model");
+            assert_eq!(requests[0].1["stream"], false);
+        }
+    }
 }

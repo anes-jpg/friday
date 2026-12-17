@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { appendChatDraft } from "../src/lib/chat-draft"
+import { appendChatDraft, clearSubmittedDraft, moveDraftToNewThread } from "../src/lib/chat-draft"
 
 class DraftEvent extends Event {
   detail: unknown
@@ -14,6 +14,17 @@ describe("source handoff to durable chat drafts", () => {
     vi.stubGlobal("window", { dispatchEvent: dispatch }); vi.stubGlobal("CustomEvent", DraftEvent)
   })
   afterEach(() => vi.unstubAllGlobals())
+  it("carries a first draft into a new thread and protects subsequent edits from late replies", () => {
+    appendChatDraft("hq-personal", "Personal draft")
+    appendChatDraft("atlas-thread", "Atlas draft")
+    moveDraftToNewThread("hq-personal", "first-personal-thread")
+    expect(values.has("friday-chat-draft-v1:hq-personal")).toBe(false)
+    expect(values.get("friday-chat-draft-v1:first-personal-thread")).toBe("Personal draft")
+    appendChatDraft("first-personal-thread", "New thought")
+    clearSubmittedDraft("first-personal-thread", "Personal draft")
+    expect(values.get("friday-chat-draft-v1:first-personal-thread")).toBe("Personal draft\n\nNew thought")
+    expect(values.get("friday-chat-draft-v1:atlas-thread")).toBe("Atlas draft")
+  })
   it("appends to the chosen thread without overwriting existing text or another thread", () => {
     values.set("friday-chat-draft-v1:append-thread", "My edited request")
     values.set("friday-chat-draft-v1:other-thread", "Other draft")

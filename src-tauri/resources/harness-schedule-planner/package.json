@@ -1,0 +1,10 @@
+{
+  "name": "friday-harness-schedule-planner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure bounded offline recurrence planner; no execution authority.",
+  "engines": {
+    "node": "22.23.5"
+  }
+}

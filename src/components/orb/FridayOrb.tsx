@@ -109,7 +109,7 @@ export function FridayOrb({
     render: render ?? (halftoneMode ? halftone : undefined),
     shape,
     label: label ?? `FRIDAY agent state: ${targetState}`,
-    className: cn("transition-all duration-200 shrink-0 select-none", activeColor, className),
+    className: cn("transition-opacity duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] shrink-0 select-none", activeColor, className),
   } as unknown as React.ComponentProps<typeof Orb>
 
   if (onClick) {

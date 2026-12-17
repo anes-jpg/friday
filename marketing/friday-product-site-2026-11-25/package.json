@@ -1,0 +1,33 @@
+{
+  "name": "friday-product-site-2026-11-25",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "npm run dev --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "check-types": "npm run check-types --workspaces --if-present",
+    "dev:web": "npm run dev --workspace web --",
+    "env:generate": "varlock codegen --path ./apps/web/",
+    "postinstall": "varlock codegen --path ./apps/web/"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@friday-product-site-2026-11-25/config": "*",
+    "@types/node": "^26.6.6",
+    "typescript": "^6.0.3",
+    "varlock": "1.25.0"
+  },
+  "overrides": {
+    "@next/env": "npm:@varlock/nextjs-integration@2.0.1"
+  },
+  "packageManager": "npm@12.0.2",
+  "allowScripts": {
+    "sharp": true
+  }
+}

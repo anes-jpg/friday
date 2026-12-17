@@ -1,16 +1,19 @@
 """Installer failures must preserve existing packages and invalidate release evidence."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import release_build_provenance as provenance
+from native_build_layout import LAYOUT_ENVIRONMENT
 
 
 def load_script(name):
@@ -25,7 +28,7 @@ release = load_script("prepare-preview-release")
 
 
 def build_fixture(root, during_build=None):
-    for name in provenance.SOURCE_FILES:
+    for name in provenance.SOURCE_FILES + provenance.NATIVE_EMBEDDED_INPUTS:
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("fixture source", encoding="utf-8")
@@ -55,6 +58,13 @@ def build_fixture(root, during_build=None):
 
 
 class InstallerPackagingTests(unittest.TestCase):
+    def setUp(self):
+        # This suite builds disposable workspace layouts even when invoked by
+        # the wrapper for an external target. Keep its TEMP/TMP selection.
+        environment = patch.dict(os.environ, {key: "" for key in LAYOUT_ENVIRONMENT})
+        environment.start()
+        self.addCleanup(environment.stop)
+
     def test_msi_failure_leaves_both_previous_packages_untouched(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -111,7 +121,8 @@ class InstallerPackagingTests(unittest.TestCase):
                     release.installer_verification(packages)
 
     def test_build_provenance_rejects_source_frontend_resource_and_payload_changes(self):
-        for name in ("index.html", "dist/index.html", "models/test.bin", "src-tauri/target/release/friday.exe"):
+        for name in ("index.html", "dist/index.html", "models/test.bin", "src-tauri/target/release/friday.exe",
+                     *provenance.NATIVE_EMBEDDED_INPUTS):
             with self.subTest(input=name), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 evidence = build_fixture(root)
@@ -165,12 +176,26 @@ class InstallerPackagingTests(unittest.TestCase):
     def test_actual_source_selection_keeps_notices_scripts_and_links(self):
         included = {path.relative_to(ROOT).as_posix() for path in release.source_candidates()}
         for name in ("docs/notices/opencut-MIT.txt", "docs/notices/deepseek-harness-MIT.txt", "docs/notices/mediabunny-MPL-2.0.txt",
+                     "src-tauri/resources/dsh-office-downloads-v1.json",
+                     "src-tauri/resources/harness-schedule-planner/inventory.json",
+                     "examples/brand-identity-studies/civic-assembly/import/identity-study.json",
                      "bench/voice-check.mjs", "bench/hardware_bench.ps1", "bench/generate_release_manifest.mjs",
                      "scripts/verify-creative-suite.mjs", "scripts/verify-opencut.mjs", "docs/creative-suite.md"):
             self.assertIn(name, included)
-        for omitted in ("docs/notices/opencut-MIT.txt", "bench/voice-check.mjs", "scripts/verify-opencut.mjs"):
+        self.assertTrue(set(provenance.NATIVE_EMBEDDED_INPUTS).issubset(included))
+        self.assertFalse(any(name.startswith("examples/") and name not in provenance.NATIVE_EMBEDDED_INPUTS
+                             for name in included))
+        for omitted in ("docs/notices/opencut-MIT.txt", "bench/voice-check.mjs", "scripts/verify-opencut.mjs",
+                        *provenance.NATIVE_EMBEDDED_INPUTS):
             with self.subTest(omitted=omitted), self.assertRaises(ValueError):
                 release.validate_source_selection(included - {omitted})
+
+    def test_archive_filter_cannot_silently_omit_required_native_input(self):
+        # Files remain present, but a generic archive filter would drop the SVGs.
+        # Required source selection must reject before any archive is written.
+        with patch.object(release, "EXCLUDED_SUFFIXES", release.EXCLUDED_SUFFIXES | {".svg"}):
+            with self.assertRaisesRegex(ValueError, "Required native embedded source is missing"):
+                release.source_candidates()
 
     def test_apk_metadata_comes_from_verified_signer_and_schemes(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -207,6 +232,67 @@ class InstallerPackagingTests(unittest.TestCase):
                 with self.subTest(output=output), patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, stdout=output)):
                     with self.assertRaises(ValueError):
                         release.apk_signing(apk, jar, expected="a" * 64)
+
+    def test_source_signer_failure_does_not_mutate_existing_release_staging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            apk = root / "android-client/app/build/outputs/apk/debug/app-debug.apk"
+            apk.parent.mkdir(parents=True)
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"fixture APK")
+            (apk.parent / "output-metadata.json").write_text(json.dumps({
+                "applicationId": "com.friday.mobile",
+                "elements": [{"versionName": "1.2", "versionCode": 3}],
+            }))
+            (root / "package.json").write_text(json.dumps({"version": "1.0.0"}))
+            for relative, content in (
+                ("src-tauri/target/release/bundle/nsis/friday_1.0.0_x64-setup.exe", b"MZfixture"),
+                ("src-tauri/target/release/bundle/msi/friday_1.0.0_x64_en-US.msi", bytes.fromhex("D0CF11E0A1B11AE1") + b"fixture"),
+            ):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content)
+            jar = root / "apksigner.jar"
+            jar.touch()
+            output = root / "scratch/release-upload"
+            output.mkdir(parents=True)
+            sentinel = output / "FRIDAY-Companion-1.2-android-debug.apk"
+            sentinel.write_bytes(b"preserved candidate")
+            with patch.object(release, "ROOT", root), patch.object(release, "OUTPUT", output), \
+                    patch.object(release, "apk_signing", side_effect=ValueError("APK signer differs")), \
+                    patch.object(release, "installer_verification") as installer_verification, \
+                    patch.object(release, "apksigner_jar", return_value=jar), \
+                    patch.object(sys, "argv", ["prepare", "--apksigner-jar", str(jar)]):
+                with self.assertRaisesRegex(ValueError, "APK signer differs"):
+                    release.main()
+            self.assertEqual(b"preserved candidate", sentinel.read_bytes())
+            self.assertEqual([sentinel], list(output.iterdir()))
+            installer_verification.assert_not_called()
+
+    def test_stale_android_version_does_not_mutate_existing_release_staging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            apk = root / "android-client/app/build/outputs/apk/debug/app-debug.apk"
+            apk.parent.mkdir(parents=True)
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"fixture APK")
+            (apk.parent / "output-metadata.json").write_text(json.dumps({
+                "applicationId": "com.friday.mobile",
+                "elements": [{"versionName": "1.1", "versionCode": 2}],
+            }))
+            (root / "package.json").write_text(json.dumps({"version": "1.0.0"}))
+            output = root / "scratch/release-upload"
+            output.mkdir(parents=True)
+            sentinel = output / "FRIDAY-Companion-1.1-android-debug.apk"
+            sentinel.write_bytes(b"preserved candidate")
+            with patch.object(release, "ROOT", root), patch.object(release, "OUTPUT", output), \
+                    patch.object(release, "apk_signing") as apk_signing, \
+                    patch.object(sys, "argv", ["prepare"]):
+                with self.assertRaisesRegex(ValueError, "versionCode must be greater"):
+                    release.main()
+            self.assertEqual(b"preserved candidate", sentinel.read_bytes())
+            self.assertEqual([sentinel], list(output.iterdir()))
+            apk_signing.assert_not_called()
 
 
 if __name__ == "__main__":

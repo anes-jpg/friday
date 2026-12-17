@@ -22,4 +22,4 @@
 .knowledge-url { font-size: 12px; overflow-wrap: anywhere; text-decoration: underline; }
 .knowledge-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; }
 .knowledge-actions button, .knowledge-search-row button { border-radius: 8px; }
-@media (prefers-reduced-motion: reduce) { .project-knowledge button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) .project-knowledge button { transition: none; } }

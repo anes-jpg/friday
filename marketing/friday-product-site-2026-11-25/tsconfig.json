@@ -1,0 +1,3 @@
+{
+  "extends": "@friday-product-site-2026-11-25/config/tsconfig.base.json"
+}

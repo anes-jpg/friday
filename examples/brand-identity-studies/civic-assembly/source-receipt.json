@@ -1,0 +1,124 @@
+{
+  "name": "Civic Assembly",
+  "format": "authored-example-source-receipt",
+  "version": 1,
+  "recipeSource": "scratch/brand-directional-layouts-2026-12-10/brief-matrix-v4/report.json#civic",
+  "authorship": {
+    "kind": "authored",
+    "source": "Codex-authored fictional Civic Assembly example; manually specified symbol and lettering paths in generate.mjs, 10 December 2026."
+  },
+  "fontSources": [
+    {
+      "file": "manrope.ttf",
+      "license": "manrope-OFL.txt",
+      "family": "CivicDisplay",
+      "weight": "200 800",
+      "sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+      "licenseSha256": "58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b",
+      "sourceUrl": "https://github.com/google/fonts/tree/83c62e30d87daa70216dab6b984d00d20d96d585/ofl/manrope"
+    },
+    {
+      "file": "work-sans.ttf",
+      "license": "work-sans-OFL.txt",
+      "family": "CivicBody",
+      "weight": "100 900",
+      "sha256": "f50f61f2ba738e239442d40bf1069adb195c224b6a5a73a581fc2f3ed62a9f63",
+      "licenseSha256": "749aca05078664ce682dce1b1b10096ac397cb088c1a6df4e1bb56f0092a9272",
+      "sourceUrl": "https://github.com/google/fonts/tree/83c62e30d87daa70216dab6b984d00d20d96d585/ofl/worksans"
+    }
+  ],
+  "masterSpelling": "CIVIC ASSEMBLY",
+  "masterLetterWidth": 983,
+  "files": [
+    {
+      "file": "import/identity-study.json",
+      "bytes": 1132,
+      "sha256": "770865dbb7777198c5be649d7d4c93c8d84386324e8b9fb3aa75fc65f9ceb9f8"
+    },
+    {
+      "file": "import/primary-horizontal-lockup.svg",
+      "bytes": 2513,
+      "sha256": "bb91288bd38a8e96fe6c2d7042c2c5b6fa8cdcf630f2446361739b77473e1063"
+    },
+    {
+      "file": "import/primary-symbol.svg",
+      "bytes": 281,
+      "sha256": "b64c70fbea4c29a97faef7b7a7ea6d3c41000dc998e01f222d4dc7b06a28d568"
+    },
+    {
+      "file": "import/primary-wordmark.svg",
+      "bytes": 2315,
+      "sha256": "7b49668bccf21e2e7b08b0b9b2ffc92a845dee326c5f0aa5ee651c5285caa984"
+    },
+    {
+      "file": "import/reverse-horizontal-lockup.svg",
+      "bytes": 2513,
+      "sha256": "c1e670e8a379b904b6f5637bf756c081adc65d2166928eb1268f2219e3f42f7b"
+    },
+    {
+      "file": "import/reverse-symbol.svg",
+      "bytes": 281,
+      "sha256": "b5ef4dc8ea847da3945c7c848a956f0f473941f0d2cbfbbe8a1c4bac59d88712"
+    },
+    {
+      "file": "import/reverse-wordmark.svg",
+      "bytes": 2315,
+      "sha256": "b285604031e591e7676e27dd3a6f704d35657df4cac7812d4e3facf23559674d"
+    },
+    {
+      "file": "studies/01-shared-ground-selected.svg",
+      "bytes": 708029,
+      "sha256": "2fe6058ec8e4dc13acb31893a2c7f4a7c78f10b8acdc550dbe2aa6f4af475ded"
+    },
+    {
+      "file": "studies/02-four-entrances-rejected.svg",
+      "bytes": 703986,
+      "sha256": "4ed439ddda354cb063dfb95267b31f95f20500ca0c34fedd4e2e057209a7dbf4"
+    },
+    {
+      "file": "applications/report-cover.svg",
+      "bytes": 706466,
+      "sha256": "bf0332ad98f4da7f0ce71ac52bd09724b09167f48b2123bddc28d88ca4a234a6"
+    },
+    {
+      "file": "applications/report-spread.svg",
+      "bytes": 710422,
+      "sha256": "ed9d8d3c2e18eae6d5d2bec712b988c06b10a7d66c55d23a9bb59075976b7fc3"
+    },
+    {
+      "file": "applications/site-hoarding.svg",
+      "bytes": 706233,
+      "sha256": "93f4c6b7d4e18f76ab60bddd2a968531b64c7692600f3deb64f8f4aee61f2ece"
+    },
+    {
+      "file": "applications/wayfinding-blade.svg",
+      "bytes": 702213,
+      "sha256": "ac67b3e4c92e6404ec6beb37bc51201281873174ae850fe95ba5ffda45c84bbf"
+    },
+    {
+      "file": "applications/wayfinding-directory.svg",
+      "bytes": 705954,
+      "sha256": "11c8e96983be87552dcb871a325603e784cc84a678caf29ad85812a69c11b56c"
+    },
+    {
+      "file": "fonts/manrope.ttf",
+      "bytes": 164700,
+      "sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6"
+    },
+    {
+      "file": "fonts/work-sans.ttf",
+      "bytes": 361072,
+      "sha256": "f50f61f2ba738e239442d40bf1069adb195c224b6a5a73a581fc2f3ed62a9f63"
+    },
+    {
+      "file": "licenses/manrope-OFL.txt",
+      "bytes": 4387,
+      "sha256": "58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b"
+    },
+    {
+      "file": "licenses/work-sans-OFL.txt",
+      "bytes": 4396,
+      "sha256": "749aca05078664ce682dce1b1b10096ac397cb088c1a6df4e1bb56f0092a9272"
+    }
+  ]
+}

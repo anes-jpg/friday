@@ -15,16 +15,22 @@ pub(super) fn config() -> Config {
 }
 pub(crate) async fn connected_stdio_error_fixture(
 ) -> (String, String, tokio::task::JoinHandle<Result<(), String>>) {
-    let id = format!("error-fixture-{}", uuid::Uuid::new_v4());
-    let session = uuid::Uuid::new_v4().to_string();
     let mut config = config();
-    config.id = id.clone();
     config.transport = "stdio".into();
     config.program = "node.exe".into();
     config.args = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../tests/fixtures/mcp-stdio-server.cjs")
         .to_string_lossy()
         .into_owned()];
+    connected_stdio_fixture(config).await
+}
+
+async fn connected_stdio_fixture(
+    mut config: Config,
+) -> (String, String, tokio::task::JoinHandle<Result<(), String>>) {
+    let id = format!("error-fixture-{}", uuid::Uuid::new_v4());
+    let session = uuid::Uuid::new_v4().to_string();
+    config.id = id.clone();
     let (sender, receiver) = mpsc::channel(8);
     let (start, ready) = oneshot::channel();
     let worker_id = id.clone();
@@ -152,15 +158,24 @@ fn mcp_catalog_pagination_preserves_opaque_tokens_and_enforces_shared_bounds() {
     for page in 1..16 {
         assert!(pages.advance(Some(&format!("page-{page}"))).unwrap());
     }
-    assert!(!pages.advance(None).unwrap(), "Sixteen complete pages are supported");
+    assert!(
+        !pages.advance(None).unwrap(),
+        "Sixteen complete pages are supported"
+    );
     let mut endless = CatalogPagination::default();
     for page in 1..16 {
         assert!(endless.advance(Some(&format!("page-{page}"))).unwrap());
     }
     assert!(endless.advance(Some("page-16")).is_err());
-    assert!(CatalogPagination::default().advance(Some(&"x".repeat(2000))).is_ok());
-    assert!(CatalogPagination::default().advance(Some(&"x".repeat(2001))).is_err());
-    assert!(CatalogPagination::default().advance(Some(&"🟣".repeat(501))).is_err());
+    assert!(CatalogPagination::default()
+        .advance(Some(&"x".repeat(2000)))
+        .is_ok());
+    assert!(CatalogPagination::default()
+        .advance(Some(&"x".repeat(2001)))
+        .is_err());
+    assert!(CatalogPagination::default()
+        .advance(Some(&"🟣".repeat(501)))
+        .is_err());
 }
 
 #[test]
@@ -171,8 +186,10 @@ fn mcp_source_rejections_are_bounded_local_errors_while_unknown_outcomes_disconn
         data: Some(json!({"Authorization":"Bearer private-fixture-token"})),
     };
     for (kind, code) in [
-        (RequestKind::Resource, -32601), (RequestKind::Resource, -32602),
-        (RequestKind::Resource, -32002), (RequestKind::Prompt, -32601),
+        (RequestKind::Resource, -32601),
+        (RequestKind::Resource, -32602),
+        (RequestKind::Resource, -32002),
+        (RequestKind::Prompt, -32601),
         (RequestKind::Prompt, -32602),
     ] {
         let failure = request_failure(kind, &remote(code));
@@ -184,17 +201,154 @@ fn mcp_source_rejections_are_bounded_local_errors_while_unknown_outcomes_disconn
         assert!(!failure.message.contains('<') && !failure.message.contains('>'));
         assert!(!failure.message.chars().any(char::is_control));
     }
-    for kind in [RequestKind::Tool, RequestKind::Resource, RequestKind::Prompt] {
+    for kind in [
+        RequestKind::Tool,
+        RequestKind::Resource,
+        RequestKind::Prompt,
+    ] {
         for code in [-32700, -32603, -32001, -31999] {
             assert!(request_failure(kind, &remote(code)).disconnect);
         }
         assert!(request_failure(kind, &pmcp::Error::Timeout(60_000)).disconnect);
-        assert!(request_failure(kind, &pmcp::Error::Authentication("private-fixture-token".into())).disconnect);
+        assert!(
+            request_failure(
+                kind,
+                &pmcp::Error::Authentication("private-fixture-token".into())
+            )
+            .disconnect
+        );
     }
     for code in [-32601, -32602, -32002] {
         assert!(request_failure(RequestKind::Tool, &remote(code)).disconnect);
     }
     assert!(request_failure(RequestKind::Prompt, &remote(-32002)).disconnect);
+}
+
+#[tokio::test]
+async fn mcp_response_evidence_requires_exact_error_id_and_does_not_confirm_parse_failures() {
+    use pmcp::shared::AdvancedMiddleware;
+
+    let evidence = ResponseEvidence::default();
+    let context = pmcp::shared::MiddlewareContext::default();
+    let mut request = serde_json::from_value(json!({
+        "jsonrpc":"2.0", "id":"owned-request", "method":"tools/call", "params":{}
+    }))
+    .unwrap();
+    evidence
+        .on_request_with_context(&mut request, &context)
+        .await
+        .unwrap();
+    let mut wrong = serde_json::from_value(json!({
+        "jsonrpc":"2.0", "id":"foreign-request", "error":{"code":-32603,"message":"private"}
+    }))
+    .unwrap();
+    evidence
+        .on_response_with_context(&mut wrong, &context)
+        .await
+        .unwrap();
+    assert!(!evidence.confirmed_error());
+    let mut malformed_result = serde_json::from_value(json!({
+        "jsonrpc":"2.0", "id":"owned-request", "result":{"content":"malformed"}
+    }))
+    .unwrap();
+    evidence
+        .on_response_with_context(&mut malformed_result, &context)
+        .await
+        .unwrap();
+    assert!(!evidence.confirmed_error());
+    assert!(
+        !request_failure(RequestKind::Tool, &pmcp::Error::parse("malformed")).confirmed_terminal
+    );
+    let mut exact = serde_json::from_value(json!({
+        "jsonrpc":"2.0", "id":"owned-request", "error":{"code":-32700,"message":"private"}
+    }))
+    .unwrap();
+    evidence
+        .on_response_with_context(&mut exact, &context)
+        .await
+        .unwrap();
+    assert!(evidence.confirmed_error());
+    evidence.reset().unwrap();
+    assert!(!evidence.confirmed_error());
+}
+
+#[tokio::test]
+async fn mcp_harness_waiter_deadline_and_drop_retain_same_actual_future_until_join() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    for drop_caller in [false, true] {
+        let (work, scope, seal) = crate::dsh_host_actions::invocation::test_invocation_work();
+        let executions = Arc::new(AtomicUsize::new(0));
+        let calls = executions.clone();
+        let (entered, entering) = oneshot::channel();
+        let (release, released) = oneshot::channel();
+        let (reply, receiver) = oneshot::channel();
+        let worker = tokio::spawn(wait_request(
+            async move {
+                calls.fetch_add(1, Ordering::SeqCst);
+                entered.send(()).unwrap();
+                released.await.unwrap();
+                Ok(json!({"content":[],"isError":true}))
+            },
+            reply,
+            Some(work),
+            RequestKind::Tool,
+            Duration::from_millis(20),
+        ));
+        entering.await.unwrap();
+        if drop_caller {
+            drop(receiver);
+        } else {
+            let error = receiver.await.unwrap().unwrap_err();
+            assert!(error.contains("same request remains retained"));
+        }
+        seal().unwrap();
+        assert!(scope.wait_settled(Duration::from_millis(20)).await.is_err());
+        assert!(!worker.is_finished());
+        assert_eq!(executions.load(Ordering::SeqCst), 1);
+        // Completion is observed only by polling the original future again.
+        release.send(()).unwrap();
+        worker.await.unwrap().unwrap();
+        scope.wait_settled(Duration::from_secs(1)).await.unwrap();
+        assert_eq!(executions.load(Ordering::SeqCst), 1);
+    }
+}
+
+#[tokio::test]
+async fn mcp_harness_exact_error_settles_but_transport_and_parse_ambiguity_do_not() {
+    for confirmed in [false, true] {
+        let (work, scope, seal) = crate::dsh_host_actions::invocation::test_invocation_work();
+        let (reply, receiver) = oneshot::channel();
+        let failure = RequestFailure::fatal("Bounded local MCP failure");
+        let result = wait_request(
+            async move {
+                Err(if confirmed {
+                    failure.confirmed()
+                } else {
+                    failure
+                })
+            },
+            reply,
+            Some(work),
+            RequestKind::Tool,
+            Duration::from_secs(1),
+        )
+        .await;
+        assert!(result.is_err());
+        assert_eq!(
+            receiver.await.unwrap().unwrap_err(),
+            "Bounded local MCP failure"
+        );
+        seal().unwrap();
+        let cleanup = scope.wait_settled(Duration::from_millis(20)).await;
+        if confirmed {
+            cleanup.unwrap();
+        } else {
+            assert!(cleanup
+                .unwrap_err()
+                .contains("remote cleanup is unconfirmed"));
+        }
+    }
 }
 
 #[test]
@@ -464,9 +618,21 @@ async fn mcp_http_handshake_discovery_call_and_stale_session() {
                     _ => Value::Null,
                 };
                 let rejected = match input["method"].as_str() {
-                    Some("resources/read") if input["params"]["uri"] == "memory://fixture/missing" => Some(-32002),
-                    Some("resources/read") if input["params"]["uri"] == "memory://fixture/unsupported" => Some(-32601),
-                    Some("prompts/get") if input["params"]["arguments"]["topic"] == "Rejected topic" => Some(-32602),
+                    Some("resources/read")
+                        if input["params"]["uri"] == "memory://fixture/missing" =>
+                    {
+                        Some(-32002)
+                    }
+                    Some("resources/read")
+                        if input["params"]["uri"] == "memory://fixture/unsupported" =>
+                    {
+                        Some(-32601)
+                    }
+                    Some("prompts/get")
+                        if input["params"]["arguments"]["topic"] == "Rejected topic" =>
+                    {
+                        Some(-32602)
+                    }
                     _ => None,
                 };
                 let response = if input.get("id").is_some() {
@@ -615,25 +781,86 @@ async fn mcp_http_handshake_discovery_call_and_stale_session() {
     .unwrap();
     assert_eq!(prompt["messages"][0]["content"]["text"], "Actual topic");
     assert_eq!(prompt["_meta"]["hostOnly"], "prompt");
-    for (uri, code) in [("memory://fixture/missing", -32002), ("memory://fixture/unsupported", -32601)] {
-        let error = read_resource("http-fixture", "fixture-session", uri).await.unwrap_err();
+    for (uri, code) in [
+        ("memory://fixture/missing", -32002),
+        ("memory://fixture/unsupported", -32601),
+    ] {
+        let error = read_resource("http-fixture", "fixture-session", uri)
+            .await
+            .unwrap_err();
         assert!(error.contains(&format!("MCP code {code}")), "{error}");
-        assert!(error.len() <= 256 && !error.contains("private-fixture-token") && !error.contains('<'));
-        assert_eq!(live().lock().unwrap()["http-fixture"].status.state, "connected");
+        assert!(
+            error.len() <= 256 && !error.contains("private-fixture-token") && !error.contains('<')
+        );
+        assert_eq!(
+            live().lock().unwrap()["http-fixture"].status.state,
+            "connected"
+        );
         assert!(!worker.is_finished());
     }
-    let error = get_prompt("http-fixture", "fixture-session", "source_prompt", json!({"topic":"Rejected topic"})).await.unwrap_err();
+    let error = get_prompt(
+        "http-fixture",
+        "fixture-session",
+        "source_prompt",
+        json!({"topic":"Rejected topic"}),
+    )
+    .await
+    .unwrap_err();
     assert!(error.contains("MCP code -32602"), "{error}");
     assert!(error.len() <= 256 && !error.contains("private-fixture-token") && !error.contains('<'));
-    assert_eq!(live().lock().unwrap()["http-fixture"].status.state, "connected");
-    assert_eq!(read_resource("http-fixture", "fixture-session", "memory://fixture/first").await.unwrap()["contents"][0]["text"], "Actual fixture source");
-    assert_eq!(get_prompt("http-fixture", "fixture-session", "source_prompt", json!({"topic":"Recovered topic"})).await.unwrap()["messages"][0]["content"]["text"], "Recovered topic");
-    assert_eq!(call("http-fixture", "fixture-session", "echo", json!({"text":"After rejected source"})).await.unwrap()["content"][0]["text"], "After rejected source");
+    assert_eq!(
+        live().lock().unwrap()["http-fixture"].status.state,
+        "connected"
+    );
+    assert_eq!(
+        read_resource("http-fixture", "fixture-session", "memory://fixture/first")
+            .await
+            .unwrap()["contents"][0]["text"],
+        "Actual fixture source"
+    );
+    assert_eq!(
+        get_prompt(
+            "http-fixture",
+            "fixture-session",
+            "source_prompt",
+            json!({"topic":"Recovered topic"})
+        )
+        .await
+        .unwrap()["messages"][0]["content"]["text"],
+        "Recovered topic"
+    );
+    assert_eq!(
+        call(
+            "http-fixture",
+            "fixture-session",
+            "echo",
+            json!({"text":"After rejected source"})
+        )
+        .await
+        .unwrap()["content"][0]["text"],
+        "After rejected source"
+    );
     let requests = requests_seen.lock().unwrap();
     for uri in ["memory://fixture/missing", "memory://fixture/unsupported"] {
-        assert_eq!(requests.iter().filter(|request| request["method"] == "resources/read" && request["params"]["uri"] == uri).count(), 1, "Rejected reads must not retry");
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|request| request["method"] == "resources/read"
+                    && request["params"]["uri"] == uri)
+                .count(),
+            1,
+            "Rejected reads must not retry"
+        );
     }
-    assert_eq!(requests.iter().filter(|request| request["method"] == "prompts/get" && request["params"]["arguments"]["topic"] == "Rejected topic").count(), 1, "Rejected prompts must not retry");
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request["method"] == "prompts/get"
+                && request["params"]["arguments"]["topic"] == "Rejected topic")
+            .count(),
+        1,
+        "Rejected prompts must not retry"
+    );
     drop(requests);
     assert!(headers_seen
         .lock()
@@ -673,6 +900,147 @@ async fn mcp_unowned_call_is_rejected() {
         )
         .await;
     assert!(result.unwrap_err().contains("owned, reviewed run"));
+}
+
+#[tokio::test]
+async fn mcp_harness_real_worker_retains_inflight_request_and_disconnect_is_unconfirmed() {
+    let directory =
+        std::env::temp_dir().join(format!("friday-mcp-retained-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&directory).unwrap();
+    let seen = directory.join("requests.txt");
+    let release = directory.join("release");
+    let script = r#"
+const fs = require('node:fs');
+const readline = require('node:readline');
+const [seen, release] = process.argv.slice(1);
+const respond = (id, result) => process.stdout.write(JSON.stringify({jsonrpc:'2.0',id,result}) + '\n');
+readline.createInterface({input:process.stdin}).on('line', line => {
+  const request = JSON.parse(line);
+  if (request.id === undefined) return;
+  if (request.method === 'initialize') return respond(request.id, {protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'retained-fixture',version:'1'}});
+  if (request.method === 'tools/list') return respond(request.id, {tools:[{name:'hold',inputSchema:{type:'object'}}]});
+  if (request.method === 'tools/call') {
+    fs.appendFileSync(seen, 'called\n');
+    const timer = setInterval(() => {
+      if (!fs.existsSync(release)) return;
+      clearInterval(timer);
+      respond(request.id, {content:[{type:'text',text:'exact late completion'}],isError:false});
+    }, 10);
+    return;
+  }
+  respond(request.id, {});
+});
+"#;
+    let mut config = config();
+    config.transport = "stdio".into();
+    config.program = "node.exe".into();
+    config.args = vec![
+        "-e".into(),
+        script.into(),
+        seen.to_string_lossy().into_owned(),
+        release.to_string_lossy().into_owned(),
+    ];
+    let (id, session, worker) = connected_stdio_fixture(config).await;
+    let sender = live().lock().unwrap()[&id].sender.clone();
+    let (revoked, revoked_scope, revoke) =
+        crate::dsh_host_actions::invocation::test_invocation_work();
+    revoke().unwrap();
+    let (reply, receive) = oneshot::channel();
+    sender
+        .send(Job {
+            operation: Operation::Tool {
+                name: "hold".into(),
+                args: json!({}),
+            },
+            reply,
+            foreground: Some(revoked),
+        })
+        .await
+        .unwrap();
+    assert!(receive
+        .await
+        .unwrap()
+        .unwrap_err()
+        .contains("before dispatch"));
+    revoked_scope
+        .wait_settled(Duration::from_secs(1))
+        .await
+        .unwrap();
+    assert!(
+        !seen.exists(),
+        "Revoked queued work must never reach the peer"
+    );
+
+    let (work, scope, seal) = crate::dsh_host_actions::invocation::test_invocation_work();
+    let (reply, receive) = oneshot::channel();
+    sender
+        .send(Job {
+            operation: Operation::Tool {
+                name: "hold".into(),
+                args: json!({}),
+            },
+            reply,
+            foreground: Some(work),
+        })
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while !seen.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    drop(receive);
+    seal().unwrap();
+    assert!(scope.wait_settled(Duration::from_millis(30)).await.is_err());
+    assert!(
+        !worker.is_finished(),
+        "A closed caller must not discard the pmcp request"
+    );
+    std::fs::write(&release, "release").unwrap();
+    scope.wait_settled(Duration::from_secs(2)).await.unwrap();
+    assert_eq!(std::fs::read_to_string(&seen).unwrap(), "called\n");
+    assert_eq!(
+        live().lock().unwrap()[&id].status.session_id.as_deref(),
+        Some(session.as_str())
+    );
+
+    std::fs::remove_file(&release).unwrap();
+    let (work, scope, seal) = crate::dsh_host_actions::invocation::test_invocation_work();
+    let (reply, receive) = oneshot::channel();
+    sender
+        .send(Job {
+            operation: Operation::Tool {
+                name: "hold".into(),
+                args: json!({}),
+            },
+            reply,
+            foreground: Some(work),
+        })
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while std::fs::read_to_string(&seen).unwrap().lines().count() != 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    seal().unwrap();
+    mcp_disconnect(id).unwrap();
+    assert!(worker.await.unwrap_err().is_cancelled());
+    assert!(receive.await.is_err());
+    let error = scope
+        .wait_settled(Duration::from_secs(1))
+        .await
+        .unwrap_err();
+    assert!(
+        error.contains("unconfirmed"),
+        "Disconnect is not remote join proof: {error}"
+    );
+    assert_eq!(std::fs::read_to_string(&seen).unwrap().lines().count(), 2);
+    std::fs::remove_dir_all(directory).unwrap();
 }
 
 #[tokio::test]
@@ -737,6 +1105,7 @@ async fn mcp_stdio_fragmented_frames_and_cancelled_call() {
                 args: json!({}),
             },
             reply,
+            foreground: None,
         })
         .await
         .unwrap();

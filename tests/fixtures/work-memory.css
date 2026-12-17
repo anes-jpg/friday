@@ -1,0 +1,5 @@
+.work-memory-fixture { width: 100%; height: 100dvh; min-width: 0; background: hsl(var(--canvas)); color: hsl(var(--ink)); display: flex; flex-direction: column; }
+.work-memory-fixture > header { padding: 8px 24px; border-bottom: 1px solid hsl(var(--line)); color: hsl(var(--muted)); font-size: 11px; line-height: 18px; }
+.work-memory-fixture > .memory-workspace { width: 100%; flex: 1; min-height: 0; }
+.work-memory-fixture.is-dock { width: 288px; max-width: 100%; border-right: 1px solid hsl(var(--line)); }
+.work-memory-fixture.is-dock > .work-context-inspector { overflow: auto; }

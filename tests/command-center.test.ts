@@ -1,5 +1,11 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { activeCommandRuns, commandRequestContext, commandResults, COMMAND_WORKFLOWS } from "../src/lib/command-center"
+import { openCommandConversation } from "../src/surfaces/console/CommandCenter"
+import { beginHomeRequest, homeConversation, selectHomeWorkspace } from "../src/lib/home-conversation"
+import { useFriday } from "../src/lib/store"
+import { emptyWorkbench, useWorkbench } from "../src/lib/workbench"
+import { emptyProjectDraft, projectFromDraft, useProjects } from "../src/lib/projects"
+import { useDailyWork } from "../src/lib/daily-work"
 import type { WorkspaceProject } from "../src/lib/projects"
 import type { Message, Thread } from "../src/lib/types"
 import type { RunRecord } from "../src/lib/workspace-native"
@@ -47,5 +53,84 @@ describe("command center evidence", () => {
   })
   it("launches only existing complete workflow surfaces", () => {
     expect(COMMAND_WORKFLOWS.map(value => value.view)).toEqual(["brand", "builder", "email", "delivery"])
+  })
+})
+
+describe("HQ conversation navigation", () => {
+  beforeEach(() => {
+    const storage = new Map<string, string>()
+    const memory = { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) }
+    vi.stubGlobal("localStorage", memory)
+    vi.stubGlobal("sessionStorage", memory)
+    const source = { ...projectFromDraft({ ...emptyProjectDraft, name: "Project A" }), id: "project-a", threadId: "thread-a" }
+    const destination = { ...projectFromDraft({ ...emptyProjectDraft, name: "Project B" }), id: "project-b", threadId: "thread-b" }
+    useProjects.setState({ projects: [source, destination], items: [], activeId: source.id, ready: true, loadError: null })
+    useDailyWork.setState({ contextProjectId: source.id, selectedSourceIds: ["project-a-source"], selectedTaskId: "project-a-task" })
+    useWorkbench.setState({ ...emptyWorkbench(), storageError: null })
+    useWorkbench.getState().open({ id: "hq-main", title: "Main draft.txt", kind: "text", content: "Main draft", saved: "Main saved", pane: "main", readOnly: false })
+    useWorkbench.getState().open({ id: "hq-side", title: "Side draft.txt", kind: "text", content: "Side draft", saved: "Side saved", pane: "side", readOnly: false })
+    useFriday.setState({ tab: "home", activeThreadId: source.threadId, threads: [
+      { id: source.threadId, title: "Project A", messages: [answer("message-a")] },
+      { id: destination.threadId, title: "Project B", messages: [answer("message-b", { projectId: source.id })] },
+      { id: "personal-thread", title: "Personal", messages: [answer("personal-message")] },
+    ], orb: "thinking", chatWork: { threadId: source.threadId, label: "Working on the original request" },
+    utteranceOwner: { threadId: source.threadId, projectId: source.id, requestId: "request-a", runId: "run-a", messageId: "message-a", sourceIds: ["project-a-source"] } })
+    sessionStorage.setItem("friday-open-message", "stale-message")
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each(["missing", "archived"])("blocks %s projects without reassigning requests or drafts to Personal", state => {
+    const { projects } = useProjects.getState()
+    const projectId = state === "archived" ? "project-a" : "removed-project"
+    useProjects.setState({ activeId: projectId, projects: projects.map(project => ({ ...project, status: "archived" as const })) })
+    useFriday.setState({ activeThreadId: "personal-thread" })
+    const before = useFriday.getState()
+    const scope = homeConversation(projectId, useProjects.getState().projects, before.threads, before.activeThreadId)
+    expect(scope.draftId).toBe(state === "archived" ? "thread-a" : "hq-project:removed-project")
+    expect(() => beginHomeRequest()).toThrow(/archived|unavailable/)
+    expect(() => selectHomeWorkspace(projectId)).toThrow(/archived|unavailable/)
+    expect(useFriday.getState()).toBe(before)
+    expect(useProjects.getState().activeId).toBe(projectId)
+    expect(useDailyWork.getState().selectedTaskId).toBe("project-a-task")
+  })
+
+  it("rejects a pending Atlas send if another workspace took over its draft slot", () => {
+    useProjects.setState({ activeId: "project-b" })
+    expect(() => beginHomeRequest("thread-a")).toThrow(/workspace changed/)
+    expect(useFriday.getState().activeThreadId).toBe("thread-a")
+  })
+
+  it.each([
+    { label: "project queue conversation", threadId: "thread-b", messageId: undefined, projectId: "project-b" },
+    { label: "project result or review", threadId: "thread-b", messageId: "message-b", projectId: "project-b" },
+    { label: "personal queue conversation", threadId: "personal-thread", messageId: undefined, projectId: undefined },
+    { label: "personal result or review", threadId: "personal-thread", messageId: "personal-message", projectId: undefined },
+  ])("opens a $label with its saved context while preserving dirty files and the in-flight owner", ({ threadId, messageId, projectId }) => {
+    const documents = structuredClone(useWorkbench.getState().documents)
+    const owner = structuredClone(useFriday.getState().utteranceOwner)
+    const work = structuredClone(useFriday.getState().chatWork)
+    const utterance = structuredClone(useFriday.getState().utterance)
+
+    openCommandConversation(threadId, messageId)
+
+    expect(useDailyWork.getState().contextProjectId).toBe(projectId)
+    expect(useDailyWork.getState().selectedSourceIds).toEqual([])
+    expect(useDailyWork.getState().selectedTaskId).toBeUndefined()
+    expect(useFriday.getState()).toMatchObject({ tab: "chat", activeThreadId: threadId, orb: "thinking" })
+    expect(useFriday.getState().utteranceOwner).toEqual(owner)
+    expect(useFriday.getState().chatWork).toEqual(work)
+    expect(useFriday.getState().utterance).toEqual(utterance)
+    expect(useWorkbench.getState().documents).toEqual(documents)
+    expect(useWorkbench.getState().mainId).toBeNull()
+    expect(useWorkbench.getState().sideId).toBe("hq-side")
+    expect(sessionStorage.getItem("friday-open-message")).toBe(messageId || null)
+  })
+
+  it("opens History for an unavailable conversation without adopting an unverified context", () => {
+    const owner = structuredClone(useFriday.getState().utteranceOwner)
+    openCommandConversation("missing-thread", "missing-message")
+    expect(useFriday.getState()).toMatchObject({ tab: "history", activeThreadId: "thread-a" })
+    expect(useDailyWork.getState()).toMatchObject({ contextProjectId: "project-a", selectedSourceIds: ["project-a-source"], selectedTaskId: "project-a-task" })
+    expect(useFriday.getState().utteranceOwner).toEqual(owner)
   })
 })

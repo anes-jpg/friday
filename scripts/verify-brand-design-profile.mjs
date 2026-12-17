@@ -1,0 +1,182 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { existsSync } from "node:fs"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { strFromU8, unzipSync } from "fflate"
+
+const modules = process.argv[2] || "C:/Users/anesx/node_modules"
+const require = createRequire(path.resolve(modules, "brand-design-profile-verifier-loader.js"))
+const { chromium } = require("playwright")
+const executablePath = process.argv[3] || "C:/Users/anesx/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe"
+const origin = process.argv[4] || "http://127.0.0.1:1476"
+const out = path.resolve(process.argv[5] || "scratch/brand-design-profile-2026-12-12")
+if (existsSync(out)) throw new Error(`Refusing to overwrite existing browser evidence: ${out}`)
+await mkdir(out, { recursive: true })
+const checks = [], errors = [], downloads = []
+const check = (name, value) => { assert.ok(value, name); checks.push(name) }
+const browser = await chromium.launch({ headless: true, executablePath })
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true })
+const page = await context.newPage()
+page.on("pageerror", error => errors.push(error.message))
+page.setDefaultTimeout(20000)
+let failure
+try {
+  await page.goto(origin + "/tests/fixtures/brand-client-rollout.html", { waitUntil: "commit", timeout: 60000 })
+  await page.waitForFunction(() => Boolean(window.rolloutFixture), null, { timeout: 30000 })
+  await page.getByLabel("Brand / business name", { exact: true }).fill("Atelier Atlas")
+  await page.getByRole("button", { name: "Design profile", exact: true }).click()
+  const sections = page.getByRole("tablist", { name: "Design profile sections" })
+  check("All profile sections appear before the long form", await sections.getByRole("tab").count() === 3 && await sections.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    const firstField = document.querySelector(".brand-profile-section-fields textarea")
+    return bounds.top >= 0 && bounds.bottom <= innerHeight && firstField && bounds.bottom <= firstField.getBoundingClientRect().top
+  }))
+  await page.getByRole("textbox", { name: "Positioning", exact: true }).fill("Objets du quotidien, conçus pour durer. منتجات يومية مصممة لتدوم.")
+  await page.getByLabel("Accessibility", { exact: true }).fill("French and Arabic pages; keyboard access and visible focus.")
+  await page.getByLabel("Clear-space decision", { exact: true }).fill("Preserve the owner-provided master clearance.")
+  check("Profile reports an unreviewed draft before saving", await page.locator(".brand-profile-status").innerText().then(value => value.includes("Draft export")))
+  check("Core strategy and channel policy fields are editable", await page.locator(".brand-profile-section-fields textarea").count() >= 27 && await page.getByRole("textbox", { name: "Positioning", exact: true }).inputValue() === "Objets du quotidien, conçus pour durer. منتجات يومية مصممة لتدوم.")
+
+  await sections.getByRole("tab", { name: "Core profile" }).press("ArrowRight")
+  await sections.getByRole("tab", { name: "Tokens", selected: true }).waitFor()
+  check("ArrowRight moves keyboard focus to Tokens", await sections.getByRole("tab", { name: "Tokens" }).evaluate(element => document.activeElement === element))
+  const colors = page.locator(".brand-profile-collection").filter({ hasText: "Semantic colors" })
+  await colors.getByRole("button", { name: "Add", exact: true }).click()
+  const colorRow = colors.locator(".brand-profile-collection-row").first()
+  await colorRow.getByLabel("Role", { exact: true }).fill("Primary ink")
+  await colorRow.getByLabel("Value", { exact: true }).fill("#14212B")
+  await colorRow.getByLabel("Usage", { exact: true }).fill("Core text and logo")
+  check("Semantic color roles are editable", await colorRow.getByLabel("Value", { exact: true }).inputValue() === "#14212B" && await colorRow.getByLabel("Usage", { exact: true }).inputValue() === "Core text and logo")
+  await page.getByRole("tab", { name: "Evidence" }).click()
+  const sources = page.locator(".brand-profile-collection").filter({ hasText: "Sources and provenance" })
+  await sources.getByRole("button", { name: "Add", exact: true }).click()
+  await sources.getByLabel("Label", { exact: true }).fill("Client kickoff")
+  await sources.getByLabel("Reference", { exact: true }).fill("réunion / اجتماع")
+  await sources.getByLabel("Note", { exact: true }).fill("Client supplied")
+  const unresolved = page.locator(".brand-profile-collection").filter({ hasText: "Unresolved decisions" })
+  await unresolved.getByRole("button", { name: "Add", exact: true }).click()
+  const unresolvedRow = unresolved.locator(".brand-profile-collection-row").first()
+  await unresolvedRow.getByLabel("Topic", { exact: true }).fill("Minimum print size")
+  await unresolvedRow.getByLabel("Question", { exact: true }).fill("What is the smallest legible reproduction?")
+  check("Profile provenance and unresolved-decision fields are editable", await sources.getByLabel("Reference", { exact: true }).inputValue() === "réunion / اجتماع" && await unresolvedRow.getByLabel("Question", { exact: true }).inputValue() === "What is the smallest legible reproduction?")
+
+  const download = async (button, filename) => {
+    const pending = page.waitForEvent("download")
+    await page.getByRole("button", { name: button, exact: true }).click()
+    const item = await pending, file = path.join(out, filename || item.suggestedFilename())
+    await item.saveAs(file)
+    downloads.push(file)
+    return { filename: item.suggestedFilename(), bytes: await readFile(file), text: await readFile(file, "utf8") }
+  }
+  const markdown = await download("DESIGN.md")
+  check("DESIGN.md includes bilingual authored decisions, source-of-truth precedence and review state", markdown.text.includes("# Client design profile") && markdown.text.includes("منتجات يومية") && markdown.text.includes("Client-authored decisions in this profile are authoritative") && markdown.text.includes("Client approval:** Not recorded by this export"))
+  const json = await download("Structured JSON")
+  const parsed = JSON.parse(json.text)
+  check("Structured JSON preserves exact profile collections and provenance", parsed.snapshot.profile.colors[0].value === "#14212B" && parsed.snapshot.profile.sources[0].reference === "réunion / اجتماع" && parsed.snapshot.profile.unresolved[0].topic === "Minimum print size")
+  const html = await download("Guidelines")
+  check("Standalone guidelines state profile precedence, escape client markup and retain the bilingual source reference", html.text.includes("implementation source of truth") && html.text.includes("authoritative for implementation") && html.text.includes("réunion / اجتماع") && !html.text.includes("<script>"))
+  const bundle = await download("Export all files")
+  const files = unzipSync(bundle.bytes)
+  const bundleJson = JSON.parse(strFromU8(files["design-profile.json"]))
+  check("Profile ZIP contains one coherent Markdown, JSON and guidelines revision", Boolean(files["DESIGN.md"]) && Boolean(files["guidelines.html"]) && bundleJson.snapshot.brandRevision === 1 && strFromU8(files["DESIGN.md"]).includes("#14212B"))
+  await page.getByRole("button", { name: "Save draft", exact: true }).click()
+  await page.waitForFunction(() => window.rolloutFixture.readBrand()?.designProfile?.strategy?.positioning?.includes("منتجات يومية"))
+  const saved = await page.evaluate(() => window.rolloutFixture.readBrand())
+  check("Saving the existing BrandKit draft persists the editable client profile", saved.designProfile.colors[0].value === "#14212B" && saved.designProfile.unresolved[0].topic === "Minimum print size" && saved.reviewedRevision === undefined)
+  await page.getByRole("button", { name: "Facts & contacts", exact: true }).click()
+  await page.getByRole("button", { name: "Design profile", exact: true }).click()
+  check("Profile remains available when navigating between existing BrandKit views", await page.getByRole("textbox", { name: "Positioning", exact: true }).inputValue() === saved.designProfile.strategy.positioning)
+
+  const desktop = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, editorWidth: document.querySelector(".brand-design-profile").getBoundingClientRect().width }))
+  await page.screenshot({ path: path.join(out, "profile-desktop.png"), fullPage: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(100)
+  const mobile = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, editorWidth: document.querySelector(".brand-design-profile").getBoundingClientRect().width, inputs: [...document.querySelectorAll(".brand-design-profile input, .brand-design-profile textarea, .brand-design-profile button")].map(item => ({ width: item.getBoundingClientRect().width, height: item.getBoundingClientRect().height })) }))
+  await page.screenshot({ path: path.join(out, "profile-mobile.png"), fullPage: true })
+  check("Desktop profile pane has no horizontal overflow", desktop.scrollWidth <= desktop.width + 1 && desktop.editorWidth > 700)
+  check("390px profile pane keeps a usable content width without overflow and controls remain visible", mobile.scrollWidth <= mobile.width + 1 && mobile.editorWidth >= 320 && mobile.inputs.every(item => item.width > 0 && item.height > 0))
+
+  const action = name => page.getByRole("button", { name, exact: true })
+  const reload = async () => {
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await page.waitForFunction(() => Boolean(window.rolloutFixture))
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await reload()
+  await action("Design profile").click()
+  check("Reload restores bilingual positioning and source decisions", await page.getByRole("textbox", { name: "Positioning", exact: true }).inputValue() === saved.designProfile.strategy.positioning && await page.evaluate(() => window.rolloutFixture.readBrand().designProfile.sources[0].reference) === "réunion / اجتماع")
+  await page.getByRole("tab", { name: "Tokens" }).click()
+  const value = colorRow.getByLabel("Value", { exact: true })
+  const picker = page.getByRole("dialog", { name: "Semantic color 1" })
+  check("Saved semantic color is editable after reload", await value.inputValue() === "#14212B")
+  await value.press("End")
+  await value.press("Backspace")
+  check("An incomplete color stays editable with accessible help", await value.inputValue() === "#14212" && await value.getAttribute("aria-invalid") === "true" && await value.evaluate(field => document.getElementById(field.getAttribute("aria-describedby"))?.innerText.includes("six hex digits")))
+  for (const name of ["Save draft", "Confirm facts & save", "Brand Studio", "DESIGN.md", "Structured JSON", "Guidelines", "Export all files"]) {
+    check(name + " is unavailable until the value is corrected", await action(name).isDisabled())
+  }
+  await reload()
+  await value.waitFor()
+  check("Reload opens the unfinished token without altering the saved revision", await value.inputValue() === "#14212" && await page.evaluate(() => window.rolloutFixture.readBrand().designProfile.colors[0].value) === "#14212B")
+  await value.fill("")
+  check("A deliberately blank color remains a valid unresolved decision", await action("Save draft").isEnabled())
+  await value.pressSequentially("#B3452A")
+  check("A full typed color restores save and export", await value.inputValue() === "#B3452A" && await action("Export all files").isEnabled() && await action("Save draft").isEnabled())
+  await action("Choose semantic color 1").click()
+  await picker.getByLabel("Hex color").fill("#295A62")
+  await page.screenshot({ path: path.join(out, "token-picker.png"), animations: "disabled" })
+  await picker.getByRole("button", { name: "Cancel" }).click()
+  check("Cancel preserves the typed value", await value.inputValue() === "#B3452A")
+  await action("Fixture theme").click()
+  await colors.getByRole("button", { name: "Add", exact: true }).click()
+  const paper = colors.locator(".brand-profile-collection-row").nth(1)
+  await paper.getByLabel("Role", { exact: true }).fill("Paper")
+  await action("Choose semantic color 2").click()
+  const paperPicker = page.getByRole("dialog", { name: "Semantic color 2" })
+  check("A new token requires a color choice", await paperPicker.getByRole("button", { name: "Apply" }).isDisabled())
+  await paperPicker.getByLabel("Hex color").fill("#f7f4ef")
+  await page.screenshot({ path: path.join(out, "token-picker-light.png"), animations: "disabled" })
+  await paperPicker.getByLabel("Hex color").press("Enter")
+  await paperPicker.waitFor({ state: "hidden" })
+  check("Enter applies the second choice without changing the first", await paper.getByLabel("Value", { exact: true }).inputValue() === "#f7f4ef" && await value.inputValue() === "#B3452A")
+  await action("Fixture theme").click()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await value.fill("#X")
+  await value.evaluate(field => field.scrollIntoView({ block: "center" }))
+  await page.screenshot({ path: path.join(out, "token-error-narrow.png") })
+  await action("Choose semantic color 1").click()
+  check("An invalid value never silently becomes a default picker color", await picker.getByRole("button", { name: "Apply" }).isDisabled())
+  await picker.getByLabel("Hex color").fill("#295A62")
+  await page.waitForTimeout(250)
+  check("Narrow picker and actions fit the visible window", await picker.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 && bounds.bottom <= innerHeight
+  }))
+  await page.screenshot({ path: path.join(out, "token-picker-narrow.png") })
+  await picker.getByRole("button", { name: "Apply" }).click()
+  check("Apply changes only the chosen color", await value.inputValue() === "#295a62" && await colorRow.getByLabel("Role", { exact: true }).inputValue() === "Primary ink" && await colorRow.getByLabel("Usage", { exact: true }).inputValue() === "Core text and logo")
+  await action("Save draft").click()
+  await page.waitForFunction(() => window.rolloutFixture.readBrand()?.revision === 2)
+  await reload()
+  await action("Design profile").click()
+  await page.getByRole("tab", { name: "Tokens" }).click()
+  check("Corrected token survives a second save and reload", await value.inputValue() === "#295a62" && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  check("The other color survives correction, save and reload", await paper.getByLabel("Value", { exact: true }).inputValue() === "#f7f4ef")
+  const revised = unzipSync((await download("Export all files", "revised.zip")).bytes)
+  const revision = JSON.parse(strFromU8(revised["design-profile.json"])).snapshot
+  check("Revised exports contain the updated, unreviewed token and bilingual copy", revision.brandRevision === 2 && !revision.draft && revision.reviewedRevision === undefined && revision.profile.colors[0].value === "#295a62" && Object.values(revised).every(bytes => strFromU8(bytes).includes("#295a62") && strFromU8(bytes).includes("منتجات يومية") && !strFromU8(bytes).includes("#14212B")))
+  for (const [button, filename] of [["DESIGN.md", "DESIGN.md"], ["Structured JSON", "design-profile.json"], ["Guidelines", "guidelines.html"]]) {
+    const single = await download(button, "revised-" + filename)
+    check(filename + " matches the corresponding ZIP member byte for byte", single.bytes.equals(revised[filename]))
+  }
+  check("No browser runtime exceptions", errors.length === 0)
+} catch (error) {
+  failure = error.stack || String(error)
+  await page.screenshot({ path: path.join(out, "failure.png"), fullPage: true }).catch(() => {})
+} finally {
+  await writeFile(path.join(out, "report.json"), JSON.stringify({ result: failure ? "failed" : "passed", passed: !failure, checks: checks.length, names: checks, errors, downloads: downloads.map(file => path.relative(process.cwd(), file).replaceAll("\\", "/")), failure, viewports: [1440, 390], limitations: ["Browser uses the existing isolated BrandKit fixture and mocked native project storage.", "Vitest separately verifies record recovery, ownership conflicts and profile-only approval invalidation.", "This is editor/export verification, not client approval, print certification or a native Windows release gate."] }, null, 2))
+  await browser.close()
+}
+if (failure) throw new Error(failure)
+process.stdout.write(`Passed ${checks.length} BrandKit profile browser checks.\n`)

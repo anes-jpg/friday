@@ -51,14 +51,15 @@ export class WorkflowRunner {
   private async exclusive(work: () => Promise<void>) {
     if (this.busy) throw new Error("Wait for the current workflow operation.")
     this.busy = true; this.stopped = false
-    let succeeded = false
-    this.host.lock(true); this.host.activity(true, this.preview)
-    try { await work(); succeeded = true }
+    let succeeded = false, locked = false
+    try { this.host.lock(true); locked = true; this.host.activity(true, this.preview); await work(); succeeded = true }
     finally {
       this.busy = false
-      this.host.activity(false, this.preview)
-      const status = this.host.read().workflow?.status
-      this.host.lock(succeeded && (status === "running" || status === "review" || status === "approval"))
+      if (locked) {
+        this.host.activity(false, this.preview)
+        const status = this.host.read().workflow?.status
+        this.host.lock(succeeded && (status === "running" || status === "review" || status === "approval"))
+      }
     }
   }
   private current(): CreativeDocument {

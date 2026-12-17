@@ -115,6 +115,8 @@ export interface Utterance {
 
 export interface Confirmation {
   tier: Exclude<RiskTier, "green">
+  /** False when Harness review requires choosing or inspecting an action in its session. */
+  voiceApprovalAvailable?: boolean
   /** Amber speaks a one-sentence preview. Red reads back a *distinguishing*
    *  detail — a count, a target, a filename. */
   preview: string

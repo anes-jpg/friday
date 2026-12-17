@@ -13,11 +13,13 @@ import { invokeCommand } from "@/lib/ipc"
 import * as maplibregl from "maplibre-gl"
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
-import { getFridayMapStyle, registerPmTilesProtocol, type FridayMapPreset } from "@/lib/map-style"
+import { getFridayMapStyle, getFridayMapRoutePaint, registerPmTilesProtocol, type FridayMapPreset } from "@/lib/map-style"
 import { Compass, ZoomIn, ZoomOut, Layers, Crosshair, Satellite, Moon, Map } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ALGERIA_CENTER, type BusinessMapCategory, type MapPlace } from "@/lib/places"
 import { clusterBusinessMarkers } from "@/lib/map-business-markers"
+import { useAppMotion } from "@/components/motion/useAppMotion"
+import { useFridayStore } from "@/lib/store"
 
 // Vite bundles MapLibre into an application chunk, so its sibling-file worker
 // lookup resolves beside that chunk instead of beside MapLibre. Pin the worker
@@ -44,6 +46,7 @@ export interface MapRouteData {
   color?: string
   width?: number
   dashed?: boolean
+  active?: boolean
 }
 
 export interface FridayMapCanvasProps {
@@ -72,7 +75,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
   bearing = 0,
   interactive = true,
   hideBuiltinControls = false,
-  stylePreset = "satellite",
+  stylePreset = "carbon",
   onStylePresetChange,
   markers = [],
   routes = [],
@@ -83,14 +86,21 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
   className,
   height,
 }) => {
+  const mapTheme = useFridayStore(state => state.theme)
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const markerInstancesRef = useRef(new globalThis.Map<string, { marker: maplibregl.Marker; element: HTMLButtonElement; data: MapMarkerData }>())
   const callbacks = useRef({ onViewportChange, onPlaceClick, onPlacesAvailable, onMarkerClick })
   const placeSignature = useRef("")
   const applyingCamera = useRef(false)
-  const appliedStyle = useRef(stylePreset)
+  const appliedStyle = useRef(`${stylePreset}:${mapTheme}`)
   const currentRoutes = useRef(routes)
+  const mapThemeRef = useRef(mapTheme)
+  mapThemeRef.current = mapTheme
+  const { reduced } = useAppMotion()
+  const reducedMotion = useRef(reduced)
+  reducedMotion.current = reduced
+  const cameraDuration = () => reducedMotion.current ? 0 : 180
   currentRoutes.current = routes
   callbacks.current = { onViewportChange, onPlaceClick, onPlacesAvailable, onMarkerClick }
   const [currentZoom, setCurrentZoom] = useState(zoom)
@@ -143,13 +153,21 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
             "line-join": "round",
             "line-cap": "round",
           },
-          paint: {
-            "line-color": route.color || "#9333ea", // One-Signal Purple Accent
-            "line-width": route.width || 3.5,
-            "line-opacity": 0.85,
-            ...(route.dashed ? { "line-dasharray": [2, 2] } : {}),
-          },
+          paint: getFridayMapRoutePaint(route, mapThemeRef.current),
         })
+      }
+      if (map.getLayer(layerId)) {
+        const paint = getFridayMapRoutePaint(route, mapThemeRef.current)
+        map.setPaintProperty(layerId, "line-color", paint["line-color"])
+        map.setPaintProperty(layerId, "line-width", paint["line-width"])
+        map.setPaintProperty(layerId, "line-opacity", paint["line-opacity"])
+        if (paint["line-dasharray"]) {
+          map.setPaintProperty(layerId, "line-dasharray", paint["line-dasharray"])
+        } else if (map.getPaintProperty(layerId, "line-dasharray")) {
+          // MapLibre documents null as the way to clear an optional paint value;
+          // its installed generic declaration currently omits null from this property.
+          map.setPaintProperty(layerId, "line-dasharray", null as never)
+        }
       }
     })
 
@@ -172,7 +190,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: getFridayMapStyle(activeStyle),
+      style: getFridayMapStyle(activeStyle, mapTheme),
       center,
       zoom,
       pitch,
@@ -189,7 +207,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
       setMapLoaded(true)
       setMapError(null)
       map.resize()
-      syncRoutes(map, routes)
+      syncRoutes(map, currentRoutes.current)
     })
 
     map.on("error", (event) => {
@@ -270,17 +288,18 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
   // Update map style when activeStyle changes
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapLoaded || appliedStyle.current === activeStyle) return
+    const styleKey = `${activeStyle}:${mapTheme}`
+    if (!map || !mapLoaded || appliedStyle.current === styleKey) return
 
     setMapError(null)
-    map.setStyle(getFridayMapStyle(activeStyle), { diff: false })
-    appliedStyle.current = activeStyle
+    map.setStyle(getFridayMapStyle(activeStyle, mapTheme), { diff: false })
+    appliedStyle.current = styleKey
     const onStyleLoad = () => {
       syncRoutes(map, currentRoutes.current)
     }
     map.once("style.load", onStyleLoad)
     return () => { map.off("style.load", onStyleLoad) }
-  }, [activeStyle, mapLoaded, syncRoutes])
+  }, [activeStyle, mapTheme, mapLoaded, syncRoutes])
 
   // Center / Zoom updates from props
   useEffect(() => {
@@ -289,7 +308,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
     const current = map.getCenter()
     const dist = Math.hypot(current.lng - center[0], current.lat - center[1])
     if (dist > 0.001 || Math.abs(map.getZoom() - zoom) > 0.1 || Math.abs(map.getPitch() - pitch) > 0.1 || Math.abs(map.getBearing() - bearing) > 0.1) {
-      const duration = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180
+      const duration = cameraDuration()
       // flyTo stops the previous movement synchronously. Its old moveend must not
       // feed the previous camera back into the newly requested controlled state.
       applyingCamera.current = true
@@ -310,7 +329,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
         callbacks.current.onViewportChange?.({ center: [position.lng, position.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() })
       }
     }
-  }, [center[0], center[1], zoom, pitch, bearing])
+  }, [center[0], center[1], zoom, pitch, bearing, reduced])
 
   // Sync routes when routes change
   useEffect(() => {
@@ -344,7 +363,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
         existing.data = m
         existing.element.className = cn("map-place-marker", m.showLabel === false && "has-hover-label")
         existing.element.classList.toggle("is-cluster", Boolean(m.clusterSize))
-        existing.element.setAttribute("aria-label", m.clusterSize ? `Zoom in to see ${m.clusterSize} businesses` : `View ${m.title}`)
+        existing.element.setAttribute("aria-label", m.clusterSize ? `Zoom in to see ${m.clusterSize} businesses` : `${m.active ? "Selected: " : "View "}${m.title}`)
         existing.element.setAttribute("aria-pressed", String(m.active === true))
         existing.element.title = m.title
         const point = existing.element.firstElementChild
@@ -361,7 +380,7 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
       const el = document.createElement("button")
       el.type = "button"
       el.className = cn("map-place-marker", m.showLabel === false && "has-hover-label", m.clusterSize && "is-cluster")
-      el.setAttribute("aria-label", m.clusterSize ? `Zoom in to see ${m.clusterSize} businesses` : `View ${m.title}`)
+      el.setAttribute("aria-label", m.clusterSize ? `Zoom in to see ${m.clusterSize} businesses` : `${m.active ? "Selected: " : "View "}${m.title}`)
       el.setAttribute("aria-pressed", String(m.active === true))
       el.title = m.title
 
@@ -380,14 +399,14 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
         const current = entries.get(m.id)?.data
         if (!current) return
         if (current.clusterSize) {
-          map.flyTo({ center: [current.lng, current.lat], zoom: Math.min(map.getZoom() + 2.5, 18), duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180 })
+          map.flyTo({ center: [current.lng, current.lat], zoom: Math.min(map.getZoom() + 2.5, 18), duration: cameraDuration() })
           return
         }
         if (callbacks.current.onMarkerClick) { callbacks.current.onMarkerClick(current); return }
         map.flyTo({
           center: [current.lng, current.lat],
           zoom: Math.max(map.getZoom(), 8),
-          duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180,
+          duration: cameraDuration(),
         })
       })
 
@@ -399,7 +418,6 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
     })
   }, [markers, currentZoom, currentCenter, mapLoaded, mapLayoutVersion])
 
-  const cameraDuration = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180
   const handleZoomIn = () => mapRef.current?.zoomIn({ duration: cameraDuration() })
   const handleZoomOut = () => mapRef.current?.zoomOut({ duration: cameraDuration() })
   const handleResetNorth = () => mapRef.current?.resetNorthPitch({ duration: cameraDuration() })
@@ -434,10 +452,11 @@ export const FridayMapCanvas: React.FC<FridayMapCanvasProps> = ({
   return (
     <div
       data-map-style={activeStyle}
+      data-map-theme={mapTheme}
       data-map-pitch={Math.round(currentPitch)}
       data-map-bearing={Math.round(currentBearing)}
       className={cn(
-        "relative w-full overflow-hidden bg-[#000000] select-none",
+        "friday-map-canvas relative w-full overflow-hidden select-none",
         typeof height === "number" ? "h-[320px]" : "h-full",
         className
       )}

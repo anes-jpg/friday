@@ -203,7 +203,7 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                     }
                   }
                 }}
-                className={`group relative flex flex-col rounded-lg px-2.5 py-2 transition-all duration-150 cursor-pointer select-none border ${
+                className={`group relative flex flex-col rounded-lg px-2.5 py-2 cursor-pointer select-none border ${
                   isActive
                     ? "bg-[hsl(var(--surface-raised))] border-black/15 dark:border-white/15 shadow-xs"
                     : "border-transparent hover:bg-black/5 dark:hover:bg-white/[0.04] text-[hsl(var(--ink))]"
@@ -280,11 +280,11 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
 
                   {/* Actions on hover or focus (when not renaming/deleting) */}
                   {!isRenaming && !isDeleting && (
-                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0">
+                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-[transform,opacity] duration-180 ease-[var(--ease-friday)] shrink-0">
                       <button
                         type="button"
                         onClick={(e) => handleTogglePin(thread.id, e)}
-                        className={`p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 transition-colors ${
+                        className={`p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 ${
                           thread.pinned ? "text-[hsl(var(--ink))]" : "text-[hsl(var(--muted))]"
                         }`}
                         title={thread.pinned ? "Unpin session" : "Pin session"}
@@ -295,7 +295,7 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                       <button
                         type="button"
                         onClick={(e) => handleStartRename(thread, e)}
-                        className="p-1 rounded text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                        className="p-1 rounded text-[hsl(var(--muted))] hover:text-[hsl(var(--ink))] hover:bg-black/10 dark:hover:bg-white/10"
                         title="Rename session"
                         aria-label="Rename session"
                       >
@@ -304,7 +304,7 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                       <button
                         type="button"
                         onClick={(e) => handleStartDelete(thread.id, e)}
-                        className="p-1 rounded text-[hsl(var(--muted))] hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                        className="p-1 rounded text-[hsl(var(--muted))] hover:text-rose-400 hover:bg-rose-500/10"
                         title="Delete session"
                         aria-label="Delete session"
                       >
@@ -370,8 +370,12 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
     <AnimatePresence>
       {open && (
         <>
-          <div
-            className="md:hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-20 transition-opacity"
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={transition}
+            className="chat-history-backdrop md:hidden fixed inset-0 bg-black/40 backdrop-blur-xs z-20"
             onClick={onClose}
             aria-hidden="true"
           />
@@ -413,10 +417,10 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                 <button
                   type="button"
                   onClick={onNewChat}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-[hsl(var(--surface-raised))] border border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 hover:bg-black/5 dark:hover:bg-white/[0.06] active:scale-[0.98] transition-all cursor-pointer group text-xs text-[hsl(var(--ink))] font-medium shadow-xs"
+                  className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-[hsl(var(--surface-raised))] border border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 hover:bg-black/5 dark:hover:bg-white/[0.06] active:scale-[0.98] transition-transform duration-180 ease-[var(--ease-friday)] cursor-pointer group text-xs text-[hsl(var(--ink))] font-medium shadow-xs"
                 >
                   <span className="flex items-center gap-2">
-                    <Plus className="size-3.5 text-[hsl(var(--muted))] group-hover:text-[hsl(var(--ink))] transition-colors" />
+                    <Plus className="size-3.5 text-[hsl(var(--muted))] group-hover:text-[hsl(var(--ink))]" />
                     <span>New conversation</span>
                   </span>
                   <kbd className="px-1.5 py-0.5 rounded bg-black/10 dark:bg-black/30 border border-black/10 dark:border-white/10 text-[10px] font-mono text-[hsl(var(--muted))] group-hover:text-[hsl(var(--ink))]">
@@ -435,7 +439,7 @@ export const ChatHistorySidebar: React.FC<ChatHistorySidebarProps> = ({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search conversations..."
                   aria-label="Search conversations"
-                  className="w-full bg-black/5 dark:bg-black/20 border border-black/10 dark:border-white/10 focus:border-black/30 dark:focus:border-white/30 rounded-lg pl-8 pr-7 py-1.5 text-xs text-[hsl(var(--ink))] placeholder:text-[hsl(var(--muted))] outline-none font-sans transition-colors"
+                  className="w-full bg-black/5 dark:bg-black/20 border border-black/10 dark:border-white/10 focus:border-black/30 dark:focus:border-white/30 rounded-lg pl-8 pr-7 py-1.5 text-xs text-[hsl(var(--ink))] placeholder:text-[hsl(var(--muted))] outline-none font-sans"
                 />
                 {searchQuery && (
                   <button

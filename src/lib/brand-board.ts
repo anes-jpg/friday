@@ -3,11 +3,12 @@ import { SHADES } from "./color-picker"
 import { sanitizeBrandSvg } from "./brand-board-assets"
 import { renderCampaignBoard, renderPersonalBoard } from "./brand-board-layouts"
 import { renderEditorialBoard } from "./brand-board-editorial"
+import { fontLicenseSchema } from "./font-library"
 
 export const BRAND_BOARD_WIDTH = 1200
 export const BRAND_BOARD_HEIGHT = 900
 export const BRAND_BOARD_PORTRAIT_HEIGHT = 1500
-export const BRAND_BOARD_FONTS = ["Manrope", "Archivo Black", "Segoe UI", "custom"] as const
+export const BRAND_BOARD_FONTS = ["Manrope", "Archivo Black", "Segoe UI", "Arial", "Georgia", "Courier New", "custom"] as const
 export const BRAND_BOARD_LAYOUTS = ["portrait", "personal", "campaign", "typography", "architecture", "guidelines", "landscape"] as const
 export const BRAND_BOARD_LAYOUT_NAMES = { portrait: "Emblem & mobile", personal: "Personal identity", campaign: "Campaign & applications", typography: "Type & color system", architecture: "Construction & materials", guidelines: "Brand guidelines", landscape: "Classic overview" } as const
 export const BRAND_BOARD_LAYOUT_DESCRIPTIONS = { portrait: "Oversized mark, handset and material panel", personal: "Logo variations, paired type and bold color blocks", campaign: "Photography, signage and contextual applications", typography: "Type weights, letterforms and color specifications", architecture: "Measured identity, construction grid and applications", guidelines: "A structured sheet of identity rules and applications", landscape: "The original compact six-tile board" } as const
@@ -15,8 +16,34 @@ export const brandBoardAssetSchema = z.object({
   id: z.string().uuid(), name: z.string().min(1).max(200), mime: z.enum(["image/png", "image/jpeg", "image/webp", "image/svg+xml", "font/ttf", "font/woff2"]),
   bytes: z.number().int().positive().max(16_000_000), sha256: z.string().regex(/^[0-9a-f]{64}$/),
   width: z.number().int().positive().max(32768).optional(), height: z.number().int().positive().max(32768).optional(),
+  license: fontLicenseSchema.optional(),
 }).strict().refine(asset => !asset.width || !asset.height || asset.width * asset.height <= 32_000_000, "Images must be within 32 megapixels.")
 export type BrandBoardAsset = z.infer<typeof brandBoardAssetSchema>
+export const IDENTITY_MASTER_ROLES = ["symbol", "wordmark", "horizontalLockup"] as const
+export const IDENTITY_STUDY_VARIANTS = ["primary", "reverse"] as const
+export const identityStudyProvenanceSchema = z.object({
+  kind: z.enum(["authored", "generated"]), source: z.string().trim().min(1).max(500),
+}).strict()
+const identityMasterAssetSchema = brandBoardAssetSchema.refine(asset => asset.mime === "image/svg+xml" && asset.bytes <= 1_000_000, "Identity masters must be plain-path SVG files up to 1 MB.")
+export const identityMasterVariantSchema = z.object({
+  background: z.string().regex(/^#[0-9a-f]{6}$/i),
+  symbol: identityMasterAssetSchema, wordmark: identityMasterAssetSchema, horizontalLockup: identityMasterAssetSchema,
+}).strict()
+export const brandIdentityStudySchema = z.object({
+  version: z.literal(1), id: z.string().uuid(), name: z.string().trim().min(1).max(160),
+  rationale: z.string().trim().min(1).max(2000), provenance: identityStudyProvenanceSchema,
+  variants: z.object({ primary: identityMasterVariantSchema, reverse: identityMasterVariantSchema.optional() }).strict(),
+}).strict().superRefine((study, context) => {
+  const assets = IDENTITY_STUDY_VARIANTS.flatMap(variant => {
+    const set = study.variants[variant]
+    return set ? IDENTITY_MASTER_ROLES.map(role => set[role]) : []
+  })
+  if (new Set(assets.map(asset => asset.id)).size !== assets.length) context.addIssue({ code: "custom", path: ["variants"], message: "Every identity role needs its own original asset." })
+  if (study.variants.reverse?.background.toLowerCase() === study.variants.primary.background.toLowerCase()) context.addIssue({ code: "custom", path: ["variants", "reverse", "background"], message: "Choose a distinct approved background for the reverse masters." })
+})
+export type BrandIdentityStudy = z.infer<typeof brandIdentityStudySchema>
+export type IdentityMasterRole = (typeof IDENTITY_MASTER_ROLES)[number]
+export type IdentityStudyVariant = (typeof IDENTITY_STUDY_VARIANTS)[number]
 export const brandBoardSchema = z.object({
   version: z.literal(1), projectId: z.string().min(1).max(200).refine(value => value.trim() === value, "Project identity cannot contain surrounding whitespace."), assetNamespace: z.string().uuid(), assetImports: z.number().int().min(0).max(128).default(0),
   baseColor: z.string().regex(/^#[0-9a-f]{6}$/), industry: z.string().max(120), tagline: z.string().max(200), specimen: z.string().max(600),
@@ -25,6 +52,8 @@ export const brandBoardSchema = z.object({
   font: z.enum(BRAND_BOARD_FONTS), screenshotFit: z.enum(["cover", "contain"]), logoMode: z.enum(["original", "monochrome"]), layout: z.enum(BRAND_BOARD_LAYOUTS).optional(),
   audience: z.string().max(400).optional(), personality: z.string().max(400).optional(),
   applications: z.array(brandBoardAssetSchema).max(6).optional(),
+  identityStudy: brandIdentityStudySchema.optional(),
+  applicationSlots: z.array(z.string().uuid().nullable()).length(6).optional(),
   logo: brandBoardAssetSchema.optional(), screenshot: brandBoardAssetSchema.optional(), texture: brandBoardAssetSchema.optional(), customFont: brandBoardAssetSchema.optional(),
 }).strict().superRefine((board, context) => {
   for (const role of ["logo", "screenshot", "texture"] as const) {
@@ -33,11 +62,29 @@ export const brandBoardSchema = z.object({
   for (const [index, asset] of (board.applications || []).entries()) if (!asset.mime.startsWith("image/")) context.addIssue({ code: "custom", path: ["applications", index], message: "Brand applications need image assets." })
   const applicationIds = (board.applications || []).map(asset => asset.id)
   if (new Set(applicationIds).size !== applicationIds.length) context.addIssue({ code: "custom", path: ["applications"], message: "Application assets must have distinct identities." })
+  if (board.applicationSlots?.some(id => id !== null && !applicationIds.includes(id))) context.addIssue({ code: "custom", path: ["applicationSlots"], message: "Every placed application must refer to an original image on this board." })
   if (board.customFont && !board.customFont.mime.startsWith("font/")) context.addIssue({ code: "custom", path: ["customFont"], message: "Choose a TTF or WOFF2 font." })
   if (board.font === "custom" && !board.customFont) context.addIssue({ code: "custom", path: ["customFont"], message: "Import the selected custom font first." })
   if (board.supportingFont && !board.supportingFont.mime.startsWith("font/")) context.addIssue({ code: "custom", path: ["supportingFont"], message: "Choose a TTF or WOFF2 supporting font." })
 })
 export type BrandBoard = z.infer<typeof brandBoardSchema>
+/** Existing boards retain upload order; direct edits can leave earlier slots empty. */
+export function brandBoardApplications(board: BrandBoard): Array<BrandBoard["logo"]> {
+  return board.applicationSlots ? board.applicationSlots.map(id => board.applications?.find(asset => asset.id === id)) : board.applications || []
+}
+export function placeBrandApplication(board: BrandBoard, asset: NonNullable<BrandBoard["logo"]>, slot?: number): BrandBoard {
+  const slots = Array.from({ length: 6 }, (_, index) => brandBoardApplications(board)[index]?.id || null)
+  const index = slot ?? slots.indexOf(null)
+  if (!Number.isInteger(index) || index < 0 || index > 5) throw new Error("This board has six application images. Replace a tile or remove an image first.")
+  slots[index] = asset.id
+  const applications = [...(board.applications || []).filter(item => slots.includes(item.id))]
+  if (!applications.some(item => item.id === asset.id)) applications.push(asset)
+  return brandBoardSchema.parse({ ...board, applications, applicationSlots: slots })
+}
+export function removeBrandApplication(board: BrandBoard, assetId: string): BrandBoard {
+  const slots = Array.from({ length: 6 }, (_, index) => { const id = brandBoardApplications(board)[index]?.id; return id && id !== assetId ? id : null })
+  return brandBoardSchema.parse({ ...board, applications: board.applications?.filter(asset => asset.id !== assetId), applicationSlots: slots })
+}
 export interface BrandBoardSnapshot { board: BrandBoard; name: string }
 export type BrandBoardAssetLoader = (namespace: string, asset: BrandBoardAsset) => Promise<Blob>
 export type BrandBoardImageRole = "logo" | "screenshot" | "texture" | `application:${number}`
@@ -111,9 +158,12 @@ export function brandBoardSupportingTypeface(board: BrandBoard): string {
 export function brandBoardSupportingFont(board: BrandBoard): string {
   return board.supportingFont ? `BrandSupporting_${board.supportingFont.id.replaceAll("-", "")}` : "Segoe UI"
 }
+function supportingFontForComposition(board: BrandBoard): BrandBoardAsset | undefined {
+  return board.layout === "personal" || board.layout === "typography" ? board.supportingFont : undefined
+}
 /** Only the selected composition's visible originals should gate its preview/export. */
 export function brandBoardMediaEntries(board: BrandBoard): Array<[BrandBoardImageRole, BrandBoardAsset]> {
-  const applications = board.applications || [], layout = board.layout || "landscape"
+  const applications = brandBoardApplications(board), layout = board.layout || "landscape"
   const applicationOr = (index: number, fallback: "screenshot" | "texture"): BrandBoardImageRole => applications[index] ? `application:${index}` : fallback
   const roles: BrandBoardImageRole[] = layout === "personal" ? ["logo"]
     : layout === "portrait" || layout === "landscape" ? ["logo", "screenshot", "texture"]
@@ -126,7 +176,7 @@ export function brandBoardMediaEntries(board: BrandBoard): Array<[BrandBoardImag
   })
 }
 export function brandBoardMediaKey(board: BrandBoard): string {
-  return JSON.stringify([board.assetNamespace, board.font, board.font === "custom" ? board.customFont : null, board.supportingFont || null, brandBoardMediaEntries(board)])
+  return JSON.stringify([board.assetNamespace, board.font, board.font === "custom" ? board.customFont : null, supportingFontForComposition(board) || null, brandBoardMediaEntries(board)])
 }
 export function brandBoardTokens(input: BrandBoard, prefix = "brand"): { css: string; json: string } {
   const board = brandBoardSchema.parse(input)
@@ -135,6 +185,17 @@ export function brandBoardTokens(input: BrandBoard, prefix = "brand"): { css: st
   const customFontNote = board.customFont || board.supportingFont ? ["", "/* Bundle the original font assets and declare their @font-face rules separately. */"] : []
   const css = ["@theme {", ...SHADES.map(shade => `  --color-${prefix}-${shade}: ${colors[shade]};`), `  --font-${prefix}: ${cssString(font)}, "Segoe UI", sans-serif;`, `  --font-${prefix}-supporting: ${cssString(supportingFont)}, "Segoe UI", sans-serif;`, "}", ...customFontNote].join("\n")
   return { css, json: JSON.stringify({ version: 1, prefix, colorSpace: "oklch", base: board.baseColor, colors, font: { family: font, supportingTypeface, supportingFamily: supportingFont, ...(board.customFont ? { asset: board.customFont } : {}), ...(board.supportingFont ? { supportingAsset: board.supportingFont } : {}) } }, null, 2) }
+}
+
+export function brandBoardFontSources(input: BrandBoard) {
+  const board = brandBoardSchema.parse(input)
+  return (["primary", "supporting"] as const).flatMap(role => {
+    const asset = role === "primary" ? board.font === "custom" ? board.customFont : undefined : board.supportingFont
+    if (!asset) return []
+    const family = role === "primary" ? asset.name.replace(/\.(ttf|woff2)$/i, "") : brandBoardSupportingFont(board)
+    const extension = asset.mime === "font/woff2" ? "woff2" : "ttf", file = `fonts/${role}.${extension}`
+    return [{ role, asset, family, file, css: `@font-face {\n  font-family: ${cssString(family)};\n  src: url("./${file}") format("${extension === "ttf" ? "truetype" : "woff2"}");\n  font-display: swap;\n}` }]
+  })
 }
 
 function checkSignal(signal: AbortSignal) { if (signal.aborted) throw new Error("Brand export cancelled.") }
@@ -194,7 +255,8 @@ export class BrandBoardMedia {
       }
       if (board.font === "custom" && board.customFont) await loadFont(board.customFont, brandBoardFont(board))
       else if (document.fonts) await bounded(document.fonts.load(`600 32px ${cssString(brandBoardFont(board))}`), signal, "The selected local font did not become ready.")
-      if (board.supportingFont) await loadFont(board.supportingFont, brandBoardSupportingFont(board))
+      const supportingFont = supportingFontForComposition(board)
+      if (supportingFont) await loadFont(supportingFont, brandBoardSupportingFont(board))
       if (document.fonts) await bounded(document.fonts.ready, signal, "The board fonts did not become ready.")
       if (this.disposed) throw new Error("Brand media loading cancelled.")
       checkSignal(signal)

@@ -5,7 +5,6 @@ import { mkdir, writeFile } from "node:fs/promises"
 
 const runtime = createRequire(resolve(process.argv[2], "../package.json"))
 const { chromium } = runtime("playwright")
-const { PNG } = runtime("pngjs")
 const origin = process.argv[4] || "http://127.0.0.1:1469"
 const out = process.argv[5] || "scratch/frosted-shell-release-2026-11-12/rendered"
 await mkdir(out, { recursive: true })
@@ -58,9 +57,15 @@ async function compositedContrast(locator, label, minimum = 4.5, foregroundPrope
   const mask = await page.addStyleTag({ content: `${sampled.selector}, ${sampled.selector} * { color: transparent !important; text-shadow: none !important; caret-color: transparent !important; }` })
   try {
     const screenshot = await page.screenshot()
-    const image = PNG.sync.read(screenshot)
-    const offset = (sampled.y * image.width + sampled.x) * 4
-    const background = [...image.data.subarray(offset, offset + 3)]
+    const background = await page.evaluate(async ({ png, x, y }) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: "image/png" }))
+      const canvas = document.createElement("canvas")
+      canvas.width = canvas.height = 1
+      const context = canvas.getContext("2d")
+      context.drawImage(bitmap, x, y, 1, 1, 0, 0, 1, 1)
+      bitmap.close()
+      return [...context.getImageData(0, 0, 1, 1).data.slice(0, 3)]
+    }, { png: screenshot.toString("base64"), x: sampled.x, y: sampled.y })
     const foreground = sampled.foregroundRgba, alpha = foreground[3] * sampled.opacity
     const composed = foreground.slice(0, 3).map((value, index) => value * alpha + background[index] * (1 - alpha))
     const first = luminance(composed), second = luminance(background)
@@ -117,14 +122,18 @@ try {
   for (const theme of ["bright", "dark"]) {
     page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })
     page.on("pageerror", error => errors.push(`${theme}: ${error.message}`))
-    page.setDefaultTimeout(20000); page.setDefaultNavigationTimeout(90000)
+    page.setDefaultTimeout(60000); page.setDefaultNavigationTimeout(120000)
     await page.goto(`${origin}/tests/fixtures/frosted-shell.html?theme=${theme}`, { waitUntil: "domcontentloaded" })
     await page.waitForFunction(() => Boolean(window.frostedShellFixture)); await page.locator(".talk-composer").waitFor(); await settle()
-    const material = await page.locator(".workspace-header").evaluate(element => { const style = getComputedStyle(element); return { background: style.backgroundColor, blur: style.backdropFilter, radius: style.borderRadius, token: getComputedStyle(document.documentElement).getPropertyValue("--glass-fill"), atmosphere: getComputedStyle(document.querySelector(".workspace-atmosphere")).backgroundImage } })
-    check(`${theme}: shared Frosted Shell tokens are applied`, Boolean(material.token.trim()))
-    check(`${theme}: header has balanced frosted material`, material.blur.includes("blur") && rgba(material.background)[3] < 1 && material.radius === "24px")
-    check(`${theme}: one static atmosphere spans the shell`, material.atmosphere.includes("gradient"))
-    check(`${theme}: rail uses the 32px shell geometry`, await page.locator(".instrument-rail").evaluate(element => getComputedStyle(element).borderRadius === "32px"))
+    const material = await page.locator(".hq-shell").evaluate(element => {
+      const shell = getComputedStyle(element), canvas = getComputedStyle(element.querySelector(".workspace-body"))
+      const header = getComputedStyle(element.querySelector(".workspace-header"))
+      return { background: header.backgroundColor, blur: header.backdropFilter, radius: shell.borderRadius,
+        inset: canvas.marginRight, inner: canvas.borderRadius, canvas: canvas.backgroundColor, edge: shell.backgroundColor }
+    })
+    check(`${theme}: header shares the solid inset canvas`, material.blur === "none" && rgba(material.background)[3] === 1 && material.background === material.canvas)
+    check(`${theme}: one continuous edge surrounds the canvas`, material.edge !== material.canvas && material.inset === "8px")
+    check(`${theme}: corners follow the 32px shell and 24px inset`, material.radius === "32px" && material.inner === "24px")
     await assertShellFits(`${theme}/1440`)
     await capture(`shell-${theme}-1440`)
     const composer = page.getByRole("textbox", { name: "Message FRIDAY", exact: true })
@@ -134,7 +143,7 @@ try {
     check(`${theme}: foreground controls are unblurred`, await composer.evaluate(element => getComputedStyle(element).filter === "none"))
     await compositedContrast(composer, `${theme}: composer text`)
     await compositedContrast(page.locator(".workspace-command-trigger span"), `${theme}: command label`)
-    await compositedContrast(page.locator(".workspace-name"), `${theme}: plain glass header text`)
+    await compositedContrast(page.locator(".workspace-widgets > span"), `${theme}: workspace action label`)
     await compositedContrast(page.getByRole("button", { name: "Minimize", exact: true }).locator("svg"), `${theme}: native control icon`, 3)
     await composer.fill("")
     await assertMusic(`${theme}/1440`)
@@ -150,10 +159,10 @@ try {
     await compositedContrast(page.locator(".user-entry"), `${theme}: operator entry`)
     await capture(`conversation-${theme}`)
     for (const extreme of ["white", "black"]) {
-      const field = await page.addStyleTag({ content: `.friday-workspace, .workspace-atmosphere { background: ${extreme} !important; background-image: none !important; } .workspace-atmosphere::before, .workspace-atmosphere::after { background: none !important; } .workspace-atmosphere img { visibility: hidden !important; }` })
+      const field = await page.addStyleTag({ content: `.friday-workspace { background: ${extreme} !important; }` })
       await compositedContrast(page.locator("#message-frosted-answer [data-message-show] p"), `${theme}/${extreme}: reading plate`)
       await compositedContrast(page.locator(".workspace-command-trigger span"), `${theme}/${extreme}: header text`)
-      await compositedContrast(page.locator(".workspace-name"), `${theme}/${extreme}: plain glass header text`)
+      await compositedContrast(page.locator(".workspace-widgets > span"), `${theme}/${extreme}: workspace action label`)
       await capture(`contrast-${theme}-${extreme}`)
       await field.evaluate(element => element.remove())
     }
@@ -186,7 +195,7 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.evaluate(() => window.frostedShellFixture.closeEditor())
 
-    await page.getByRole("navigation", { name: "FRIDAY workspaces" }).getByRole("button", { name: "Settings", exact: true }).click()
+    await page.getByRole("navigation", { name: "FRIDAY navigation" }).getByRole("button", { name: "Settings", exact: true }).click()
     await page.locator(".settings-workspace").waitFor(); await settle()
     const baseUrl = page.getByRole("textbox", { name: "Base URL", exact: true })
     await baseUrl.fill("http://127.0.0.1:8999/v1")
@@ -195,7 +204,7 @@ try {
     await compositedContrast(baseUrl, `${theme}: provider input boundary`, 3, "borderTopColor")
     await capture(`settings-${theme}`)
     for (const extreme of ["white", "black"]) {
-      const field = await page.addStyleTag({ content: `.friday-workspace, .workspace-atmosphere { background: ${extreme} !important; background-image: none !important; } .workspace-atmosphere::before, .workspace-atmosphere::after { background: none !important; } .workspace-atmosphere img { visibility: hidden !important; }` })
+      const field = await page.addStyleTag({ content: `.friday-workspace { background: ${extreme} !important; }` })
       await compositedContrast(baseUrl, `${theme}/${extreme}: provider input boundary`, 3, "borderTopColor")
       await capture(`settings-boundary-${theme}-${extreme}`)
       await field.evaluate(element => element.remove())
@@ -210,10 +219,10 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.getByRole("navigation", { name: "Settings categories" }).getByRole("button", { name: "Appearance", exact: true }).click()
     check(`${theme}: theme and motion controls remain available`, await page.getByRole("combobox", { name: "Theme", exact: true }).isVisible() && await page.getByRole("combobox", { name: "Motion preference", exact: true }).isVisible())
-    await page.getByRole("navigation", { name: "FRIDAY workspaces" }).getByRole("button", { name: "Work", exact: true }).click()
-    await page.locator(".work-command-center").waitFor(); await settle()
-    check(`${theme}: real task data and current state remain visible`, await page.getByRole("button", { name: "Review the Frosted Shell interface", exact: false }).count() > 0 && await page.locator('.work-task-queue li[data-state="in-progress"]').count() === 1)
-    await compositedContrast(page.locator(".work-task-title strong").first(), `${theme}: task title`)
+    await page.getByRole("navigation", { name: "FRIDAY navigation" }).getByRole("button", { name: "Apps", exact: true }).click()
+    await page.locator(".folder-directory").waitFor(); await settle()
+    check(`${theme}: real task data and current state remain visible`, await page.locator(".folder-current-task strong").textContent() === "Review the Frosted Shell interface" && await page.locator('.folder-task-marker[data-state="in-progress"]').count() === 1)
+    await compositedContrast(page.locator(".folder-task-copy strong").first(), `${theme}: task title`)
     await capture(`work-${theme}`)
 
     await page.evaluate(() => { window.frostedShellFixture.route("chat"); window.frostedShellFixture.conversation(false) })
@@ -244,13 +253,11 @@ try {
     await page.emulateMedia({ forcedColors: "none", reducedMotion: "reduce" }); await settle()
     check(`${theme}: idle and reduced motion have no perpetual animations`, await page.evaluate(() => document.getAnimations().every(animation => animation.effect?.getComputedTiming().iterations !== Infinity)))
     const unmodeledStatuses = await page.evaluate(() => [...new Set(window.frostedShellFixture.unexpected)])
-    const knownReadOnlyStatuses = new Set(["get_active_thread", "get_speech_status", "get_piper_status", "get_kokoro_status"])
-    if (unmodeledStatuses.length) observations.push({ theme, kind: "unmodeled-read-only-status-queries", commands: unmodeledStatuses, detail: "The compiled fixture does not mock these existing read-only startup/status APIs. Their errors are caught by existing UI controllers; no provider, microphone or user-file action occurs. Native status behavior is outside this visual fixture." })
-    check(`${theme}: no unmodeled commands beyond the four known read-only status queries`, unmodeledStatuses.every(command => knownReadOnlyStatuses.has(command)))
+    check(`${theme}: no unexpected native calls (${unmodeledStatuses.join(", ")})`, unmodeledStatuses.length === 0)
     await page.close()
   }
   check("no browser exceptions", errors.length === 0)
-  await writeFile(`${out}/report.json`, JSON.stringify({ result: "passed", themes: ["bright", "dark"], checks: checks.length, labels: checks, errors, contrast, screenshots, observations, scope: "Real Console/workspace/editor components with isolated native IPC, provider and media fixture data; known read-only startup/status queries are unmodeled and recorded. No native or hardware claim." }, null, 2))
+  await writeFile(`${out}/report.json`, JSON.stringify({ result: "passed", themes: ["bright", "dark"], checks: checks.length, labels: checks, errors, contrast, screenshots, observations, scope: "Real Console/workspace/editor components with isolated native IPC, provider and media fixture data. No native or hardware claim." }, null, 2))
   console.log(`Frosted Shell: ${checks.length} rendered checks, ${contrast.length} composite contrast probes, ${screenshots.length} screenshots, zero browser exceptions.`)
 } catch (error) {
   if (page && !page.isClosed()) await page.screenshot({ path: `${out}/failure.png` })

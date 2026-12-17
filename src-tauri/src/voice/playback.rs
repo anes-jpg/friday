@@ -30,7 +30,10 @@ struct PlaybackState {
 impl PlaybackState {
     fn owns(&self, generation: &PlaybackGeneration) -> bool {
         !generation.is_cancelled()
-            && self.generation.as_ref().is_some_and(|active| Arc::ptr_eq(&active.cancelled, &generation.cancelled))
+            && self
+                .generation
+                .as_ref()
+                .is_some_and(|active| Arc::ptr_eq(&active.cancelled, &generation.cancelled))
     }
 
     fn stop(&mut self) {
@@ -62,7 +65,9 @@ impl RodioPlaybackNode {
     pub(crate) fn begin(&self) -> PlaybackGeneration {
         let mut state = self.state();
         state.stop();
-        let generation = PlaybackGeneration { cancelled: Arc::new(AtomicBool::new(false)) };
+        let generation = PlaybackGeneration {
+            cancelled: Arc::new(AtomicBool::new(false)),
+        };
         state.generation = Some(generation.clone());
         generation
     }
@@ -73,7 +78,12 @@ impl RodioPlaybackNode {
 
     /// Registration and append share the stop lock: a stopped sink must never
     /// receive a later append (Rodio would resume that stopped sink).
-    fn publish(&self, generation: &PlaybackGeneration, sink: Arc<Sink>, append: impl FnOnce(&Sink)) -> bool {
+    fn publish(
+        &self,
+        generation: &PlaybackGeneration,
+        sink: Arc<Sink>,
+        append: impl FnOnce(&Sink),
+    ) -> bool {
         let mut state = self.state();
         if !state.owns(generation) {
             sink.stop();
@@ -112,7 +122,9 @@ impl RodioPlaybackNode {
         let playback = self.clone();
         thread::spawn(move || {
             let result = (|| -> Result<(), String> {
-                if !playback.owns(&generation) { return Ok(()); }
+                if !playback.owns(&generation) {
+                    return Ok(());
+                }
                 let (_stream, handle) = OutputStream::try_default().map_err(|e| e.to_string())?;
                 let sink = Arc::new(Sink::try_new(&handle).map_err(|e| e.to_string())?);
                 let file = File::open(&path).map_err(|e| e.to_string())?;
@@ -122,7 +134,9 @@ impl RodioPlaybackNode {
                 }
                 Ok(())
             })();
-            if let Err(error) = result { error!("Audio playback failed: {error}"); }
+            if let Err(error) = result {
+                error!("Audio playback failed: {error}");
+            }
             playback.finish(&generation);
         });
     }
@@ -135,7 +149,9 @@ impl RodioPlaybackNode {
         sample_rate: u32,
         generation: PlaybackGeneration,
     ) -> bool {
-        if !self.owns(&generation) { return false; }
+        if !self.owns(&generation) {
+            return false;
+        }
         if samples.is_empty() {
             self.finish(&generation);
             return true;
@@ -143,7 +159,9 @@ impl RodioPlaybackNode {
         let playback = self.clone();
         thread::spawn(move || {
             let result = (|| -> Result<(), String> {
-                if !playback.owns(&generation) { return Ok(()); }
+                if !playback.owns(&generation) {
+                    return Ok(());
+                }
                 let (_stream, handle) = OutputStream::try_default().map_err(|e| e.to_string())?;
                 let sink = Arc::new(Sink::try_new(&handle).map_err(|e| e.to_string())?);
                 let source = SamplesBuffer::new(1, sample_rate, samples);
@@ -152,7 +170,9 @@ impl RodioPlaybackNode {
                 }
                 Ok(())
             })();
-            if let Err(error) = result { error!("PCM playback failed: {error}"); }
+            if let Err(error) = result {
+                error!("PCM playback failed: {error}");
+            }
             playback.finish(&generation);
         });
         true
@@ -184,7 +204,8 @@ mod tests {
         let generation = playback.begin();
         playback.stop();
         let appended = AtomicBool::new(false);
-        assert!(!playback.publish(&generation, idle_sink(), |_| appended.store(true, Ordering::Release)));
+        assert!(!playback.publish(&generation, idle_sink(), |_| appended
+            .store(true, Ordering::Release)));
         assert!(!appended.load(Ordering::Acquire));
         assert!(!playback.is_playing());
         assert!(generation.is_cancelled());
@@ -214,7 +235,9 @@ mod tests {
         let newer = playback.begin();
         let sink = idle_sink();
         assert!(playback.publish(&newer, sink.clone(), |_| {}));
-        assert!(!playback.publish(&older, idle_sink(), |_| panic!("Old audio must not be appended")));
+        assert!(!playback.publish(&older, idle_sink(), |_| panic!(
+            "Old audio must not be appended"
+        )));
         assert!(Arc::ptr_eq(playback.state().sink.as_ref().unwrap(), &sink));
         playback.stop();
         assert!(newer.is_cancelled());
@@ -238,9 +261,12 @@ mod tests {
             RodioPlaybackNode::wait_for_end(&sink, &generation);
             finished.send(()).unwrap();
         });
-        ready.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
+        ready
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .unwrap();
         playback.stop();
-        done.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
+        done.recv_timeout(std::time::Duration::from_secs(2))
+            .unwrap();
         waiter.join().unwrap();
         assert!(!playback.is_playing());
     }

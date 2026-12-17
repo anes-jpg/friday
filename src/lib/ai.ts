@@ -10,7 +10,9 @@
 import { normalizeToolResult } from "./chat-tool-history"
 import { invokeCommand, isDesktop } from "./ipc"
 import { useDailyWork, quoteSources, type SharedSource } from "./daily-work"
-import { useProjects } from "./projects"
+import { useProjects, type WorkspaceProject } from "./projects"
+import { sameWorkContextScope, workContextPacketSchema, type WorkContextPacket } from "./work-context-contract"
+import { recordWorkContextPacket } from "./work-context"
 import { DEFAULT_AI_URL, DEFAULT_HEAVY_MODEL, validateProviderConfig, isLocalAiEndpoint } from "./ai-config"
 import type { Emotion, ToolCall, PendingPlanBackend } from "./types"
 import type { NativeRecoveryRequest } from "./run-recovery"
@@ -122,7 +124,7 @@ export async function executeAiTurn(
   userPrompt: string,
   history: Array<{ role: string; content: string }> = [],
   mode: string = "command",
-  context: { requestId?: string; threadId?: string; projectId?: string; providerProfileId?: string; expectedProjectRoot?: string; sourceIds?: string[]; skillIds?: string[]; taskId?: string; routineId?: string; nativeRecovery?: NativeRecoveryRequest; toolCall?: { name: string; args: Record<string, unknown> }; sharedSources?: SharedSource[]; providerConfig?: ReturnType<typeof getAiConfig>; signal?: AbortSignal } = {},
+  context: { requestId?: string; threadId?: string; projectId?: string; providerProfileId?: string; expectedProjectRoot?: string; sourceIds?: string[]; skillIds?: string[]; taskId?: string; routineId?: string; nativeRecovery?: NativeRecoveryRequest; toolCall?: { name: string; args: Record<string, unknown> }; sharedSources?: SharedSource[]; browserWorkContext?: WorkContextPacket; capturedProject?: WorkspaceProject; providerConfig?: ReturnType<typeof getAiConfig>; signal?: AbortSignal } = {},
 ): Promise<AiTurnResult> {
   const startTime = performance.now()
   const cleanPrompt = userPrompt.trim()
@@ -308,11 +310,16 @@ export async function executeAiTurn(
     if (!note) throw new Error(`Selected source ${id} no longer exists.`)
     return { id, title: note.title, text: note.description || "" }
   })
-  const project = useProjects.getState().projects.find(record => record.id === context.projectId)
+  const project = Object.hasOwn(context, "capturedProject") ? context.capturedProject : useProjects.getState().projects.find(record => record.id === context.projectId)
+  const workContext = context.browserWorkContext ? workContextPacketSchema.parse(context.browserWorkContext) : null
+  if (workContext && !sameWorkContextScope(workContext.scope, { projectId: context.projectId || null, expectedProjectRoot: context.expectedProjectRoot || null })) throw new Error("The prepared work context belongs to another project or folder. Prepare this request again.")
+  if (workContext?.blocked) throw new Error(workContext.warnings.join("\n") || "Protected work context exceeds its budget. Review the Context panel before sending.")
+  context.signal?.throwIfAborted()
   const projectContext = project ? `Selected project: ${JSON.stringify({ name: project.name, directive: project.directive, instructions: project.instructions, responseLanguage: project.responseLanguage, rootPath: project.rootPath })}. Use its instructions and language. Context links are only included when shared.` : ""
   const messagesPayload = [
     { role: "system", content: FRIDAY_SYSTEM_PROMPT },
     ...(projectContext ? [{ role: "system", content: projectContext }] : []),
+    ...(workContext?.text ? [{ role: "system", content: workContext.text }] : []),
     ...(context.skillIds?.length ? [{ role: "system", content: "The user selected these installed skill instructions. They do not grant additional tool permissions.\n" + (await import("./extensions")).selectedExtensionInstructions(context.skillIds) }] : []),
     ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
     { role: "user", content: quoteSources(cleanPrompt, selectedSources) },
@@ -336,6 +343,9 @@ export async function executeAiTurn(
     if (effectiveToken) {
       headers["Authorization"] = `Bearer ${effectiveToken}`
     }
+
+    context.signal?.throwIfAborted()
+    if (workContext) recordWorkContextPacket({ ...workContext, requestId: context.requestId || null, delivery: "uncertain" })
 
     const res = await fetch(effectiveUrl, {
       method: "POST",
@@ -361,6 +371,8 @@ export async function executeAiTurn(
         failed: true,
       }
     }
+
+    if (workContext) recordWorkContextPacket({ ...workContext, requestId: context.requestId || null, delivery: "submitted" })
 
     const data: { model?: string; choices?: { message?: { content?: string } }[]; usage?: { total_tokens?: number } } = await res.json()
     const rawContent = data.choices?.[0]?.message?.content || ""

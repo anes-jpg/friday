@@ -1,0 +1,11 @@
+# ADR 042: Isolated FRIDAY product-site demonstrator
+
+Status: accepted for the user's 25 November 2026 website workflow test and FRIDAY product-site request.
+
+Use the pinned Better T Stack 3.49.0 business configuration to generate a new Next.js workspace in `marketing/friday-product-site-2026-11-25`. Run generation, dependency installation, type checks, production build and local preview through the existing reviewed native project actions. Retain the official generator metadata, native run evidence and lockfile.
+
+The generator's Next.js/React/Tailwind/TypeScript and local workspace dependencies belong only to the generated website. Do not add them to FRIDAY's root manifest or change its lockfile. Reuse those packages and local font/image assets for the product site; no additional third-party runtime package is planned. No authentication, database, commerce, email delivery or deployment service is configured for the business preset.
+
+Keep the editable generated site at the exact receipt-owned path for native workflow verification. Deliver a separate source archive without dependencies, build caches, `.env`, tool staging, SQLite databases or diagnostic profiles. Preserve existing marketing projects. A locally served site is not publication, a public release or a working sign-up backend. Product actions must accurately disclose development status and link only to actual local content/downloads.
+
+The user explicitly selected "use your self" after the isolated profile was found to have no model connection. Codex may therefore author the site through FRIDAY's actual reviewed `fs.write` and `project.command` actions. This proves an assisted execution workflow, not independent FRIDAY model generation. The original `project.better_tstack` download timed out twice. The same verified official generator was then run as an explicitly reviewed project command using the compatible already installed npm. No runtime tool was globally installed or upgraded. The isolated test environment needs ordinary Windows PATH/PATHEXT; source and run records preserve the failed attempts as well as the successful generation. This workaround must not be described as a fixed automatic Builder download.

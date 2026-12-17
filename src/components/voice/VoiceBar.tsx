@@ -103,7 +103,7 @@ export function VoiceBar({
         type="button"
         onClick={canStop ? onStop : onStart}
         aria-label={canStop ? "Stop" : "Start listening"}
-        className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-black hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-[hsl(var(--signal))] transition-all active:scale-95"
+        className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-black hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-[hsl(var(--signal))] transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95"
       >
         {canStop ? (
           <Square aria-hidden className="size-3.5 fill-current" />

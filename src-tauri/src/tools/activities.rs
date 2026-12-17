@@ -12,15 +12,40 @@ pub fn register(registry: &mut ToolRegistry) {
 
 pub async fn execute(registry: &ToolRegistry, name: &str, args: &Value) -> Result<Value, String> {
     if name == "media.control" {
-        crate::live_activities::control_media(args["action"].as_str().ok_or("Missing action")?.into(),args["sessionId"].as_str().map(String::from)).await?;
+        crate::live_activities::control_media(
+            args["action"].as_str().ok_or("Missing action")?.into(),
+            args["sessionId"].as_str().map(String::from),
+        )
+        .await?;
         return Ok(json!({"accepted":true}));
     }
-    let db = registry.db.as_ref().ok_or("Timer storage unavailable")?.lock().map_err(|e|e.to_string())?;
+    let db = registry
+        .db
+        .as_ref()
+        .ok_or("Timer storage unavailable")?
+        .lock()
+        .map_err(|e| e.to_string())?;
     let now = chrono::Utc::now().timestamp_millis();
     match name {
-        "timer.start" => serde_json::to_value(crate::live_activities::start_timer(&db,args["seconds"].as_u64().ok_or("Missing seconds")?,args["label"].as_str().unwrap_or("Timer"),now)?).map_err(|e|e.to_string()),
-        "timer.control" => {crate::live_activities::control_timer(&db,args["id"].as_str().ok_or("Missing timer ID")?,args["action"].as_str().ok_or("Missing action")?,now)?; Ok(json!({"ok":true}))},
-        "timer.list" => serde_json::to_value(crate::live_activities::timers(&db)?).map_err(|e|e.to_string()),
+        "timer.start" => serde_json::to_value(crate::live_activities::start_timer(
+            &db,
+            args["seconds"].as_u64().ok_or("Missing seconds")?,
+            args["label"].as_str().unwrap_or("Timer"),
+            now,
+        )?)
+        .map_err(|e| e.to_string()),
+        "timer.control" => {
+            crate::live_activities::control_timer(
+                &db,
+                args["id"].as_str().ok_or("Missing timer ID")?,
+                args["action"].as_str().ok_or("Missing action")?,
+                now,
+            )?;
+            Ok(json!({"ok":true}))
+        }
+        "timer.list" => {
+            serde_json::to_value(crate::live_activities::timers(&db)?).map_err(|e| e.to_string())
+        }
         _ => Err("Unknown activity tool".into()),
     }
 }

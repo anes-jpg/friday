@@ -68,6 +68,7 @@ export const useMcp = create<McpStore>((set, get) => ({
 
 const registryServerSchema = z.object({ name: z.string(), title: z.string().optional(), description: z.string(), version: z.string(),
   repository: z.object({ url: z.string() }).passthrough().optional(),
+  icons: z.array(z.object({ src: z.string().max(4000), mimeType: z.string().optional(), sizes: z.array(z.string()).optional(), theme: z.string().optional() }).passthrough()).max(16).optional(),
   remotes: z.array(z.object({ type: z.string(), url: z.string() }).passthrough()).optional(),
   packages: z.array(z.object({ registryType: z.string(), identifier: z.string(), version: z.string().optional() }).passthrough()).optional(),
 }).passthrough()
@@ -79,6 +80,19 @@ export function parseRegistry(value: unknown) {
     const official = item._meta?.["io.modelcontextprotocol.registry/official"]
     return !official || typeof official !== "object" || !("status" in official) || official.status === "active"
   }).map(item => item.server), cursor: page.metadata.nextCursor || null }
+}
+const registryImageMimeTypes = new Set(["image/avif", "image/gif", "image/jpeg", "image/png", "image/svg+xml", "image/webp"])
+export function registryArtworkUrl(server: RegistryServer): string | null {
+  for (const icon of server.icons || []) {
+    if (icon.mimeType && !registryImageMimeTypes.has(icon.mimeType.toLowerCase())) continue
+    try {
+      const url = new URL(icon.src)
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "")
+      if (url.protocol !== "https:" || url.username || url.password || host.includes(":") || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host === "0.0.0.0" || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)) continue
+      return url.href
+    } catch { /* An absent or malformed publisher icon uses the local category artwork. */ }
+  }
+  return null
 }
 export async function readRegistry(search: string, cursor: string | null, signal?: AbortSignal) {
   if (isDesktop) return parseRegistry(await invokeCommand("mcp_registry", { search, cursor }))

@@ -1,0 +1,378 @@
+import assert from "node:assert/strict"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+import { mkdir, writeFile } from "node:fs/promises"
+import { build, preview } from "vite"
+
+const [moduleRoot, executablePath] = process.argv.slice(2)
+if (!moduleRoot || !executablePath) throw new Error("Usage: node scripts/verify-dsh-host-actions.mjs <existing-playwright-node_modules> <chromium-exe>")
+const { chromium } = createRequire(resolve(moduleRoot, "dsh-host-actions-loader.cjs"))("playwright")
+const output = "scratch/harness-host-actions-2026-12-01"
+await mkdir(output, { recursive: true })
+if (!process.argv.includes("--reuse-compiled")) await build({ build: { outDir: `${output}/compiled`, rollupOptions: { input: "tests/fixtures/dsh-host-actions.html" } } })
+const server = await preview({ build: { outDir: `${output}/compiled` }, preview: { host: "127.0.0.1", port: 1459, strictPort: true, open: false } })
+const browser = await chromium.launch({ executablePath, headless: true })
+const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } })
+const checks = [], errors = [], externalRequests = [], browserInternalRequests = [], downloads = []
+// Chromium's real PDF renderer loads its bundled viewer and chrome://resources.
+// Keep these observed browser-local requests visible without allowing a generic
+// extension, remote URL, or look-alike host through the external-traffic gate.
+const isBrowserPdfResource = url => url.protocol === "chrome:" && url.hostname === "resources"
+  || url.protocol === "chrome-extension:" && url.hostname === "mhjfbmdgcfjbbpaeojofohoefgiehjai"
+for (const url of ["https://example.test/pdf.js", "chrome-extension://another-extension/index.html", "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai.example.test/index.html", "chrome://outside/index.html"]) assert.equal(isBrowserPdfResource(new URL(url)), false)
+assert.equal(isBrowserPdfResource(new URL("chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html")), true)
+assert.equal(isBrowserPdfResource(new URL("chrome://resources/css/text_defaults_md.css")), true)
+page.on("pageerror", error => errors.push(error.message))
+page.on("request", request => {
+  const url = new URL(request.url())
+  if (url.origin !== "http://127.0.0.1:1459") (isBrowserPdfResource(url) ? browserInternalRequests : externalRequests).push(request.url())
+})
+page.on("download", download => downloads.push(download.suggestedFilename()))
+const panel = page.getByRole("region", { name: "FRIDAY actions", exact: true })
+const history = panel.locator(".dsh-host-history")
+const active = panel.getByRole("region", { name: "Actions awaiting review or completion", exact: true })
+const card = (tool, status) => panel.getByRole("article", { name: `${tool} · ${status}`, exact: true, includeHidden: true })
+const red = () => card("fs.delete", "Needs review")
+const amber = () => card("fs.write", "Needs review")
+const confirm = target => target.getByRole("button", { name: "Confirm action", exact: true })
+const cancel = target => target.getByRole("button", { name: "Cancel action", exact: true })
+const snapshot = () => page.evaluate(() => window.dshHostFixture.snapshot())
+const lastCall = async command => (await snapshot()).calls.filter(call => call.command === command).at(-1)
+const openHistory = async () => { if (!(await history.evaluate(element => element.open))) await history.locator(":scope > summary").click() }
+const closeHistory = async () => { if (await history.evaluate(element => element.open)) await history.locator(":scope > summary").click() }
+const choose = async name => {
+  await page.locator(".dsh-session-row").filter({ has: page.getByText(name, { exact: true }).first() }).click()
+  await page.getByRole("heading", { name, exact: true }).waitFor()
+}
+const reset = async () => {
+  await choose("Other work")
+  await choose("Project work")
+  await page.evaluate(async () => { await window.dshHostFixture.setMode("matching"); await window.dshHostFixture.reset() })
+  await red().waitFor()
+  await page.waitForFunction(() => [...document.querySelectorAll('article[aria-label="fs.write · Needs review"] button')].some(button => button.textContent.includes("Confirm action") && !button.disabled))
+  await closeHistory()
+}
+const exactOwner = { sessionId: "host-session-a", projectId: "host-project-a" }
+const exactRuntime = { ...exactOwner, runtimeId: "host-runtime" }
+const office = () => panel.getByRole("article", { name: /^office\.convert · /, includeHidden: true })
+const officePreview = () => office().getByRole("region", { name: "Reviewed output for office.convert", exact: true })
+const previewCalls = async () => (await snapshot()).calls.filter(call => call.command === "dsh_office_preview")
+const setOffice = async (kind, stage = "published") => {
+  await page.evaluate(async value => window.dshHostFixture.setOffice(value.kind, value.stage), { kind, stage })
+  await office().waitFor({ state: "attached" })
+  if (stage !== "prepared") await openHistory()
+  await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).waitFor()
+}
+const openOfficePreview = async () => {
+  await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).click()
+  await officePreview().locator("figcaption").waitFor()
+}
+const assertOfficeCaption = async () => {
+  const value = (await snapshot()).officeSnapshot
+  const caption = officePreview().locator("figcaption")
+  assert(value)
+  assert.equal(await caption.getByText(`Reviewed output · ${value.stage}`, { exact: true }).count(), 1)
+  assert.equal(await caption.getByText(value.sha256, { exact: true }).count(), 1)
+  assert.equal(await caption.getByText(value.destination, { exact: true }).count(), 1)
+  assert((await caption.innerText()).includes("Saved snapshot; the current file may differ."))
+  assert((await caption.innerText()).includes(value.mediaType))
+  assert((await caption.innerText()).includes(`${value.bytes.toLocaleString()} bytes`))
+}
+const awaitPreviewRequest = async (excluded = []) => {
+  await page.waitForFunction(previous => window.dshHostFixture.snapshot().pendingPreviews.some(request => !previous.includes(request.id)), excluded)
+  return (await snapshot()).pendingPreviews.filter(request => !excluded.includes(request.id)).at(-1).id
+}
+const resolvePreview = async id => {
+  await page.evaluate(value => window.dshHostFixture.resolvePreview(value), id)
+  await page.waitForFunction(value => !window.dshHostFixture.snapshot().pendingPreviews.some(request => request.id === value), id)
+}
+const awaitRevoked = async url => page.waitForFunction(value => window.dshHostFixture.snapshot().revokedUrls.includes(value), url)
+try {
+  await page.goto("http://127.0.0.1:1459/tests/fixtures/dsh-host-actions.html")
+  await panel.waitFor()
+  await red().waitFor()
+  assert.equal(await history.evaluate(element => element.open), false)
+  assert.deepEqual(await page.locator('.dsh-session-row[data-status="running"]').evaluateAll(rows => rows.map(row => row.getAttribute("aria-busy"))), ["true", "true"])
+  assert.deepEqual(await page.locator('.dsh-session-row[data-status="running"] .dsh-session-row-icon svg').evaluateAll(icons => icons.map(icon => getComputedStyle(icon).animationName)), ["none", "none"])
+  assert.equal(await page.locator(".dsh-transcript").count(), 1)
+  assert(await panel.evaluate(element => Boolean(element.compareDocumentPosition(document.querySelector(".dsh-transcript")) & Node.DOCUMENT_POSITION_FOLLOWING)))
+  assert(await panel.evaluate(element => Boolean(element.compareDocumentPosition(document.querySelector("#dsh-prompt")) & Node.DOCUMENT_POSITION_FOLLOWING)))
+  assert.equal(await red().getByRole("region", { name: "Proposed change for fs.delete", exact: true }).count(), 1)
+  assert((await red().innerText()).includes("C:/fixture/work/red.md"))
+  assert((await red().getByLabel("Proposed diff for fs.delete", { exact: true }).innerText()).includes("<script>window.untrustedAction=true</script>"))
+  assert((await red().getByLabel("Arguments for fs.delete", { exact: true }).innerText()).includes('"text": "Exact native arguments"'))
+  assert.equal(await page.evaluate(() => window.untrustedAction), undefined)
+  const activeBounds = await active.evaluate(element => ({ height: element.clientHeight, full: element.scrollHeight, overflow: getComputedStyle(element).overflowY }))
+  assert(activeBounds.height <= 520 && activeBounds.full > activeBounds.height && activeBounds.overflow === "auto", JSON.stringify(activeBounds))
+  await panel.screenshot({ path: `${output}/review-desktop.png` })
+  await page.screenshot({ path: `${output}/workspace-desktop.png` })
+  checks.push("Production HarnessPanel places complete escaped native plans, targets, arguments and bounded active reviews before its conversation/composer; saved history starts collapsed")
+
+  const input = red().getByRole("textbox", { name: "Type confirm for fs.delete", exact: true })
+  assert.equal(await confirm(red()).isDisabled(), true)
+  for (const value of ["yes", "CONFIRM", "Confirm"]) { await input.fill(value); assert.equal(await confirm(red()).isDisabled(), true) }
+  await input.fill("  confirm  ")
+  assert.equal(await confirm(red()).isEnabled(), true)
+  await confirm(red()).click()
+  await card("fs.delete", "Completed").waitFor()
+  assert.deepEqual((await lastCall("dsh_host_action_confirm")).args, { ...exactRuntime, actionId: "red", planId: "plan-red", explicitRed: true })
+  assert.equal(await history.evaluate(element => element.open), true)
+  assert((await card("fs.delete", "Completed").getByRole("region", { name: "Result for fs.delete", exact: true }).innerText()).includes("receipt-red"))
+  checks.push("Red review requires literal lowercase confirm, accepts surrounding whitespace, sends its exact native plan/runtime/owner with explicitRed true, and shows the returned completed result")
+
+  await confirm(amber()).click()
+  await card("fs.write", "Completed").waitFor()
+  assert.deepEqual((await lastCall("dsh_host_action_confirm")).args, { ...exactRuntime, actionId: "amber", planId: "plan-amber", explicitRed: false })
+  await cancel(card("research.search", "Running")).click()
+  await card("research.search", "Cancelled").waitFor()
+  assert.deepEqual((await lastCall("dsh_host_action_cancel")).args, { ...exactRuntime, actionId: "running" })
+  checks.push("Amber review sends explicitRed false for the exact native plan; cancellation sends the exact running action and shows its returned Cancelled record")
+
+  await reset()
+  await page.evaluate(() => window.dshHostFixture.rejectNext("Native policy rejected this exact change."))
+  await confirm(amber()).click()
+  await amber().getByRole("alert").filter({ hasText: "Native policy rejected this exact change." }).waitFor()
+  assert.equal(await card("fs.write", "Completed").count(), 0)
+  assert.equal(await confirm(amber()).isEnabled(), true)
+  checks.push("A native refusal remains an actual visible error, retains review, and never fabricates a completed result")
+
+  for (const operation of ["confirm", "cancel", "undo"]) {
+    await reset()
+    await page.evaluate(value => window.dshHostFixture.delayNext(value), operation)
+    if (operation === "confirm") await confirm(amber()).click()
+    else if (operation === "cancel") await cancel(red()).click()
+    else { await openHistory(); await card("fs.move", "Completed").getByRole("button", { name: "Undo this action", exact: true }).click() }
+    await page.waitForFunction(() => window.dshHostFixture.snapshot().pending)
+    await choose("Other work")
+    await card("clipboard.read", "Completed").waitFor({ state: "attached" })
+    await page.evaluate(() => window.dshHostFixture.resolve())
+    await page.waitForFunction(() => !window.dshHostFixture.snapshot().pending)
+    await page.waitForTimeout(150)
+    assert.equal(await history.evaluate(element => element.open), false)
+    assert.equal(await panel.getByRole("status").count(), 0)
+    assert.equal(await panel.getByRole("alert").count(), 0)
+    assert.equal(await panel.getByText("fs.write", { exact: true }).count(), 0)
+    await openHistory()
+    assert.equal(await card("clipboard.read", "Completed").count(), 1)
+    assert.equal(await panel.getByRole("button", { name: "Undo this action", exact: true }).count(), 0)
+  }
+  checks.push("Late confirm, cancel and undo responses after a session switch cannot open history, show success/error, or expose another session's actions")
+
+  await reset()
+  for (const mode of ["offline", "other"]) {
+    await page.evaluate(value => window.dshHostFixture.setMode(value), mode)
+    await page.waitForFunction(() => [...document.querySelectorAll('article[aria-label="fs.write · Needs review"] button')].some(button => button.textContent.includes("Confirm action") && button.disabled))
+    assert.equal(await confirm(amber()).isDisabled(), true)
+    assert.equal(await cancel(red()).isDisabled(), true)
+    assert.equal(await red().getByRole("textbox", { name: "Type confirm for fs.delete", exact: true }).isDisabled(), true)
+  }
+  await page.evaluate(() => window.dshHostFixture.setMode("offline"))
+  await openHistory()
+  const saved = card("fs.move", "Completed")
+  const undo = saved.getByRole("button", { name: "Undo this action", exact: true })
+  assert.equal(await undo.isEnabled(), true)
+  assert.equal(await card("office.export", "Failed").getByRole("button", { name: "Undo this action", exact: true }).count(), 0)
+  assert.equal(await card("saved.tool.0", "Completed").getByRole("button", { name: "Undo this action", exact: true }).count(), 0)
+  assert((await card("office.export", "Failed").getByRole("alert").innerText()).includes("Native read-back failed; the result is unverified."))
+  const historyBounds = await panel.getByRole("region", { name: "Saved action records", exact: true }).evaluate(element => ({ height: element.clientHeight, full: element.scrollHeight, overflow: getComputedStyle(element).overflowY }))
+  assert(historyBounds.height <= 520 && historyBounds.full > historyBounds.height && historyBounds.overflow === "auto", JSON.stringify(historyBounds))
+  await history.screenshot({ path: `${output}/history-desktop.png` })
+  await undo.click()
+  await saved.getByRole("status").filter({ hasText: "Restored the original item using receipt-exact-saved-action." }).waitFor()
+  assert.deepEqual((await lastCall("dsh_host_action_undo")).args, { ...exactOwner, actionId: "saved", receiptId: "receipt-exact-saved-action" })
+  assert.equal(await saved.getByRole("button", { name: "Undo this action", exact: true }).count(), 0)
+  checks.push("Offline and wrong-model runtimes disable review/cancel; saved completed actions retain exact-receipt offline undo, show the native confirmation and remove Undo after success; failed and receipt-less records never expose Undo")
+
+  await reset()
+  const beforeOffice = (await previewCalls()).length
+  await setOffice("text", "prepared")
+  await page.waitForTimeout(150)
+  assert.equal((await previewCalls()).length, beforeOffice, "Mounting a prepared Office action must not request output bytes")
+  assert.equal(await officePreview().locator("figure").count(), 0)
+  await openOfficePreview()
+  assert.deepEqual((await lastCall("dsh_office_preview")).args, { ...exactOwner, actionId: "office-HOST-action" })
+  assert.equal((await previewCalls()).length, beforeOffice + 1)
+  const textOutput = officePreview().getByLabel("Saved reviewed text output", { exact: true })
+  assert((await textOutput.innerText()).includes('<script>window.untrustedPreview=true</script>'))
+  assert((await textOutput.innerText()).includes('"Reviewed <b>literal</b> text",12'))
+  assert((await textOutput.innerText()).includes("مرحبا"))
+  assert.equal(await textOutput.locator("script,b,iframe").count(), 0)
+  assert.equal(await page.evaluate(() => window.untrustedPreview), undefined)
+  assert.equal(await officePreview().locator("object,img,a[download]").count(), 0)
+  await assertOfficeCaption()
+  await office().screenshot({ path: `${output}/office-preview-text-desktop.png` })
+  await officePreview().getByRole("button", { name: "Close preview", exact: true }).click()
+  assert.equal(await officePreview().locator("figure").count(), 0)
+  assert.equal((await previewCalls()).length, beforeOffice + 1, "Closing a preview must not fetch again")
+  checks.push("Office output is fetched only on explicit click using exactly session/project/HOST action ID; prepared CSV markup stays literal UTF-8 text, and the caption retains exact hash/stage/destination with saved-snapshot wording")
+
+  await setOffice("png")
+  const beforeImage = (await previewCalls()).length
+  await openOfficePreview()
+  const image = officePreview().getByRole("img", { name: "Saved reviewed Office output", exact: true })
+  await page.waitForFunction(() => { const value = document.querySelector('img[alt="Saved reviewed Office output"]'); return value instanceof HTMLImageElement && value.complete && value.naturalWidth === 96 })
+  const firstImageUrl = await image.getAttribute("src")
+  assert(firstImageUrl.startsWith("blob:"))
+  assert((await snapshot()).objectUrls.some(value => value.url === firstImageUrl && value.mediaType === "image/png"))
+  await assertOfficeCaption()
+  await office().screenshot({ path: `${output}/office-preview-png-desktop.png` })
+  await page.evaluate(() => window.dshHostFixture.delayNextPreview())
+  await officePreview().getByRole("button", { name: "Refresh saved preview", exact: true }).click()
+  const imageRefresh = await awaitPreviewRequest()
+  assert.equal(await image.getAttribute("src"), firstImageUrl, "Refresh must retain the existing saved preview while pending")
+  assert.equal((await previewCalls()).length, beforeImage + 2)
+  await resolvePreview(imageRefresh)
+  await page.waitForFunction(previous => { const value = document.querySelector('img[alt="Saved reviewed Office output"]'); return value instanceof HTMLImageElement && value.src !== previous && value.complete && value.naturalWidth === 96 }, firstImageUrl)
+  const refreshedImageUrl = await image.getAttribute("src")
+  await awaitRevoked(firstImageUrl)
+  assert.equal((await snapshot()).revokedUrls.includes(refreshedImageUrl), false)
+  await officePreview().getByRole("button", { name: "Close preview", exact: true }).click()
+  await awaitRevoked(refreshedImageUrl)
+  assert.equal(await officePreview().getByRole("img").count(), 0)
+  checks.push("PNG uses a decoded blob image; refresh retains the prior saved image until success, revokes its old object URL, and Close revokes the current URL without fetching or downloading")
+
+  await setOffice("pdf")
+  await openOfficePreview()
+  const pdf = officePreview().getByLabel("Saved reviewed PDF output", { exact: true })
+  assert.equal(await pdf.evaluate(element => element.tagName), "OBJECT")
+  assert.equal(await pdf.getAttribute("type"), "application/pdf")
+  const pdfUrl = await pdf.getAttribute("data")
+  assert(pdfUrl.startsWith("blob:"))
+  assert((await snapshot()).objectUrls.some(value => value.url === pdfUrl && value.mediaType === "application/pdf"))
+  assert.equal(await officePreview().locator("a[download]").count(), 0)
+  await assertOfficeCaption()
+  await office().screenshot({ path: `${output}/office-preview-pdf-desktop.png` })
+  await officePreview().getByRole("button", { name: "Close preview", exact: true }).click()
+  await awaitRevoked(pdfUrl)
+  checks.push("PDF uses an application/pdf object backed by its validated blob URL, retains exact snapshot evidence, exposes no download fallback, and releases the URL on Close")
+
+  await setOffice("binary", "undone")
+  const urlsBeforeBinary = (await snapshot()).objectUrls.length
+  await openOfficePreview()
+  assert((await officePreview().innerText()).includes("This Office format has no inline preview."))
+  assert.equal(await officePreview().locator("object,img,pre,a[download]").count(), 0)
+  assert.equal((await snapshot()).objectUrls.length, urlsBeforeBinary)
+  await assertOfficeCaption()
+  await office().screenshot({ path: `${output}/office-preview-binary-desktop.png` })
+  checks.push("Unsupported inline Office binary stays a clear message with exact undone snapshot metadata; it creates no executable content, object URL or download")
+
+  for (const failure of [null, "Old Office preview failed after its session was left."]) {
+    await setOffice("png")
+    const urlsBefore = (await snapshot()).objectUrls.length
+    await page.evaluate(message => window.dshHostFixture.delayNextPreview(message ?? undefined), failure)
+    await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).click()
+    const request = await awaitPreviewRequest()
+    await choose("Other work")
+    await choose("Project work")
+    await openHistory()
+    await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).waitFor()
+    await resolvePreview(request)
+    await page.waitForTimeout(150)
+    assert.equal(await officePreview().locator("figure").count(), 0)
+    assert.equal(await officePreview().getByRole("alert").count(), 0)
+    assert.equal((await snapshot()).objectUrls.length, urlsBefore)
+  }
+  checks.push("Late Office preview success and error after switching sessions away and back cannot revive an old preview, expose an old error, or allocate an object URL")
+
+  for (const identity of ["action", "plan", "runtime"]) {
+    await setOffice("png", "prepared")
+    const urlsBefore = (await snapshot()).objectUrls.length
+    await page.evaluate(() => window.dshHostFixture.delayNextPreview())
+    await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).click()
+    const request = await awaitPreviewRequest()
+    await page.evaluate(kind => window.dshHostFixture.changeOfficeIdentity(kind), identity)
+    await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).waitFor()
+    await resolvePreview(request)
+    await page.waitForTimeout(150)
+    assert.equal(await officePreview().locator("figure").count(), 0)
+    assert.equal(await officePreview().getByRole("alert").count(), 0)
+    assert.equal((await snapshot()).objectUrls.length, urlsBefore)
+    await openOfficePreview()
+    await officePreview().getByRole("img").waitFor()
+    const retainedUrl = await officePreview().getByRole("img").getAttribute("src")
+    const callsBeforeChange = (await previewCalls()).length
+    await page.evaluate(kind => window.dshHostFixture.changeOfficeIdentity(kind), identity)
+    await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).waitFor()
+    await awaitRevoked(retainedUrl)
+    assert.equal(await officePreview().locator("figure").count(), 0)
+    assert.equal((await previewCalls()).length, callsBeforeChange)
+  }
+  checks.push("Replacing the action, reviewed plan or owning runtime invalidates an in-flight Office preview before its late result can render, and clears/releases a retained preview without another fetch")
+
+  await setOffice("png")
+  await page.evaluate(() => window.dshHostFixture.delayNextPreview())
+  await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).click()
+  const olderPreview = await awaitPreviewRequest()
+  await officePreview().getByRole("button", { name: "Close preview", exact: true }).click()
+  await page.evaluate(() => window.dshHostFixture.delayNextPreview())
+  await officePreview().getByRole("button", { name: "Preview reviewed output", exact: true }).click()
+  const newerPreview = await awaitPreviewRequest([olderPreview])
+  assert.notEqual(newerPreview, olderPreview)
+  await resolvePreview(newerPreview)
+  await officePreview().getByRole("img").waitFor()
+  const newestUrl = await officePreview().getByRole("img").getAttribute("src")
+  const createdBeforeOldSettles = (await snapshot()).objectUrls.length
+  await resolvePreview(olderPreview)
+  await page.waitForTimeout(150)
+  assert.equal(await officePreview().getByRole("img").getAttribute("src"), newestUrl)
+  assert.equal((await snapshot()).objectUrls.length, createdBeforeOldSettles)
+  await choose("Other work")
+  await awaitRevoked(newestUrl)
+  await choose("Project work")
+  await openHistory()
+  checks.push("Closing a pending preview permits a new explicit request; resolving the older response last cannot replace the newer image, and leaving its session releases the retained object URL")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const kind of ["text", "png", "pdf", "binary"]) {
+    await setOffice(kind, kind === "binary" ? "undone" : "published")
+    await openOfficePreview()
+    await assertOfficeCaption()
+    const dimensions = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }))
+    assert(dimensions.scroll <= dimensions.width, `390px ${kind} preview overflows: ${JSON.stringify(dimensions)}`)
+    const box = await officePreview().boundingBox()
+    assert(box && box.x >= 0 && box.x + box.width <= 390, `390px ${kind} preview bounds: ${JSON.stringify(box)}`)
+    await office().screenshot({ path: `${output}/office-preview-${kind}-narrow.png` })
+    await officePreview().getByRole("button", { name: "Close preview", exact: true }).click()
+  }
+  checks.push("At 390px, text/PNG/PDF/binary previews and their full SHA-256 and long destination captions fit without document or preview horizontal overflow")
+
+  await page.setViewportSize({ width: 1440, height: 1100 })
+  await reset()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await panel.scrollIntoViewIfNeeded()
+  const narrow = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }))
+  assert(narrow.scroll <= narrow.width, `390px layout overflows: ${JSON.stringify(narrow)}`)
+  const bounds = await panel.boundingBox()
+  assert(bounds.x >= 0 && bounds.x + bounds.width <= 390, JSON.stringify(bounds))
+  await page.screenshot({ path: `${output}/workspace-narrow-review.png` })
+  await red().getByLabel("Proposed diff for fs.delete", { exact: true }).focus()
+  assert.equal(await red().getByLabel("Proposed diff for fs.delete", { exact: true }).evaluate(element => document.activeElement === element), true)
+  await red().getByRole("textbox", { name: "Type confirm for fs.delete", exact: true }).fill("confirm")
+  await confirm(red()).click({ trial: true })
+  await panel.screenshot({ path: `${output}/review-narrow.png` })
+  await openHistory()
+  await history.screenshot({ path: `${output}/history-narrow.png` })
+  await page.locator("#dsh-prompt").click()
+  assert.equal(await page.locator("#dsh-prompt").evaluate(element => document.activeElement === element), true)
+  await page.screenshot({ path: `${output}/workspace-narrow-composer.png` })
+  checks.push("390px workspace and review card fit without horizontal overflow; diffs take keyboard focus, confirmation remains actionable, saved history scrolls, and the composer stays reachable")
+
+  const state = await snapshot()
+  const forbidden = state.calls.filter(call => /dsh_session_(prompt|resume|wait|start)|dsh_(start|runtime_install)|capture_webpage/.test(call.command))
+  assert.deepEqual(forbidden, [], "Reading or reviewing actions must not automatically start a runtime or prompt")
+  assert.deepEqual(state.unexpected, [])
+  assert.deepEqual(externalRequests, [])
+  assert.deepEqual(downloads, [])
+  assert.deepEqual(errors, [])
+  checks.push("No automatic prompts or runtime starts, unexpected IPC, downloads, external requests or page errors")
+  const report = { checks, errors, externalRequests, browserInternalRequests, downloads, scope: "Compiled production HarnessPanel and actual frontend stores/query cache with synthetic owned native IPC; Chromium's bundled PDF viewer resources are recorded separately from external traffic. Actual native execution and final production build are outside this fixture and tracked by parent" }
+  await writeFile(`${output}/verification.json`, JSON.stringify(report, null, 2))
+  console.log(JSON.stringify(report, null, 2))
+} catch (error) {
+  await page.screenshot({ path: `${output}/failure.png`, fullPage: true })
+  await writeFile(`${output}/failure.json`, JSON.stringify({ checks, errors, externalRequests, browserInternalRequests, downloads, fixture: await snapshot().catch(() => null), failure: String(error) }, null, 2))
+  throw error
+} finally {
+  await browser.close()
+  await new Promise(resolveClose => server.httpServer.close(resolveClose))
+}

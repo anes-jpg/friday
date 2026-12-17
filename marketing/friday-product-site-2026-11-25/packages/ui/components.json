@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "base-lyra",
+  "rsc": true,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/styles/globals.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "aliases": {
+    "components": "@friday-product-site-2026-11-25/ui/components",
+    "utils": "@friday-product-site-2026-11-25/ui/lib/utils",
+    "hooks": "@friday-product-site-2026-11-25/ui/hooks",
+    "lib": "@friday-product-site-2026-11-25/ui/lib",
+    "ui": "@friday-product-site-2026-11-25/ui/components"
+  },
+  "menuColor": "default",
+  "menuAccent": "subtle",
+  "registries": {}
+}

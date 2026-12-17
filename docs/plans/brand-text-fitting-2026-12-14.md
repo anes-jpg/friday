@@ -1,0 +1,25 @@
+# Truthful BrandKit text fitting — 14 December 2026
+
+Goal: show the actual fitted type size and flag severe automatic shrinking without modifying artwork, truncating copy or claiming destination-size legibility. Continue the credible-release / BrandKit goal; preserve the verified HQ replacement and inherited worktree.
+
+1. Capture current sources and reproduce the 2000-character `01 / Ink` edit (13px template size versus 0.61px emitted size) with failing tests.
+2. Carry a structured render result into selectable canvas descriptors: emitted font size, line count, conservative line-box height, available height and the existing height-fit policy result. Keep nominal font size and generated SVG bytes unchanged. Empty text has no measurement.
+3. Add a nonblocking typography-fitting review across scenes, logos and actual mockup face addresses. Warn below 50% of nominal size or if the existing height policy is still exceeded; report missing measurements as unmeasured. Exclude hidden and blank text. Outer user scaling does not change base fitting.
+4. Extend the existing selected properties row with the rendered / template size and explicit outer scale. Keep its current controls and reset paths. Verify at desktop and narrow widths.
+5. Check focused regressions, classic exact SVG and legacy descriptor hashes, actual browser edits/reset and downloaded SVG/PNG/ZIP/report. Run typecheck/build after stable changes, independently review, then update continuity with measured limits.
+
+Risks: renderer changes could alter Unicode/RTL or classic export bytes; descriptors could invalidate historical hashes; mockup face addresses differ from face names. Historical fixture hashes will not be regenerated: strip only the new derived `textFit` field for legacy descriptor hashing, retain exact SVG/geometry/ID coverage, and separately assert new metrics against emitted SVG.
+
+The height diagnostic uses the renderer's existing conservative policy (`lineCount × raw fitted size × 1.3`). It does not measure glyph ink, inner masks, physical print size or legibility. The 50% review threshold is a relative shrinking heuristic, not an absolute minimum-size rule. Nested atomic artwork is not parsed for internal text.
+
+Component sources searched: 21st `canvas text properties` returned decorative canvas text effects; Watermelon `editor text properties` returned textarea variants. Neither provides fitted-type diagnostics. Reuse the local properties row and preflight report; no component/dependency installation. Existing React APIs and rendering path suffice. Requested design MCPs were configured in earlier work but are not callable in this session.
+
+Verification completed in `scratch/brand-text-fitting-2026-12-14/final-verification.json` and `D:/friday-brand-text-fitting-2026-12-14/report.json`. No native release acceptance is established by browser fixtures.
+
+Outcome: all five steps complete. Renderer metadata is derived before user outer scale; SVG bytes and source text are unchanged. Export deep-copies nested fit objects for scenes, logos and mockup faces before asynchronous rendering. Control-only/blank/hidden exclusions use the renderer's effective empty-content rule. Existing UI and report expose a nonblocking relative review, consistently in canvas units.
+
+Fresh checks: **164 focused + 91 adjacent = 255 passing tests across seven suites**, including31 new fitting cases and an actual deferred-photo decode mutation regression. The first run contained two unmatched test filters, then the two correct adjacent filenames were run separately; no missing suite is counted as passed. Typecheck exits0. Final build exits0,3,225 modules,Vite1m20s, existing mixed-import/>800kB warnings. UI check has no findings; syntax and four before-snapshot production diff whitespace checks pass. Historical fixture hashes are unchanged. Nine verification hashes have zero build/browser drift; six HQ hashes match their prior baseline.
+
+Browser:34 checks,11 captures,3 actual downloads and1 extracted offline report. Live/downloaded/ZIP SVG match; PNG1200×1800 has zero differing pixels. The exact2000-character exported edit and nominal13/fitted0.61/20lines match recipe, descriptors and report; independent saved-file review passes14 checks. App and offline report have no page/console errors, and context observes no external HTTP requests. Root inspected desktop/narrow editor, offline warning and mockup properties. Initial verifier failure was an overstrict HTML expectation for edited copy where stable original element labels intentionally remain; attempt-v1 is preserved and final passes. Owned port1482 is stopped with no listener.
+
+Prior red evidence: the earlier agent's tool transcript reports28/28 expected missing-metadata/check failures; no red log was saved. Current31-case green and adjacent logs are saved; do not invent a red artifact. Browser persistence/clipboard are mocked, Studio-scoped dark palette persists under root light setting, and the review does not measure glyph ink, inner clipping, physical size or destination legibility. Native release/installation/hardware gates remain open.

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
+import { useActiveTabStrip } from "./useActiveTabStrip"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { Pin, X, ArrowLeftRight, Download, Paperclip, Save, RotateCcw, Maximize2 } from "lucide-react"
@@ -122,7 +123,7 @@ export function DocumentView({ document }: { document: WorkbenchDocument }) {
   const changeMode = (next: string) => { selectionDraft.current.text = ""; setSelection(""); setSourceNotice(""); setMode(next) }
   const showSource = useCallback((reason: string) => { selectionDraft.current.text = ""; setSelection(""); setSourceNotice(reason); setMode("source") }, [])
   const editablePreview = ["markdown", "openui", "data"].includes(document.kind)
-  return <div className="wb-document" onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === "s") { event.preventDefault(); void save() } }}>
+  return <div className="wb-document" data-friday-context-kind="document" data-friday-context-name={document.title} data-friday-context-path={document.path} data-friday-context-project-id={document.projectId} data-friday-context-document-id={document.id} data-friday-context-document-kind={document.kind} data-friday-context-pinned={document.pinned} onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key === "s") { event.preventDefault(); void save() } }}>
     <div className="wb-file-actions">
       <span title={document.path}>{document.path || "Imported document"}{dirty ? " · Unsaved draft" : ""}</span>
       {editablePreview && <Tabs value={mode} onValueChange={changeMode}><TabsList aria-label="Document view">{document.kind === "markdown" && <TabsTrigger value="document">Document</TabsTrigger>}<TabsTrigger value="preview">Preview</TabsTrigger><TabsTrigger value="source">Source</TabsTrigger></TabsList></Tabs>}
@@ -139,23 +140,37 @@ export function DocumentView({ document }: { document: WorkbenchDocument }) {
   </div>
 }
 
-export function FilePane({ pane, children }: { pane: "main" | "side"; children?: React.ReactNode }) {
+export function FilePane({ pane, children, overview = false }: { pane: "main" | "side"; children?: React.ReactNode; overview?: boolean }) {
   const documents = useWorkbench(s => s.documents)
   const selectedId = useWorkbench(s => pane === "main" ? s.mainId : s.sideId)
   const [closing, setClosing] = useState<string | null>(null)
   const [dropError, setDropError] = useState("")
   const files = documents.filter(d => d.pane === pane).sort((a, b) => Number(b.pinned) - Number(a.pinned))
-  const selected = files.find(d => d.id === selectedId)
+  useEffect(() => {
+    const requestClose = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail
+      if (typeof detail !== "object" || detail === null) return
+      const documentId = (detail as Record<string, unknown>).documentId
+      if (typeof documentId !== "string") return
+      const current = useWorkbench.getState().documents.find(document => document.id === documentId)
+      if (!current || current.pane !== pane) return
+      if (!useWorkbench.getState().close(documentId)) setClosing(documentId)
+    }
+    window.addEventListener("friday:close-workbench-tab", requestClose)
+    return () => window.removeEventListener("friday:close-workbench-tab", requestClose)
+  }, [pane])
+  const selected = overview ? undefined : files.find(d => d.id === selectedId)
+  const tabs = useActiveTabStrip<HTMLDivElement>(overview || !files.length ? undefined : selected?.id ?? null)
   return <section className="wb-file-pane" data-workbench-pane={pane} aria-label={`${pane === "main" ? "Main" : "Split"} file pane`} onDragOver={event => { event.preventDefault() }} onDrop={event => {
     event.preventDefault(); event.stopPropagation()
     const tabId = event.dataTransfer.getData("application/friday-tab")
     if (tabId) { useWorkbench.getState().move(tabId, pane); return }
     void (async () => { try { for (const file of Array.from(event.dataTransfer.files)) await openBrowserFile(file, pane) } catch (failure) { setDropError(String(failure)) } })()
   }}>
-    {files.length > 0 && <div className="wb-file-tabs" role="tablist" aria-label={`${pane} files`}>
+    {!overview && files.length > 0 && <div ref={tabs} className="wb-file-tabs" role="tablist" aria-label={`${pane} files`}>
       <button type="button" aria-label={`Maximize ${pane} pane`} onClick={() => useWorkbench.getState().configure({ maximized: useWorkbench.getState().layout.maximized === pane ? "none" : pane })}><Maximize2 size={12} /></button>
       {pane === "main" && <button type="button" role="tab" aria-selected={!selected} onClick={() => useWorkbench.getState().select("main", null)}>Workspace</button>}
-      {files.map(file => <div className="wb-tab" key={file.id} draggable onDragStart={event => event.dataTransfer.setData("application/friday-tab", file.id)}>
+      {files.map(file => <div className="wb-tab" key={file.id} draggable data-friday-context-kind="document" data-friday-context-name={file.title} data-friday-context-path={file.path} data-friday-context-project-id={file.projectId} data-friday-context-document-id={file.id} data-friday-context-document-kind={file.kind} data-friday-context-pinned={file.pinned} onDragStart={event => event.dataTransfer.setData("application/friday-tab", file.id)}>
         <button type="button" role="tab" aria-selected={selectedId === file.id} onClick={() => useWorkbench.getState().select(pane, file.id)} title={file.path || file.title}>{file.pinned && <Pin size={12} />}{file.title}{file.content !== file.saved && " •"}</button>
         <button type="button" title={file.pinned ? "Unpin tab" : "Pin tab"} aria-label={`${file.pinned ? "Unpin" : "Pin"} ${file.title}`} onClick={() => useWorkbench.getState().update(file.id, { pinned: !file.pinned })}><Pin size={12} /></button>
         <button type="button" title="Move to other pane" aria-label={`Move ${file.title} to other pane`} onClick={() => useWorkbench.getState().move(file.id, pane === "main" ? "side" : "main")}><ArrowLeftRight size={12} /></button>

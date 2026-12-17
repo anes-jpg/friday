@@ -322,7 +322,7 @@ impl PhraseBank {
                         break;
                     }
                 }
-                
+
                 if is_empty {
                     break;
                 }

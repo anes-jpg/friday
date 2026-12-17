@@ -152,7 +152,7 @@ export const MemoryPanel: React.FC<MemoryPanelProps> = ({
                 key={fact.id}
                 onClick={() => setSelectedFactId(fact.id)}
                 className={cn(
-                  "p-3 rounded-lg border transition-all cursor-pointer select-none",
+                  "p-3 rounded-lg border transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer select-none",
                   isSelected
                     ? "bg-surface border-signal/50 shadow-sm"
                     : "bg-surface/50 border-line hover:border-line-strong hover:bg-surface"

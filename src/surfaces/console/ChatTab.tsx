@@ -8,19 +8,25 @@ import { VoiceContract } from "@/components/voice/VoiceContract"
 import { Button } from "@/components/ui/button"
 import { FridayComposer } from "@/components/chat/FridayComposer"
 import { slashCommands, exactSlash, pluginRequest, type SlashCommand } from "@/lib/slash-commands"
-import { useCreative } from "@/lib/creative/store"
 import { useChatDraft } from "@/lib/chat-draft"
+import { OpenMotionChat } from "@/components/creative/OpenMotionChat"
+import { openMotionChatCommand, type CreativeChatBrief } from "@/lib/creative-chat-contract"
+import { parseChatArtifactSlash, resolveChatArtifactCommandDraft, stageChatCommandArtifact, stageChatReplyArtifact } from "@/lib/chat-artifacts"
+import { ChatArtifactShelf } from "@/components/chat/ChatArtifactShelf"
+import { ChatReplyActions } from "@/components/chat/ChatReplyActions"
+import { ChatWorkSteps } from "@/components/chat/ChatWorkSteps"
+import { fromPendingPlan } from "@/lib/chat-work-steps"
 export { FridayComposer } from "@/components/chat/FridayComposer"
 import {
   ArrowUpRight, FolderKanban, Bot, Sparkles, Terminal, Code2,
-  Check, ShieldAlert, Layers, FileText, X,
+  Check, ShieldAlert, FileText, X, Film,
   PanelLeft, Plus, Pencil, Trash2, ChevronDown, Wrench,
   Compass, Calculator, BarChart3, Cpu, Sliders, BookOpen, ShieldCheck, Eye,
 } from "lucide-react"
 import { cn, ms } from "@/lib/utils"
 import ReactMarkdown from "react-markdown"
 import { openSavedSource, openWorkRecord } from "@/lib/work-navigation"
-import { useProjects } from "@/lib/projects"
+import { workspaceAction } from "@/lib/workspace-actions"
 import remarkGfm from "remark-gfm"
 import { chatApprovalDisplay, isCurrentWebsiteApproval, isToolArgumentPreview, websiteActionForMessage, websiteActionPlan } from "@/lib/chat-approval"
 import { useWebsiteActions, type WebsiteAction } from "@/lib/website-actions"
@@ -92,46 +98,8 @@ export function InteractivePlanCard({ plan, onConfirm, onCancel, busy = false }:
         </div>
       </header>
 
-      {/* Steps List */}
-      <div className="space-y-1.5 rounded-2xl bg-[hsl(var(--surface))] border border-[hsl(var(--line))] p-3">
-        <div className="text-[10px] font-mono uppercase tracking-wider text-[hsl(var(--muted))] mb-1.5 flex items-center gap-1.5">
-          <Layers className="size-3" />
-          <span>What will happen</span>
-        </div>
-        <div className="space-y-2">
-          {plan.steps.map((step, idx) => {
-            const stepTier = String(step.tier).toLowerCase()
-            const tierDotColor =
-              stepTier === "red"
-                ? "bg-[hsl(var(--danger))]"
-                : stepTier === "amber"
-                ? "bg-[hsl(var(--warning))]"
-                : "bg-[hsl(var(--success))]"
-
-            return (
-              <div
-                key={idx}
-                className="flex items-start gap-2.5 text-xs text-[hsl(var(--ink))]"
-              >
-                <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
-                  <span className="font-mono text-[10px] text-[hsl(var(--muted))]">
-                    {idx + 1}.
-                  </span>
-                  <span className={`size-1.5 rounded-full ${tierDotColor}`} />
-                </div>
-                <div className="min-w-0 flex-1 text-sm leading-relaxed break-words">
-                  {step.description}
-                </div>
-                {step.completed && (
-                  <span className="text-[10px] text-[hsl(var(--success))] font-mono shrink-0">
-                    Done
-                  </span>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </div>
+      <ChatWorkSteps title="Action steps" compact steps={fromPendingPlan(plan)} awaitingReview={plan.status === "awaiting_confirm"}
+        description={plan.status === "awaiting_confirm" ? "Review these steps before approving. Waiting steps have not run." : undefined} />
 
       {/* Diff preview if present */}
       {plan.diff && (isToolArgumentPreview(plan.diff) ? <details className="text-xs text-[hsl(var(--muted))]">
@@ -415,6 +383,10 @@ export const ChatTab: React.FC = () => {
   const websiteActions = useWebsiteActions(state => state.actions)
 
   const [inputText, setInputText] = useChatDraft(activeThread?.id)
+  const [motionRequest, setMotionRequest] = useState<CreativeChatBrief>()
+  const [motionToolThreadId, setMotionToolThreadId] = useState<string>()
+  const motionToolSelected = Boolean(activeThread && motionToolThreadId === activeThread.id)
+  const [commandError, setCommandError] = useState("")
   const extensionPackages=useExtensions(s=>s.packages)
   const commands=useMemo(()=>slashCommands(extensionPackages),[extensionPackages])
   const [expandedMode, setExpandedMode] = useState(false)
@@ -429,6 +401,10 @@ export const ChatTab: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const smoothScrollRef = useRef<SmoothScrollHandle>(null)
   const followLatestRef = useRef(true)
+
+  useEffect(() => {
+    setMotionToolThreadId(current => current === activeThread?.id ? current : undefined)
+  }, [activeThread?.id])
 
   useEffect(() => {
     hydrateThreadsFromBackend()
@@ -502,32 +478,60 @@ export const ChatTab: React.FC = () => {
     setIsEditingTitle(false)
   }
 
+  const openMotionBrief = (text = "", sourceMessageId?: string) => {
+    const conversationId = activeThread?.id || createThread()
+    setMotionRequest({ id: crypto.randomUUID(), conversationId, text, sourceMessageId })
+  }
+
   const handleSend = () => {
     if (!inputText.trim()) return
+    setCommandError("")
+    const motionBrief = openMotionChatCommand(inputText)
+    if (motionBrief !== null) {
+      openMotionBrief(motionBrief); setInputText(""); return
+    }
+    try {
+      const artifact = parseChatArtifactSlash(inputText, commands)
+      if (artifact) { stageChatCommandArtifact({ kind: "chat", id: activeThread?.id || createThread() }, artifact.command, artifact.brief); setMotionToolThreadId(undefined); setInputText(""); return }
+    } catch (failure) { setCommandError(failure instanceof Error ? failure.message : String(failure)); return }
     const command=exactSlash(commands,inputText)
     if(command){void handleCommand(command);return}
+    if (motionToolSelected) {
+      openMotionBrief(inputText.trim()); setInputText(""); return
+    }
     void sendChatMessage(inputText, expandedMode, { projectId: useDailyWork.getState().contextProjectId }).catch(error => setInputText(String(error)))
     setInputText("")
   }
 
-  const handleCommand=async(command:SlashCommand)=>{
+  const handleCommand=async(command:SlashCommand, selectedFromPicker = false)=>{
     try {
+      setCommandError("")
       const action=command.action
-      if(action.kind === "editor"){
-        const store=useCreative.getState();if(!store.ready)await store.hydrate()
-        if(!useCreative.getState().ready)throw new Error(useCreative.getState().error || "Creative storage is unavailable")
-        if(!useCreative.getState().document)useCreative.getState().create()
-        useCreative.setState({view:action.view});setInputText("");useFriday.getState().setTab("studio")
-      } else if(action.kind === "navigate"){setInputText("");useFriday.getState().setTab(action.tab)}
-      else if(action.kind === "work"){setInputText("");openWorkRecord(useProjects.getState().activeId || "", action.view)}
-      else if(action.kind === "service"){sessionStorage.setItem("friday-service-workflow",action.workflow);setInputText("");openWorkRecord(useProjects.getState().activeId || "","services")}
+      if (action.kind !== "openmotion") setMotionToolThreadId(undefined)
+      if(action.kind === "editor" || action.kind === "work" || action.kind === "service" || action.kind === "artifact"){
+        const selection = resolveChatArtifactCommandDraft(inputText, selectedFromPicker)
+        stageChatCommandArtifact({ kind: "chat", id: activeThread?.id || createThread() }, command, selection.brief); setInputText(selection.nextDraft)
+      } else if(action.kind === "openmotion"){
+        setMotionToolThreadId(activeThread?.id || createThread())
+        // Choosing from the slash button may accompany an existing draft.
+        // Only the picker query itself is consumed; the brief stays editable.
+        if (/^\/[a-z0-9/-]*$/i.test(inputText.trim())) setInputText("")
+        composerTextareaRef.current?.focus()
+      }
+      else if(action.kind === "workspace"){
+        const target = workspaceAction(action.actionId)
+        if (!target || target.scope !== "global" || target.entry !== "navigate") throw new Error("This workspace action is no longer available.")
+        openWorkRecord("", target.view)
+        setInputText(resolveChatArtifactCommandDraft(inputText, selectedFromPicker).nextDraft)
+      }
+      else if(action.kind === "navigate"){setInputText("");useFriday.getState().setTab(action.tab)}
       else if(action.kind === "new"){setInputText("");handleNewChat()}
       else if(action.kind === "help")setInputText(commands.map(c=>`${c.name} — ${c.description}`).join("\n"))
       else {
         const request=pluginRequest(command,useExtensions.getState().packages)
         setInputText("");await sendChatMessage(request.text,expandedMode,{projectId:useDailyWork.getState().contextProjectId,toolCall:request.toolCall})
       }
-    }catch(error){setInputText(String(error))}
+    }catch(error){setCommandError(error instanceof Error ? error.message : String(error))}
   }
 
   const handleVoiceToggle = () => {
@@ -682,7 +686,7 @@ export const ChatTab: React.FC = () => {
                         />
                       )
                     })()}
-                    {!messageDisplay.plan && <AnswerActions message={msg} threadId={activeThread?.id || ""} />}
+                    {!messageDisplay.plan && <AnswerActions message={msg} threadId={activeThread?.id || ""}><ChatReplyActions videoDisabled={!isDesktop} onMakeVideo={() => openMotionBrief([messageDisplay.sayText, messageDisplay.showContent].filter(Boolean).join("\n\n"), msg.id)} onKeepArtifact={() => { try { if (activeThread) stageChatReplyArtifact({ kind: "chat", id: activeThread.id }, [messageDisplay.sayText, messageDisplay.showContent].filter(Boolean).join("\n\n"), msg.id) } catch (failure) { setCommandError(failure instanceof Error ? failure.message : String(failure)) } }} /></AnswerActions>}
                   </div>
                 )}
               </article>
@@ -716,6 +720,13 @@ export const ChatTab: React.FC = () => {
           )}
 
           <VoiceContract />
+          {commandError && <p className="text-sm" role="alert">{commandError}</p>}
+          {activeThread && <ChatArtifactShelf conversation={{ kind: "chat", id: activeThread.id }} />}
+          {activeThread && <OpenMotionChat key={`motion:${activeThread.id}`} conversation={{ kind: "chat", id: activeThread.id }} request={motionRequest?.conversationId === activeThread.id ? motionRequest : undefined} onUseContext={text => {
+            if (useFriday.getState().activeThreadId !== activeThread.id) return false
+            setMotionToolThreadId(undefined)
+            setInputText([inputText.trim(), text].filter(Boolean).join("\n\n")); composerTextareaRef.current?.focus(); return true
+          }} />}
           <ChatWorkingStatus threadId={activeThread?.id} />
           <div ref={messagesEndRef} />
         </div>
@@ -730,13 +741,14 @@ export const ChatTab: React.FC = () => {
       }}>
         <div className="mx-auto max-w-[880px] w-full">
           <FridayComposer
-            context={<><SourceChips /><SkillContextTray /></>}
+            context={<><SourceChips /><SkillContextTray />{motionToolSelected && <div className="composer-tool-context" role="group" aria-label="Selected chat tool"><span><Film size={14} aria-hidden="true" />OpenMotion</span><Button type="button" size="icon-sm" variant="ghost" aria-label="Remove OpenMotion tag" onClick={() => { setMotionToolThreadId(undefined); composerTextareaRef.current?.focus() }}><X size={14} aria-hidden="true" /></Button></div>}</>}
+            placeholder={motionToolSelected ? "Describe your video, then send to OpenMotion…" : undefined}
             onAttach={() => useDailyWork.getState().openCapture()}
             textareaRef={composerTextareaRef}
             value={inputText}
             onValueChange={setInputText}
             commands={commands}
-            onCommand={command=>void handleCommand(command)}
+            onCommand={command=>void handleCommand(command, true)}
             onSubmit={handleSend}
             onVoice={handleVoiceToggle}
             onStop={() => void cancelActiveExecution()}

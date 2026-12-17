@@ -111,7 +111,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         <div
           aria-live="polite"
           className={cn(
-            "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium tracking-tight transition-all duration-150",
+            "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[11px] font-medium tracking-tight transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
             tone.badgeClass
           )}
         >

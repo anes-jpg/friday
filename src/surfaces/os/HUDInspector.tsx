@@ -147,7 +147,7 @@ export const HUDInspector: React.FC<HUDInspectorProps> = ({
                 y="0"
                 width={`${Math.min(100, Math.max(2, cpuPercent))}%`}
                 height="100%"
-                className="fill-white/70 transition-all duration-300"
+                className="fill-white/70"
               />
             </svg>
           </div>
@@ -166,7 +166,7 @@ export const HUDInspector: React.FC<HUDInspectorProps> = ({
                 y="0"
                 width={`${ramPercent}%`}
                 height="100%"
-                className="fill-white/50 transition-all duration-300"
+                className="fill-white/50"
               />
             </svg>
           </div>
@@ -222,7 +222,7 @@ export const HUDInspector: React.FC<HUDInspectorProps> = ({
                   y="0"
                   width={`${vramPercent}%`}
                   height="100%"
-                  className="fill-white/40 transition-all duration-300"
+                  className="fill-white/40"
                 />
               </svg>
             </div>

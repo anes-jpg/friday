@@ -62,7 +62,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       {progress !== undefined && (
         <div className="mt-2.5 h-1 w-full rounded-full bg-[var(--color-plate)] overflow-hidden">
           <div
-            className="h-full bg-[var(--color-acid)] rounded-full transition-all duration-300"
+            className="h-full bg-[var(--color-acid)] rounded-full"
             style={{ width: `${Math.min(Math.max(progress, 0), 100)}%` }}
           />
         </div>

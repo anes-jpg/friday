@@ -3,18 +3,18 @@ mod oauth;
 #[cfg(test)]
 pub(crate) mod tests;
 mod transport;
-use crate::memory::db::Database;
+use crate::{dsh_host_actions::foreground::ForegroundWork, memory::db::Database};
 pub use commands::*;
 pub use oauth::*;
 use pmcp::shared::streamable_http::{
     StreamableHttpTransport, StreamableHttpTransportConfigBuilder,
 };
-use pmcp::{Client, ClientCapabilities};
+use pmcp::{ClientBuilder, ClientCapabilities};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
-    sync::{Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 use tokio::sync::{mpsc, oneshot};
@@ -105,10 +105,20 @@ impl Operation {
 struct RequestFailure {
     message: String,
     disconnect: bool,
+    confirmed_terminal: bool,
 }
 impl RequestFailure {
     fn fatal(message: impl Into<String>) -> Self {
-        Self { message: message.into(), disconnect: true }
+        Self {
+            message: message.into(),
+            disconnect: true,
+            confirmed_terminal: false,
+        }
+    }
+
+    fn confirmed(mut self) -> Self {
+        self.confirmed_terminal = true;
+        self
     }
 }
 fn interrupted_request(kind: RequestKind) -> &'static str {
@@ -134,6 +144,7 @@ fn request_failure(kind: RequestKind, error: &pmcp::Error) -> RequestFailure {
             return RequestFailure {
                 message: format!("{description} (MCP code {}). It was not retried.", code.0),
                 disconnect: false,
+                confirmed_terminal: false,
             };
         }
     }
@@ -142,6 +153,134 @@ fn request_failure(kind: RequestKind, error: &pmcp::Error) -> RequestFailure {
 struct Job {
     operation: Operation,
     reply: oneshot::Sender<Result<Value, String>>,
+    foreground: Option<ForegroundWork>,
+}
+
+#[derive(Default)]
+struct ResponseIdentity {
+    request_id: Option<pmcp::types::RequestId>,
+    error_response: bool,
+}
+
+// pmcp::Error::parse is itself a Protocol error. Record a matched wire error
+// response separately so local decoding/transport failures cannot prove join.
+#[derive(Default)]
+struct ResponseEvidence(Mutex<ResponseIdentity>);
+
+impl ResponseEvidence {
+    fn reset(&self) -> Result<(), String> {
+        *self.0.lock().map_err(|error| error.to_string())? = ResponseIdentity::default();
+        Ok(())
+    }
+
+    fn confirmed_error(&self) -> bool {
+        self.0.lock().is_ok_and(|state| state.error_response)
+    }
+}
+
+#[pmcp::async_trait]
+impl pmcp::shared::AdvancedMiddleware for ResponseEvidence {
+    async fn on_request_with_context(
+        &self,
+        request: &mut pmcp::types::JSONRPCRequest,
+        _context: &pmcp::shared::MiddlewareContext,
+    ) -> pmcp::Result<()> {
+        let mut state = self
+            .0
+            .lock()
+            .map_err(|_| pmcp::Error::Internal("MCP response ownership unavailable".into()))?;
+        state.request_id = Some(request.id.clone());
+        state.error_response = false;
+        Ok(())
+    }
+
+    async fn on_response_with_context(
+        &self,
+        response: &mut pmcp::types::JSONRPCResponse,
+        _context: &pmcp::shared::MiddlewareContext,
+    ) -> pmcp::Result<()> {
+        let mut state = self
+            .0
+            .lock()
+            .map_err(|_| pmcp::Error::Internal("MCP response ownership unavailable".into()))?;
+        if state.request_id.as_ref() == Some(&response.id) {
+            state.error_response = matches!(
+                response.payload,
+                pmcp::types::jsonrpc::ResponsePayload::Error(_)
+            );
+        }
+        Ok(())
+    }
+}
+
+enum RequestWait {
+    Completed(Result<Value, RequestFailure>),
+    CallerClosed,
+    Deadline,
+}
+
+async fn wait_request(
+    request: impl std::future::Future<Output = Result<Value, RequestFailure>>,
+    mut reply: oneshot::Sender<Result<Value, String>>,
+    foreground: Option<ForegroundWork>,
+    kind: RequestKind,
+    caller_limit: Duration,
+) -> Result<(), String> {
+    tokio::pin!(request);
+    let wait = tokio::select! {
+        biased;
+        result = &mut request => RequestWait::Completed(result),
+        _ = reply.closed() => RequestWait::CallerClosed,
+        _ = tokio::time::sleep(caller_limit) => RequestWait::Deadline,
+    };
+    let (result, reply) = match wait {
+        RequestWait::Completed(result) => (result, Some(reply)),
+        RequestWait::CallerClosed if foreground.is_some() => (request.await, None),
+        RequestWait::Deadline if foreground.is_some() => {
+            let _ = reply.send(Err("MCP request is still running. Outcome is unconfirmed; the same request remains retained and was not retried.".into()));
+            // This is the SAME pinned pmcp future, not another request. A
+            // caller deadline bounds only its reply; the worker owns execution.
+            (request.await, None)
+        }
+        RequestWait::CallerClosed => {
+            return Err(
+                "Call cancelled; reconnect before calling again. Remote outcome may be unknown."
+                    .into(),
+            );
+        }
+        RequestWait::Deadline => {
+            let message = interrupted_request(kind);
+            let _ = reply.send(Err(message.into()));
+            return Err(message.into());
+        }
+    };
+    if let Some(work) = foreground {
+        match &result {
+            Ok(_) => work.finish()?,
+            Err(error) if error.confirmed_terminal => work.finish()?,
+            Err(_) => work.mark_unconfirmed(
+                "MCP transport or decoding ended without an exact terminal response; remote cleanup is unconfirmed",
+            ),
+        }
+    }
+    match result {
+        Ok(output) => {
+            if let Some(reply) = reply {
+                let _ = reply.send(Ok(output));
+            }
+            Ok(())
+        }
+        Err(error) => {
+            if let Some(reply) = reply {
+                let _ = reply.send(Err(error.message.clone()));
+            }
+            if error.disconnect {
+                Err(error.message)
+            } else {
+                Ok(())
+            }
+        }
+    }
 }
 struct Live {
     status: Status,
@@ -162,6 +301,7 @@ fn load(db: &Database) -> Result<Saved, String> {
         .map(|s| s.unwrap_or_default())
 }
 fn credential(id: &str) -> Result<keyring::Entry, String> {
+    crate::credential_policy::require_credential_access()?;
     keyring::Entry::new("friday-assistant", &format!("mcp/{id}"))
         .map_err(|_| "Credential Manager unavailable".into())
 }
@@ -352,10 +492,23 @@ fn connected<'a>(
     Ok(entry)
 }
 async fn enqueue(sender: mpsc::Sender<Job>, operation: Operation) -> Result<Value, String> {
+    let foreground = crate::agent::runs::current()
+        .map(|context| crate::dsh_host_actions::foreground::invocation_admission(&context))
+        .transpose()?
+        .flatten();
     let (reply, receiver) = oneshot::channel();
-    sender
-        .try_send(Job { operation, reply })
-        .map_err(|_| "MCP server is busy or disconnected")?;
+    // Admission and the exact token transfer precede every await. A rejected
+    // queue insertion proves the operation never reached the transport.
+    if let Err(error) = sender.try_send(Job {
+        operation,
+        reply,
+        foreground,
+    }) {
+        if let Some(work) = error.into_inner().foreground {
+            work.finish()?;
+        }
+        return Err("MCP server is busy or disconnected".into());
+    }
     receiver.await.map_err(|_| {
         "MCP request interrupted. Outcome may be unknown; it was not retried.".to_string()
     })?
@@ -579,7 +732,10 @@ async fn run(
         )
     };
     let _cleanup = HttpCleanup(http.clone());
-    let mut client = Client::new(transport);
+    let response_evidence = Arc::new(ResponseEvidence::default());
+    let mut client = ClientBuilder::new(transport)
+        .with_protocol_middleware(response_evidence.clone())
+        .build();
     let init = tokio::time::timeout(
         Duration::from_secs(20),
         client.initialize(ClientCapabilities::minimal()),
@@ -625,7 +781,9 @@ async fn run(
                 return Err("MCP tool catalog exceeds supported limits".into());
             }
             cursor = page.next_cursor;
-            if !pagination.advance(cursor.as_deref())? { break; }
+            if !pagination.advance(cursor.as_deref())? {
+                break;
+            }
         }
     }
     let capabilities = client.get_server_capabilities().cloned();
@@ -694,7 +852,9 @@ async fn run(
                     .map_err(|_| "MCP source discovery timed out")??;
                 append_catalog(target, &page, kind, &mut identifiers)?;
                 cursor = page["nextCursor"].as_str().map(str::to_string);
-                if !pagination.advance(cursor.as_deref())? { break; }
+                if !pagination.advance(cursor.as_deref())? {
+                    break;
+                }
             }
             Ok::<_, String>(())
         }
@@ -727,51 +887,80 @@ async fn run(
                 continue;
             },
         };
-        if job.reply.is_closed() {
+        if job.reply.is_closed()
+            || job
+                .foreground
+                .as_ref()
+                .is_some_and(ForegroundWork::is_cancelled)
+        {
+            if let Some(work) = job.foreground.take() {
+                work.finish()?;
+            }
+            let _ = job.reply.send(Err(
+                "MCP request was revoked before dispatch; it was not sent or retried.".into(),
+            ));
             continue;
         }
         if token_expires_at.is_some_and(|deadline| deadline <= chrono::Utc::now().timestamp()) {
             let message =
                 "Sign-in expired. Reconnect to refresh before reviewing this tool call again.";
+            if let Some(work) = job.foreground.take() {
+                work.finish()?;
+            }
             let _ = job.reply.send(Err(message.into()));
             return Err(message.into());
         }
         let kind = job.operation.kind();
+        response_evidence.reset()?;
         let request = async {
             let result = match job.operation {
-                Operation::Tool { name, args } => client.call_tool(name, args).await.map(serde_json::to_value),
-                Operation::Resource { uri } => client.read_resource(uri).await.map(serde_json::to_value),
-                Operation::Prompt { name, args } => client.get_prompt(name, args).await.map(serde_json::to_value),
+                Operation::Tool { name, args } => {
+                    client.call_tool(name, args).await.map(serde_json::to_value)
+                }
+                Operation::Resource { uri } => {
+                    client.read_resource(uri).await.map(serde_json::to_value)
+                }
+                Operation::Prompt { name, args } => client
+                    .get_prompt(name, args)
+                    .await
+                    .map(serde_json::to_value),
             };
-            let output = result.map_err(|error| request_failure(kind, &error))?
-                .map_err(|_| RequestFailure::fatal("MCP result could not be decoded; reconnect to continue"))?;
+            let output = result
+                .map_err(|error| {
+                    let failure = request_failure(kind, &error);
+                    if response_evidence.confirmed_error() {
+                        failure.confirmed()
+                    } else {
+                        failure
+                    }
+                })?
+                .map_err(|_| {
+                    RequestFailure::fatal("MCP result could not be decoded; reconnect to continue")
+                        .confirmed()
+                })?;
             if serde_json::to_vec(&output)
-                .map_err(|_| RequestFailure::fatal("MCP result could not be encoded; reconnect to continue"))?
+                .map_err(|_| {
+                    RequestFailure::fatal("MCP result could not be encoded; reconnect to continue")
+                        .confirmed()
+                })?
                 .len()
                 > 2_000_000
             {
-                return Err(RequestFailure::fatal("MCP result exceeds 2 MB; reconnect to continue"));
+                return Err(RequestFailure::fatal(
+                    "MCP result exceeds 2 MB; reconnect to continue",
+                )
+                .confirmed());
             }
             Ok::<_, RequestFailure>(output)
         };
-        let result = tokio::select! {
-            _ = job.reply.closed() => return Err("Call cancelled; reconnect before calling again. Remote outcome may be unknown.".into()),
-            result = tokio::time::timeout(Duration::from_secs(60), request) => result,
-        };
-        match result {
-            Ok(Ok(output)) => {
-                let _ = job.reply.send(Ok(output));
-            }
-            Ok(Err(error)) => {
-                let _ = job.reply.send(Err(error.message.clone()));
-                if error.disconnect { return Err(error.message); }
-            }
-            Err(_) => {
-                let message = interrupted_request(kind);
-                let _ = job.reply.send(Err(message.into()));
-                return Err(message.into());
-            }
-        }
+        wait_request(
+            request,
+            job.reply,
+            job.foreground,
+            kind,
+            Duration::from_secs(60),
+        )
+        .await?;
     }
     Ok(())
 }
@@ -783,9 +972,14 @@ struct CatalogPagination {
 impl CatalogPagination {
     fn advance(&mut self, next: Option<&str>) -> Result<bool, String> {
         self.pages += 1;
-        let Some(cursor) = next else { return Ok(false); };
+        let Some(cursor) = next else {
+            return Ok(false);
+        };
         if cursor.len() > 2000 || self.pages >= 16 || !self.cursors.insert(cursor.into()) {
-            return Err("MCP returned repeated pagination or exceeded the 16-page/2 KB cursor limits".into());
+            return Err(
+                "MCP returned repeated pagination or exceeded the 16-page/2 KB cursor limits"
+                    .into(),
+            );
         }
         Ok(true)
     }

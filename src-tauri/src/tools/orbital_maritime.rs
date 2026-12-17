@@ -15,7 +15,7 @@ pub struct SatelliteTrack {
 pub struct MaritimeVessel {
     pub mmsi: u32,
     pub name: String,
-    pub vessel_type: String, // Cargo, Tanker, Carrier, Research
+    pub vessel_type: String,   // Cargo, Tanker, Carrier, Research
     pub coordinates: [f64; 2], // [lng, lat]
     pub speed_knots: f64,
     pub heading_deg: f64,

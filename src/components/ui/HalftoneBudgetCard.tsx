@@ -70,7 +70,7 @@ export const HalftoneBudgetCard: React.FC<HalftoneBudgetCardProps> = ({
                 <div
                   key={`r1-${i}`}
                   className={cn(
-                    "flex-1 h-3 rounded-[1.5px] transition-all duration-300",
+                    "flex-1 h-3 rounded-[1.5px]",
                     isFilled
                       ? isEdge
                         ? "bg-white/80 shadow-[0_0_8px_rgba(255,255,255,0.8)]"
@@ -91,7 +91,7 @@ export const HalftoneBudgetCard: React.FC<HalftoneBudgetCardProps> = ({
                 <div
                   key={`r2-${i}`}
                   className={cn(
-                    "flex-1 h-3 rounded-[1.5px] transition-all duration-300",
+                    "flex-1 h-3 rounded-[1.5px]",
                     isFilled
                       ? isEdge
                         ? "bg-white/80 shadow-[0_0_8px_rgba(255,255,255,0.8)]"
@@ -113,7 +113,7 @@ export const HalftoneBudgetCard: React.FC<HalftoneBudgetCardProps> = ({
 
           <button
             onClick={onDetailsClick}
-            className="px-5 py-1.5 bg-white text-black font-mono font-bold text-xs tracking-wider rounded-full hover:bg-zinc-200 active:scale-95 transition-all shadow-[0_0_15px_rgba(255,255,255,0.2)] cursor-pointer"
+            className="px-5 py-1.5 bg-white text-black font-mono font-bold text-xs tracking-wider rounded-full hover:bg-zinc-200 active:scale-95 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-[0_0_15px_rgba(255,255,255,0.2)] cursor-pointer"
           >
             DETAILS
           </button>

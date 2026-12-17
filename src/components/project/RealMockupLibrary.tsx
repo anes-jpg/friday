@@ -9,7 +9,7 @@ import { isDesktop } from "@/lib/ipc"
 import { LocalMockupLibrary } from "./LocalMockupLibrary"
 import type { LocalMockupTemplate } from "@/lib/mockup-template-files"
 
-function ApplicationPreview({ namespace, asset }: { namespace: string; asset: BrandBoardAsset }) {
+export function ApplicationPreview({ namespace, asset }: { namespace: string; asset: BrandBoardAsset }) {
   const [preview, setPreview] = useState<{ url?: string; error?: string }>({})
   useEffect(() => {
     const controller = new AbortController()

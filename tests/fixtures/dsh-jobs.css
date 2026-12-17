@@ -1,0 +1,6 @@
+.dsh-job-fixture { display:grid; gap:16px; max-width:1200px; min-width:0; margin:0 auto; padding:24px; min-height:100vh; background:hsl(var(--canvas)); container-type:inline-size; }
+.dsh-job-fixture > h1 { margin:0; font-size:20px; }
+.dsh-job-fixture > p { margin:0; color:hsl(var(--muted)); font-size:13px; line-height:1.6; }
+.dsh-job-fixture-controls { display:flex; gap:8px; flex-wrap:wrap; }
+.dsh-job-fixture-controls button { padding:8px 12px; border:1px solid var(--dsh-line); border-radius:8px; background:hsl(var(--surface)); color:hsl(var(--ink)); font:inherit; }
+@media (max-width:480px) { .dsh-job-fixture { padding:8px; gap:12px; } }

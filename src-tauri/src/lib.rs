@@ -1,42 +1,79 @@
-pub mod agent;
-pub mod memory;
-pub mod providers;
-pub mod scheduler;
-pub mod live_activities;
 mod activity_commands;
-pub mod skills;
-mod workbench_commands;
-mod workspace_terminal;
-mod companion_setup;
-mod extensions;
-mod desktop_apps;
-mod dsh_messages;
-mod dsh_message_commands;
-mod mcp_host;
-mod mcp_runtime;
-mod project_knowledge;
-mod client_acquisition;
-mod client_quotations;
-mod website_caretaker;
+pub mod agent;
 mod better_tstack;
-mod website_preview;
-pub mod tools;
-pub mod voice;
-pub mod settings;
-pub mod workspace_commands;
-pub mod daily_work;
-pub mod places;
+pub(crate) mod boot_trace;
+mod browser_session;
 pub mod business_research;
 pub mod business_search;
-pub mod health;
+mod capture_shortcut;
+mod capture_shortcut_core;
+mod client_acquisition;
+mod client_quotations;
+mod credential_policy;
 pub mod companion;
-mod window_mode;
+mod companion_setup;
+mod creative_commands;
+pub mod daily_work;
+mod desktop_apps;
+mod dsh_host_actions;
+mod dsh_host_commands;
+mod dsh_host_server;
+mod dsh_job_process;
+#[doc(hidden)]
+pub mod dsh_native_epoch;
+#[cfg(all(test, windows))]
+mod dsh_live_tests;
+mod dsh_message_commands;
+mod dsh_messages;
+mod dsh_result_continuity;
+mod dsh_office;
+mod dsh_office_actions;
+#[cfg(all(test, windows))]
+mod dsh_office_engine_live_tests;
+#[cfg(all(test, windows))]
+mod dsh_office_engine_setup_live_tests;
+mod dsh_office_preview;
+mod dsh_office_resources;
+mod dsh_office_settlement;
+mod dsh_office_setup;
+mod dsh_provider;
+mod dsh_runtime;
+mod dsh_runtime_commands;
+mod dsh_sdk;
+mod dsh_turns;
+mod dsh_work_links;
+mod extensions;
+mod font_library;
+mod harness_schedule_commands;
+mod harness_schedule_dispatch;
+mod harness_schedule_planner;
+mod harness_schedule_service;
+mod harness_schedule_types;
+pub mod health;
+pub mod live_activities;
+mod mcp_host;
+mod mcp_runtime;
+pub mod memory;
 mod notch;
 mod notch_geometry;
+pub mod places;
+mod project_knowledge;
+mod provider_headers;
+pub mod providers;
 mod routine_learning;
-mod browser_session;
-mod creative_commands;
-pub(crate) mod boot_trace;
+pub mod scheduler;
+pub mod settings;
+pub mod skills;
+pub mod tools;
+pub mod voice;
+mod website_caretaker;
+mod website_preview;
+mod window_mode;
+mod workbench_commands;
+mod brand_study_output;
+mod work_context;
+pub mod workspace_commands;
+mod workspace_terminal;
 
 use agent::{AgentCore, PendingPlan, TurnResult};
 use memory::db::{Database, DbAuditEntry, DbAutomation, DbFact, DbMessage, DbSkill, DbThread};
@@ -47,7 +84,7 @@ use skills::SkillRegistry;
 use std::sync::{Arc, Mutex};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 use voice::AudioCaptureManager;
@@ -65,6 +102,13 @@ pub struct AppState {
     pub overwatch: Arc<crate::agent::overwatch::OverwatchManager>,
     pub legion: Arc<crate::agent::legion::IronLegionSwarm>,
     pub episodic: Arc<crate::memory::episodic::EpisodicContextEngine>,
+    pub dsh: Arc<dsh_sdk::DshManager>,
+}
+
+#[derive(Default)]
+struct NativeExitBarrier {
+    pending: std::sync::atomic::AtomicBool,
+    ready: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -102,43 +146,129 @@ async fn submit_utterance(
     state: State<'_, AppState>,
 ) -> Result<TurnResult, String> {
     let mode_str = mode.unwrap_or_else(|| "command".to_string());
-    state.agent.execute_request(&utterance, &mode_str, agent::runs::RequestContext {request_id,thread_id,project_id,expected_project_root,provider_profile_id,source_ids:source_ids.unwrap_or_default(),skill_ids:skill_ids.unwrap_or_default(),task_id,routine_id,tool_call}).await
+    state
+        .agent
+        .execute_request(
+            &utterance,
+            &mode_str,
+            agent::runs::RequestContext {
+                request_id,
+                thread_id,
+                project_id,
+                expected_project_root,
+                provider_profile_id,
+                source_ids: source_ids.unwrap_or_default(),
+                skill_ids: skill_ids.unwrap_or_default(),
+                task_id,
+                routine_id,
+                tool_call,
+            },
+        )
+        .await
 }
 
 #[tauri::command]
-async fn confirm_plan(plan_id: String, confirmation: Option<String>, state: State<'_, AppState>) -> Result<PendingPlan, String> {
-    let explicit = confirmation.as_deref().is_some_and(|value|value.trim().eq_ignore_ascii_case("confirm"));
-    state.agent.confirm_plan_explicit(&plan_id, explicit).await.map(|(p, _)| p)
+async fn confirm_plan(
+    plan_id: String,
+    confirmation: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<PendingPlan, String> {
+    let explicit = confirmation
+        .as_deref()
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("confirm"));
+    state
+        .agent
+        .confirm_plan_explicit(&plan_id, explicit)
+        .await
+        .map(|(p, _)| p)
 }
 
 #[tauri::command]
-fn cancel_run(run_id: String, state: State<'_,AppState>) -> Result<(),String> {state.agent.cancel_run(&run_id)}
+fn cancel_run(run_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    state.agent.cancel_run(&run_id)
+}
 
 #[tauri::command]
-async fn inspect_run_recovery(run_id: String, state: State<'_, AppState>) -> Result<agent::recovery::RunRecovery, String> {
+async fn inspect_run_recovery(
+    run_id: String,
+    state: State<'_, AppState>,
+) -> Result<agent::recovery::RunRecovery, String> {
     let agent = Arc::clone(&state.agent);
-    tokio::task::spawn_blocking(move || agent.inspect_run_recovery(&run_id)).await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || agent.inspect_run_recovery(&run_id))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-async fn get_recovery_inbox(state: State<'_, AppState>) -> Result<Vec<memory::runs::RunRecord>, String> {
+async fn list_produced_brand_studies(
+    input: brand_study_output::ProducedBrandStudyOwner,
+    state: State<'_, AppState>,
+) -> Result<Vec<brand_study_output::ProducedBrandStudyCandidate>, String> {
     let agent = Arc::clone(&state.agent);
-    tokio::task::spawn_blocking(move || agent.get_recovery_inbox()).await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || {
+        let db = agent.db.lock().map_err(|error| error.to_string())?;
+        brand_study_output::list_produced_brand_studies(&db, &input)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-async fn reconcile_run_action(run_id: String, action_id: String, expected_fingerprint: String, state: State<'_, AppState>) -> Result<agent::recovery::RunRecovery, String> {
+async fn resolve_produced_brand_study(
+    input: brand_study_output::ProducedBrandStudyRequest,
+    state: State<'_, AppState>,
+) -> Result<brand_study_output::ProducedBrandStudy, String> {
     let agent = Arc::clone(&state.agent);
-    tokio::task::spawn_blocking(move || agent.reconcile_run_action(&run_id, &action_id, &expected_fingerprint)).await.map_err(|error| error.to_string())?
+    tokio::task::spawn_blocking(move || {
+        let db = agent.db.lock().map_err(|error| error.to_string())?;
+        brand_study_output::resolve_produced_brand_study(&db, &input)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-async fn continue_recovered_run(run_id: String, expected_fingerprint: String, request_id: String, state: State<'_, AppState>) -> Result<TurnResult, String> {
-    state.agent.continue_recovered_run(&run_id, &expected_fingerprint, &request_id).await
+async fn get_recovery_inbox(
+    state: State<'_, AppState>,
+) -> Result<Vec<memory::runs::RunRecord>, String> {
+    let agent = Arc::clone(&state.agent);
+    tokio::task::spawn_blocking(move || agent.get_recovery_inbox())
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
-fn cancel_request(request_id: String, state: State<'_,AppState>) -> Result<(),String> {state.agent.cancel_request(&request_id)}
+async fn reconcile_run_action(
+    run_id: String,
+    action_id: String,
+    expected_fingerprint: String,
+    state: State<'_, AppState>,
+) -> Result<agent::recovery::RunRecovery, String> {
+    let agent = Arc::clone(&state.agent);
+    tokio::task::spawn_blocking(move || {
+        agent.reconcile_run_action(&run_id, &action_id, &expected_fingerprint)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn continue_recovered_run(
+    run_id: String,
+    expected_fingerprint: String,
+    request_id: String,
+    state: State<'_, AppState>,
+) -> Result<TurnResult, String> {
+    state
+        .agent
+        .continue_recovered_run(&run_id, &expected_fingerprint, &request_id)
+        .await
+}
+
+#[tauri::command]
+fn cancel_request(request_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    state.agent.cancel_request(&request_id)
+}
 
 #[derive(Default, Serialize)]
 struct StopAllReport {
@@ -147,40 +277,138 @@ struct StopAllReport {
     cancelled_automations: usize,
     stopped_previews: usize,
     stopped_terminals: usize,
+    harness_stopped: bool,
+    office_setup_cancelled: bool,
     automations_paused: bool,
     errors: Vec<String>,
 }
 
 #[tauri::command]
-async fn stop_all(request_ids: Vec<String>, state: State<'_, AppState>) -> Result<StopAllReport, String> {
+async fn stop_all(
+    request_ids: Vec<String>,
+    state: State<'_, AppState>,
+    office: State<'_, dsh_office_setup::OfficeSetupManager>,
+    schedules: State<'_, harness_schedule_service::HarnessScheduleService>,
+    deliveries: State<'_, scheduler::harness::HarnessScheduleManager>,
+) -> Result<StopAllReport, String> {
     state.agent.phrase_bank.barge_in();
     state.audio_capture.stop_capture();
     state.piper_control.stop();
     let mut report = StopAllReport::default();
+    if let Err(error) = deliveries.begin_stop() {
+        report
+            .errors
+            .push(format!("Harness schedule delivery: {error}"));
+    }
+    // Seal old authoring results before pausing their persisted definitions.
+    // The retained join continues even if this Stop IPC caller disappears.
+    if let Err(error) = schedules.begin_stop() {
+        report
+            .errors
+            .push(format!("Harness schedule authoring: {error}"));
+    }
+    let mut harness_paused = false;
+    match state.agent.db.lock() {
+        Ok(db) => match db.pause_all_harness_schedules(chrono::Utc::now().timestamp_millis()) {
+            Ok(paused) => {
+                report.paused_automations += paused;
+                harness_paused = true;
+            }
+            Err(error) => report.errors.push(format!("Harness schedules: {error}")),
+        },
+        Err(_) => report
+            .errors
+            .push("Harness schedule storage is unavailable".into()),
+    }
     match state.agent.cancel_all_runs(&request_ids) {
-        Ok((count, errors)) => { report.cancelled_runs = count; report.errors.extend(errors); }
+        Ok((count, errors)) => {
+            report.cancelled_runs = count;
+            report.errors.extend(errors);
+        }
         Err(error) => report.errors.push(format!("Active turns: {error}")),
     }
     match state.scheduler.pause_all() {
         Ok((paused, cancelled)) => {
-            report.paused_automations = paused;
+            report.paused_automations += paused;
             report.cancelled_automations = cancelled;
-            report.automations_paused = true;
+            report.automations_paused = harness_paused;
         }
-        Err(error) => report.errors.push(format!("Scheduled automations: {error}")),
+        Err(error) => report
+            .errors
+            .push(format!("Scheduled automations: {error}")),
     }
-    let (stopped, errors) = website_preview::stop_all_previews().await;
-    report.stopped_previews = stopped;
-    report.errors.extend(errors.into_iter().map(|error| format!("Website previews: {error}")));
-    let (stopped, errors) = workspace_terminal::stop_all().await;
-    report.stopped_terminals = stopped;
-    report.errors.extend(errors.into_iter().map(|error| format!("Terminals: {error}")));
+    // Poll Harness shutdown alongside the other process owners. It revokes
+    // host-action authority before awaiting the child, and a failure in one
+    // owner must not prevent the remaining owners from receiving Stop.
+    let (
+        harness,
+        delivery,
+        authoring,
+        office_setup,
+        (previews, preview_errors),
+        (terminals, terminal_errors),
+    ) = tokio::join!(
+        state.dsh.stop(),
+        deliveries.wait_for_delivery_join(),
+        schedules.wait_for_authoring_join(),
+        office.cancel_all(),
+        website_preview::stop_all_previews(),
+        workspace_terminal::stop_all(),
+    );
+    match harness {
+        Ok(()) => report.harness_stopped = true,
+        Err(error) => report.errors.push(format!("Harness runtime: {error}")),
+    }
+    if let Err(error) = authoring {
+        report
+            .errors
+            .push(format!("Harness schedule authoring: {error}"));
+    }
+    match delivery {
+        Err(error) => report
+            .errors
+            .push(format!("Harness schedule delivery: {error}")),
+        Ok(()) if harness_paused => {
+            // Reopen only after typed pause is durable. Every stored schedule
+            // remains paused; pending result notifications may be drained.
+            if let Err(error) = deliveries.start() {
+                report
+                    .errors
+                    .push(format!("Harness schedule clock: {error}"));
+            }
+        }
+        Ok(()) => {}
+    }
+    match office_setup {
+        Ok(cancelled) => report.office_setup_cancelled = cancelled,
+        Err(error) => report.errors.push(format!("Office setup: {error}")),
+    }
+    report.stopped_previews = previews;
+    report.errors.extend(
+        preview_errors
+            .into_iter()
+            .map(|error| format!("Website previews: {error}")),
+    );
+    report.stopped_terminals = terminals;
+    report.errors.extend(
+        terminal_errors
+            .into_iter()
+            .map(|error| format!("Terminals: {error}")),
+    );
     Ok(report)
 }
 
 #[tauri::command]
-fn cancel_plan(plan_id: String,state:State<'_,AppState>) -> Result<(),String> {
-    let run_id=state.agent.db.lock().map_err(|e|e.to_string())?.approval_plan(&plan_id).map_err(|e|e.to_string())?.ok_or("Plan not found")?.0;
+fn cancel_plan(plan_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let run_id = state
+        .agent
+        .db
+        .lock()
+        .map_err(|e| e.to_string())?
+        .approval_plan(&plan_id)
+        .map_err(|e| e.to_string())?
+        .ok_or("Plan not found")?
+        .0;
     state.agent.cancel_run(&run_id)
 }
 
@@ -190,9 +418,12 @@ fn undo_last(state: State<'_, AppState>) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn start_mic_capture(state: State<'_, AppState>) -> Result<(), String> {
-    let capture=state.audio_capture.clone();
-    tokio::task::spawn_blocking(move ||capture.start_capture()).await.map_err(|e|e.to_string())?
+async fn start_mic_capture(recording_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    let capture = state.audio_capture.clone();
+    let request = capture.prepare_capture(recording_id)?;
+    tokio::task::spawn_blocking(move || capture.start_capture(request))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -201,15 +432,19 @@ fn stop_mic_capture(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
-fn finish_mic_capture(state:State<'_,AppState>)->Result<(),String> {state.audio_capture.finish_capture()}
-
-#[tauri::command]
-async fn start_listening(state: State<'_, AppState>) -> Result<(), String> {
-    start_mic_capture(state).await
+fn finish_mic_capture(recording_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    state.audio_capture.finish_capture(&recording_id)
 }
 
 #[tauri::command]
-fn get_speech_status(state:State<'_,AppState>)->Result<voice::capture::SpeechStatus,String> {state.audio_capture.status()}
+async fn start_listening(recording_id: String, state: State<'_, AppState>) -> Result<(), String> {
+    start_mic_capture(recording_id, state).await
+}
+
+#[tauri::command]
+fn get_speech_status(state: State<'_, AppState>) -> Result<voice::capture::SpeechStatus, String> {
+    state.audio_capture.status()
+}
 
 #[tauri::command]
 fn stop_listening(state: State<'_, AppState>) -> Result<(), String> {
@@ -250,7 +485,7 @@ fn start_wake_word(
     sensitivity: Option<f32>,
     state: State<'_, AppState>,
 ) -> Result<voice::WakeWordStatus, String> {
-    let _=(sensitivity,state);
+    let _ = (sensitivity, state);
     Err("Wake-word detector is unavailable. Use the microphone button or Alt+Shift.".into())
 }
 
@@ -279,8 +514,22 @@ fn get_facts(state: State<'_, AppState>) -> Result<Vec<memory::context::MemoryRe
 }
 
 #[tauri::command]
-fn update_fact(id: String, content: String, pinned: bool, expected_content: String, expected_pinned: bool, state: State<'_, AppState>) -> Result<memory::context::MemoryRecord, String> {
-    memory::context::edit(&*state.agent.db.lock().map_err(|e| e.to_string())?, &id, &content, pinned, &expected_content, expected_pinned)
+fn update_fact(
+    id: String,
+    content: String,
+    pinned: bool,
+    expected_content: String,
+    expected_pinned: bool,
+    state: State<'_, AppState>,
+) -> Result<memory::context::MemoryRecord, String> {
+    memory::context::edit(
+        &*state.agent.db.lock().map_err(|e| e.to_string())?,
+        &id,
+        &content,
+        pinned,
+        &expected_content,
+        expected_pinned,
+    )
 }
 
 #[tauri::command]
@@ -379,7 +628,8 @@ fn create_thread(
     };
     let db = state.agent.db.lock().map_err(|e| e.to_string())?;
     db.insert_thread(&thread).map_err(|e| e.to_string())?;
-    db.set_active_thread_id(&thread_id).map_err(|e| e.to_string())?;
+    db.set_active_thread_id(&thread_id)
+        .map_err(|e| e.to_string())?;
     Ok(thread)
 }
 
@@ -486,12 +736,31 @@ fn toggle_automation(id: String, state: State<'_, AppState>) -> Result<bool, Str
     state.scheduler.toggle(&id)
 }
 #[tauri::command]
-fn create_automation(name: String, expr: String, tool: String, args: String, state: State<'_, AppState>) -> Result<DbAutomation, String> {
+fn create_automation(
+    name: String,
+    expr: String,
+    tool: String,
+    args: String,
+    state: State<'_, AppState>,
+) -> Result<DbAutomation, String> {
     state.scheduler.create(name, expr, tool, args)
 }
 #[tauri::command]
 fn delete_automation(id: String, state: State<'_, AppState>) -> Result<bool, String> {
-    state.agent.db.lock().map_err(|e| e.to_string())?.delete_automation(&id).map_err(|e| e.to_string())
+    let db = state.agent.db.lock().map_err(|error| error.to_string())?;
+    delete_legacy_automation(&db, &id)
+}
+
+fn delete_legacy_automation(db: &Database, id: &str) -> Result<bool, String> {
+    let typed: bool = db.conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM automations WHERE id=?1 AND (trigger_type=?2 OR action_tool=?3))",
+        rusqlite::params![id, harness_schedule_types::HARNESS_TRIGGER, harness_schedule_types::HARNESS_ACTION],
+        |row| row.get(0),
+    ).map_err(|error| error.to_string())?;
+    if typed {
+        return Err("Harness schedules require the typed Harness schedule command".into());
+    }
+    db.delete_automation(id).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -540,6 +809,16 @@ pub struct GlmSettingsDto {
 
 #[tauri::command]
 fn get_glm_settings(state: State<'_, AppState>) -> Result<GlmSettingsDto, String> {
+    if crate::credential_policy::is_credential_access_disabled() {
+        let glm = state.agent.glm.lock().map_err(|e| e.to_string())?;
+        return Ok(GlmSettingsDto {
+            base_url: glm.config.base_url.clone(),
+            heavy_model: glm.config.heavy_model.clone(),
+            light_model: glm.config.light_model.clone(),
+            has_key: false,
+            key_length: None,
+        });
+    }
     let (base_url, heavy_model, light_model, config_key) = {
         let glm = state.agent.glm.lock().map_err(|e| e.to_string())?;
         (
@@ -594,12 +873,18 @@ fn update_glm_settings(
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let mut settings = settings::load(&state)?;
-    let profile = settings.profiles.iter_mut().find(|profile| profile.id == settings.active_profile_id).ok_or("Active provider missing")?;
+    let profile = settings
+        .profiles
+        .iter_mut()
+        .find(|profile| profile.id == settings.active_profile_id)
+        .ok_or("Active provider missing")?;
     profile.base_url = base_url;
     profile.model = heavy_model;
     profile.light_model = light_model;
     let mut keys = std::collections::HashMap::new();
-    if let Some(key) = api_key { keys.insert(profile.id.clone(), key); }
+    if let Some(key) = api_key {
+        keys.insert(profile.id.clone(), key);
+    }
     settings::save(&state, settings, keys)?;
     Ok(())
 }
@@ -620,12 +905,16 @@ pub fn ensure_ollama_service_running() {
         if !is_running {
             tracing::info!("[Ollama SLM] Local daemon not responding. Attempting auto-spawn...");
             let mut candidates = vec![
-                std::path::PathBuf::from(r"C:\Users\anesx\AppData\Local\Programs\Ollama\ollama.exe"),
+                std::path::PathBuf::from(
+                    r"C:\Users\anesx\AppData\Local\Programs\Ollama\ollama.exe",
+                ),
                 std::path::PathBuf::from("ollama.exe"),
                 std::path::PathBuf::from("ollama"),
             ];
             if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
-                candidates.push(std::path::PathBuf::from(local_app_data).join(r"Programs\Ollama\ollama.exe"));
+                candidates.push(
+                    std::path::PathBuf::from(local_app_data).join(r"Programs\Ollama\ollama.exe"),
+                );
             }
 
             for exe in candidates {
@@ -637,7 +926,10 @@ pub fn ensure_ollama_service_running() {
                     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
                 }
                 if cmd.spawn().is_ok() {
-                    tracing::info!("[Ollama SLM] Auto-spawned background Ollama daemon from {:?}", exe);
+                    tracing::info!(
+                        "[Ollama SLM] Auto-spawned background Ollama daemon from {:?}",
+                        exe
+                    );
                     break;
                 }
             }
@@ -662,12 +954,16 @@ async fn get_ollama_status() -> Result<bool, String> {
 }
 
 #[tauri::command]
-async fn get_piper_status(service: State<'_, voice::service::PiperService>) -> Result<bool, String> {
+async fn get_piper_status(
+    service: State<'_, voice::service::PiperService>,
+) -> Result<bool, String> {
     Ok(service.status().await.ready)
 }
 
 #[tauri::command]
-async fn get_kokoro_status(service: State<'_, voice::service::PiperService>) -> Result<bool, String> {
+async fn get_kokoro_status(
+    service: State<'_, voice::service::PiperService>,
+) -> Result<bool, String> {
     get_piper_status(service).await
 }
 
@@ -677,13 +973,20 @@ fn get_speech_runtime_status(app: tauri::AppHandle) -> voice::runtime::RuntimeSt
 }
 
 #[tauri::command]
-async fn get_speech_service_status(service: State<'_, voice::service::PiperService>) -> Result<voice::service::ServiceStatus, String> {
+async fn get_speech_service_status(
+    service: State<'_, voice::service::PiperService>,
+) -> Result<voice::service::ServiceStatus, String> {
     Ok(service.status().await)
 }
 
 #[tauri::command]
-async fn retry_speech_service(app: tauri::AppHandle, service: State<'_, voice::service::PiperService>) -> Result<voice::service::ServiceStatus, String> {
-    service.ensure(app.path().resource_dir().ok().as_deref()).await?;
+async fn retry_speech_service(
+    app: tauri::AppHandle,
+    service: State<'_, voice::service::PiperService>,
+) -> Result<voice::service::ServiceStatus, String> {
+    service
+        .ensure(app.path().resource_dir().ok().as_deref())
+        .await?;
     Ok(service.status().await)
 }
 
@@ -701,15 +1004,29 @@ async fn piper_speak(
     expected_voice: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<crate::voice::piper::PiperSpeakResult, String> {
-    let prosody = style.as_deref().map(crate::voice::piper::PiperProsodyStyle::parse);
+    let prosody = style
+        .as_deref()
+        .map(crate::voice::piper::PiperProsodyStyle::parse);
     let Some(generation) = state.piper_control.begin_prepared(&request_id) else {
         return Ok(crate::voice::piper::PiperSpeakResult {
-            success: false, cancelled: true, text, sample_count: 0,
-            sample_rate: 22050, duration_ms: 0,
+            success: false,
+            cancelled: true,
+            text,
+            sample_count: 0,
+            sample_rate: 22050,
+            duration_ms: 0,
             style: prosody.unwrap_or_default().as_str().to_string(),
         });
     };
-    crate::voice::piper::speak_on_worker(state.piper.clone(), generation, text, prosody, speed, expected_voice).await
+    crate::voice::piper::speak_on_worker(
+        state.piper.clone(),
+        generation,
+        text,
+        prosody,
+        speed,
+        expected_voice,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -748,7 +1065,9 @@ async fn configure_piper(
             );
         }
         engine.get_status()
-    }).await.map_err(|error| format!("Piper configuration worker failed: {error}"))
+    })
+    .await
+    .map_err(|error| format!("Piper configuration worker failed: {error}"))
 }
 
 // ── UIA Perception Commands ───────────────────────────────────────────────────
@@ -774,7 +1093,9 @@ fn actuate_uia_element(
     val: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<bool, String> {
-    state.perception.actuate_element(&element_id, &action, val.as_deref())
+    state
+        .perception
+        .actuate_element(&element_id, &action, val.as_deref())
 }
 
 // ── Overwatch Mode Commands ──────────────────────────────────────────────────
@@ -787,10 +1108,7 @@ fn get_overwatch_interjections(
 }
 
 #[tauri::command]
-fn dismiss_overwatch_interjection(
-    id: String,
-    state: State<'_, AppState>,
-) -> Result<bool, String> {
+fn dismiss_overwatch_interjection(id: String, state: State<'_, AppState>) -> Result<bool, String> {
     Ok(state.overwatch.dismiss(&id))
 }
 
@@ -859,7 +1177,8 @@ fn record_episodic_event(
 // ── God's Eye 9-Layer Telemetry & Fullscreen OS Commands ─────────────────────
 
 #[tauri::command]
-fn get_network_telemetry() -> Result<crate::tools::net_telemetry::NetworkSocketArcResponse, String> {
+fn get_network_telemetry() -> Result<crate::tools::net_telemetry::NetworkSocketArcResponse, String>
+{
     let engine = crate::tools::net_telemetry::NetTelemetryEngine::new();
     Ok(crate::tools::net_telemetry::NetworkSocketArcResponse {
         arcs: engine.get_socket_arcs(),
@@ -880,7 +1199,11 @@ fn terminate_process_socket(
         process_name,
         simulated
     );
-    crate::tools::net_telemetry::NetTelemetryEngine::terminate_process(pid, &process_name, simulated)
+    crate::tools::net_telemetry::NetTelemetryEngine::terminate_process(
+        pid,
+        &process_name,
+        simulated,
+    )
 }
 
 #[tauri::command]
@@ -912,12 +1235,13 @@ fn get_hardware_vitals() -> Result<crate::tools::hardware::SystemHardwareTelemet
 }
 
 #[tauri::command]
-fn log_frontend_error(app: tauri::AppHandle, source: String, message: String) -> Result<(), String> {
+fn log_frontend_error(
+    app: tauri::AppHandle,
+    source: String,
+    message: String,
+) -> Result<(), String> {
     use std::io::Write;
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join("frontend_errors.log");
     let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
@@ -926,19 +1250,27 @@ fn log_frontend_error(app: tauri::AppHandle, source: String, message: String) ->
         .append(true)
         .open(&path)
         .map_err(|e| e.to_string())?;
-    writeln!(file, "{stamp} :: source={source} :: {message}")
-        .map_err(|e| e.to_string())
+    writeln!(file, "{stamp} :: source={source} :: {message}").map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-fn toggle_os_fullscreen(window: tauri::WebviewWindow, exclusive: Option<bool>, state: State<'_, window_mode::WindowModeState>) -> Result<bool, String> {
+fn toggle_os_fullscreen(
+    window: tauri::WebviewWindow,
+    exclusive: Option<bool>,
+    state: State<'_, window_mode::WindowModeState>,
+) -> Result<bool, String> {
     let is_fullscreen = window.is_fullscreen().map_err(|e| e.to_string())?;
     let target = !is_fullscreen;
     state.set_fullscreen(&window, target, target && exclusive.unwrap_or(false))
 }
 
 #[tauri::command]
-fn set_app_fullscreen(window: tauri::WebviewWindow, target: bool, spatial: Option<bool>, state: State<'_, window_mode::WindowModeState>) -> Result<bool, String> {
+fn set_app_fullscreen(
+    window: tauri::WebviewWindow,
+    target: bool,
+    spatial: Option<bool>,
+    state: State<'_, window_mode::WindowModeState>,
+) -> Result<bool, String> {
     state.set_fullscreen(&window, target, spatial.unwrap_or(false))
 }
 
@@ -950,7 +1282,18 @@ fn get_ai_models(
         return Ok(router.models.clone());
     }
     if let Ok(db) = state.agent.db.lock() {
-        return db.get_all_ai_models().map(|models| models.into_iter().filter(|m| crate::providers::glm::validate_provider_config(&m.base_url, &m.name).is_ok()).collect()).map_err(|e| e.to_string());
+        return db
+            .get_all_ai_models()
+            .map(|models| {
+                models
+                    .into_iter()
+                    .filter(|m| {
+                        crate::providers::glm::validate_provider_config(&m.base_url, &m.name)
+                            .is_ok()
+                    })
+                    .collect()
+            })
+            .map_err(|e| e.to_string());
     }
     Ok(crate::providers::models::get_default_models_fleet())
 }
@@ -961,13 +1304,20 @@ fn set_active_model(model_id: String, state: State<'_, AppState>) -> Result<(), 
         router.set_active_model(&model_id)?;
         if let Some(active) = router.get_active_model() {
             crate::providers::glm::validate_provider_config(&active.base_url, &active.name)?;
-            let model_tag = if active.provider == "local_edge" { active.id.clone() } else { active.name.clone() };
+            let model_tag = if active.provider == "local_edge" {
+                active.id.clone()
+            } else {
+                active.name.clone()
+            };
             let base_url = active.base_url.clone();
 
             if let Ok(mut glm) = state.agent.glm.lock() {
                 glm.config.base_url = base_url;
                 glm.config.heavy_model = model_tag.clone();
                 glm.config.light_model = model_tag;
+                glm.request_headers = active.request_headers.clone();
+                glm.config.api_key = active.api_key.clone().unwrap_or_default();
+                glm.isolated_credentials = active.provider.starts_with("profile:");
             }
         }
     }
@@ -1043,6 +1393,7 @@ async fn test_model_connection(
     model_id: String,
     state: State<'_, AppState>,
 ) -> Result<crate::providers::models::AiModel, String> {
+    crate::credential_policy::require_credential_access()?;
     let effective_key = {
         let glm = state.agent.glm.lock().map_err(|e| e.to_string())?;
         glm.get_effective_api_key()
@@ -1079,6 +1430,7 @@ async fn test_model_connection(
 async fn test_all_models(
     state: State<'_, AppState>,
 ) -> Result<Vec<crate::providers::models::AiModel>, String> {
+    crate::credential_policy::require_credential_access()?;
     let effective_key = {
         let glm = state.agent.glm.lock().map_err(|e| e.to_string())?;
         glm.get_effective_api_key()
@@ -1127,6 +1479,9 @@ fn save_api_key(key: String, state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command]
 fn get_api_key_status(state: State<'_, AppState>) -> Result<bool, String> {
+    if crate::credential_policy::is_credential_access_disabled() {
+        return Ok(false);
+    }
     if let Ok(glm) = state.agent.glm.lock() {
         if !glm.config.api_key.trim().is_empty() {
             return Ok(true);
@@ -1155,6 +1510,7 @@ async fn test_glm_connection(
     api_key: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
+    crate::credential_policy::require_credential_access()?;
     let raw_key = if let Some(ref k) = api_key {
         let clean = k.trim();
         if !clean.is_empty() && !clean.contains('•') {
@@ -1193,7 +1549,7 @@ async fn test_glm_connection(
                     k.trim().to_string()
                 } else {
                     std::env::var("GLM_API_KEY")
-                            .or_else(|_| std::env::var("ZHIPU_API_KEY"))
+                        .or_else(|_| std::env::var("ZHIPU_API_KEY"))
                         .unwrap_or_default()
                         .trim()
                         .to_string()
@@ -1376,8 +1732,136 @@ fn app_close(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_bar_height(_height: u32, _app: AppHandle) -> Result<(), String> {
+fn set_bar_height(height: u32, app: AppHandle) -> Result<(), String> {
+    if let Some(notch) = app.get_webview_window("notch") {
+        if height == 0 {
+            notch
+                .set_ignore_cursor_events(true)
+                .map_err(|error| error.to_string())?;
+            return notch.hide().map_err(|error| error.to_string());
+        }
+        let current = notch.inner_size().map_err(|error| error.to_string())?;
+        let scale_factor = notch.scale_factor().map_err(|error| error.to_string())?;
+        notch
+            .set_size(notch_window_size(current, height, scale_factor))
+            .map_err(|error| error.to_string())?;
+        notch.show().map_err(|error| error.to_string())?;
+    }
     Ok(())
+}
+
+fn notch_window_size(
+    current: PhysicalSize<u32>,
+    logical_height: u32,
+    scale_factor: f64,
+) -> PhysicalSize<u32> {
+    let physical_height = (f64::from(logical_height.max(22)) * scale_factor).round() as u32;
+    PhysicalSize::new(current.width, physical_height)
+}
+
+fn notch_window_size_with_width(
+    logical_width: u32,
+    logical_height: u32,
+    scale_factor: f64,
+) -> PhysicalSize<u32> {
+    let physical_width = (f64::from(logical_width) * scale_factor).round() as u32;
+    let physical_height = (f64::from(logical_height.max(22)) * scale_factor).round() as u32;
+    PhysicalSize::new(physical_width, physical_height)
+}
+
+#[cfg(test)]
+mod notch_window_tests {
+    use super::{notch_window_size, PhysicalSize};
+
+    #[test]
+    fn command_island_height_tracks_css_pixels_at_display_scaling() {
+        assert_eq!(
+            notch_window_size(PhysicalSize::new(600, 176), 176, 1.25),
+            PhysicalSize::new(600, 220)
+        );
+        assert_eq!(
+            notch_window_size(PhysicalSize::new(600, 560), 560, 1.5),
+            PhysicalSize::new(600, 840)
+        );
+        assert_eq!(
+            notch_window_size(PhysicalSize::new(600, 176), 176, 1.0),
+            PhysicalSize::new(600, 176)
+        );
+        assert_eq!(
+            notch_window_size(PhysicalSize::new(600, 22), 22, 1.25),
+            PhysicalSize::new(600, 28)
+        );
+    }
+
+    #[test]
+    fn command_island_width_tracks_css_pixels_at_display_scaling() {
+        assert_eq!(
+            super::notch_window_size_with_width(184, 46, 1.25),
+            PhysicalSize::new(230, 58)
+        );
+        assert_eq!(
+            super::notch_window_size_with_width(480, 176, 1.5),
+            PhysicalSize::new(720, 264)
+        );
+    }
+}
+
+#[tauri::command]
+fn set_bar_position(position: String, app: AppHandle) -> Result<(), String> {
+    let Some(notch) = app.get_webview_window("notch") else {
+        return Ok(());
+    };
+    let Some(monitor) = notch.primary_monitor().map_err(|error| error.to_string())? else {
+        return Ok(());
+    };
+    position_notch_window(&notch, &monitor, &position)
+}
+
+fn position_notch_window(
+    notch: &tauri::WebviewWindow,
+    monitor: &tauri::Monitor,
+    position: &str,
+) -> Result<(), String> {
+    let monitor_size = monitor.size();
+    let monitor_position = monitor.position();
+    let window_size = notch.inner_size().map_err(|error| error.to_string())?;
+    let width = window_size.width as i32;
+    let monitor_width = monitor_size.width as i32;
+    let x = match position {
+        "left" => monitor_position.x,
+        "center" => monitor_position.x + (monitor_width - width).max(0) / 2,
+        "right" => monitor_position.x + (monitor_width - width).max(0),
+        _ => return Err("Choose left, center, or right for the command island.".to_string()),
+    };
+    notch
+        .set_position(PhysicalPosition::new(x, monitor_position.y))
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn set_bar_size(width: u32, height: u32, position: String, app: AppHandle) -> Result<(), String> {
+    if height == 0 {
+        return set_bar_height(0, app);
+    }
+    if !(184..=480).contains(&width) {
+        return Err("Command island width must be between 184 and 480 CSS pixels.".to_string());
+    }
+    if !(22..=560).contains(&height) {
+        return Err("Command island height must be between 22 and 560 CSS pixels.".to_string());
+    }
+    let Some(notch) = app.get_webview_window("notch") else {
+        return Ok(());
+    };
+    let monitor = notch
+        .primary_monitor()
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "No monitor is available for the command island.".to_string())?;
+    let scale_factor = notch.scale_factor().map_err(|error| error.to_string())?;
+    notch
+        .set_size(notch_window_size_with_width(width, height, scale_factor))
+        .map_err(|error| error.to_string())?;
+    position_notch_window(&notch, &monitor, &position)?;
+    notch.show().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1386,8 +1870,13 @@ fn resize_bar(height: u32, app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn set_click_through(_ignore: bool, _app: AppHandle) -> Result<(), String> {
-    Ok(())
+fn set_click_through(ignore: bool, app: AppHandle) -> Result<(), String> {
+    let Some(notch) = app.get_webview_window("notch") else {
+        return Ok(());
+    };
+    notch
+        .set_ignore_cursor_events(ignore)
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1396,7 +1885,10 @@ async fn process_voice_utterance(
     mode: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<TurnResult, String> {
-    submit_utterance(utterance, mode, None, None, None, None, None, None, None, None, None, None, state).await
+    submit_utterance(
+        utterance, mode, None, None, None, None, None, None, None, None, None, None, state,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -1407,7 +1899,10 @@ async fn search_code(
     project_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<crate::agent::beast::Hit>, String> {
-    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
+    let root = agent::runs::saved_project_root(
+        &*state.agent.db.lock().map_err(|e| e.to_string())?,
+        project_id.as_deref(),
+    )?;
     tokio::task::spawn_blocking(move || {
         let searcher = crate::agent::beast::BeastSearcher::new(root);
         searcher.search(&query, max_results.unwrap_or(20), literal.unwrap_or(false))
@@ -1423,7 +1918,10 @@ async fn find_symbols(
     project_id: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Vec<crate::agent::beast::SymbolHit>, String> {
-    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
+    let root = agent::runs::saved_project_root(
+        &*state.agent.db.lock().map_err(|e| e.to_string())?,
+        project_id.as_deref(),
+    )?;
     tokio::task::spawn_blocking(move || {
         let searcher = crate::agent::beast::BeastSearcher::new(root);
         searcher.find_symbols(&query, max_results.unwrap_or(30))
@@ -1442,7 +1940,10 @@ async fn rrf_search(
         return Ok(Vec::new());
     }
 
-    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
+    let root = agent::runs::saved_project_root(
+        &*state.agent.db.lock().map_err(|e| e.to_string())?,
+        project_id.as_deref(),
+    )?;
     let q = query.clone();
     let (code_hits, symbol_hits_raw) = tokio::task::spawn_blocking(move || {
         let searcher = crate::agent::beast::BeastSearcher::new(root);
@@ -1574,8 +2075,14 @@ pub fn hidden_cmd(prog: &str) -> std::process::Command {
 }
 
 #[tauri::command]
-fn review_diff(project_id: Option<String>, state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
+fn review_diff(
+    project_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let root = agent::runs::saved_project_root(
+        &*state.agent.db.lock().map_err(|e| e.to_string())?,
+        project_id.as_deref(),
+    )?;
     let raw_diff = agent::review::workspace_diff(&root, None)?;
     let diff_files = crate::agent::review::CodeReviewEngine::parse_git_diff(&raw_diff);
     let bundles = crate::agent::review::CodeReviewEngine::bundle_files(&diff_files);
@@ -1587,8 +2094,14 @@ fn review_diff(project_id: Option<String>, state: State<'_, AppState>) -> Result
 }
 
 #[tauri::command]
-fn review_scan(project_id: Option<String>, state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let root = agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, project_id.as_deref())?;
+fn review_scan(
+    project_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, String> {
+    let root = agent::runs::saved_project_root(
+        &*state.agent.db.lock().map_err(|e| e.to_string())?,
+        project_id.as_deref(),
+    )?;
     let raw_diff = agent::review::workspace_diff(&root, None)?;
     let diff_files = crate::agent::review::CodeReviewEngine::parse_git_diff(&raw_diff);
     let findings = crate::agent::review::CodeReviewEngine::review_diff(&diff_files);
@@ -1599,11 +2112,25 @@ fn review_scan(project_id: Option<String>, state: State<'_, AppState>) -> Result
 }
 
 #[tauri::command]
-fn code_chunk(path: String, project_id: Option<String>, state: State<'_, AppState>) -> Result<Vec<crate::agent::beast::CodeChunk>, String> {
-    let root = project_id.as_deref().map(|id| agent::runs::saved_project_root(&*state.agent.db.lock().map_err(|e| e.to_string())?, Some(id))).transpose()?;
+fn code_chunk(
+    path: String,
+    project_id: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<crate::agent::beast::CodeChunk>, String> {
+    let root = project_id
+        .as_deref()
+        .map(|id| {
+            agent::runs::saved_project_root(
+                &*state.agent.db.lock().map_err(|e| e.to_string())?,
+                Some(id),
+            )
+        })
+        .transpose()?;
     let path = tools::resolve_inspection_file(&path, root.as_deref())?;
     let content = std::fs::read_to_string(&path).map_err(|e| format!("Read error: {}", e))?;
-    let searcher = crate::agent::beast::BeastSearcher::new(path.parent().ok_or("Source file folder is unavailable")?);
+    let searcher = crate::agent::beast::BeastSearcher::new(
+        path.parent().ok_or("Source file folder is unavailable")?,
+    );
     Ok(searcher.chunk_file(&path.to_string_lossy(), &content))
 }
 
@@ -1693,7 +2220,11 @@ fn scaffold_project_archetype(
     project_name: String,
     target_path: String,
 ) -> Result<String, String> {
-    crate::tools::scaffold::ScaffoldEngine::scaffold_archetype(&archetype, &project_name, &target_path)
+    crate::tools::scaffold::ScaffoldEngine::scaffold_archetype(
+        &archetype,
+        &project_name,
+        &target_path,
+    )
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1713,7 +2244,11 @@ pub struct ProjectCommandResult {
     pub duration_ms: u64,
 }
 
-fn build_project_tree(dir: &std::path::Path, current_depth: usize, max_depth: usize) -> Vec<ProjectFileNode> {
+fn build_project_tree(
+    dir: &std::path::Path,
+    current_depth: usize,
+    max_depth: usize,
+) -> Vec<ProjectFileNode> {
     let mut nodes = Vec::new();
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
@@ -1721,8 +2256,19 @@ fn build_project_tree(dir: &std::path::Path, current_depth: usize, max_depth: us
     };
 
     let ignored_names = [
-        "node_modules", ".git", "target", "dist", ".next", "build", ".turbo",
-        "cache", "__pycache__", ".vscode", ".idea", ".DS_Store", "Thumbs.db",
+        "node_modules",
+        ".git",
+        "target",
+        "dist",
+        ".next",
+        "build",
+        ".turbo",
+        "cache",
+        "__pycache__",
+        ".vscode",
+        ".idea",
+        ".DS_Store",
+        "Thumbs.db",
     ];
 
     for entry in entries.flatten() {
@@ -1760,19 +2306,20 @@ fn build_project_tree(dir: &std::path::Path, current_depth: usize, max_depth: us
         });
     }
 
-    nodes.sort_by(|a, b| {
-        match (a.is_dir, b.is_dir) {
-            (true, false) => std::cmp::Ordering::Less,
-            (false, true) => std::cmp::Ordering::Greater,
-            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
-        }
+    nodes.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+        (true, false) => std::cmp::Ordering::Less,
+        (false, true) => std::cmp::Ordering::Greater,
+        _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
     });
 
     nodes
 }
 
 #[tauri::command]
-fn inspect_project_tree(path: String, max_depth: Option<usize>) -> Result<Vec<ProjectFileNode>, String> {
+fn inspect_project_tree(
+    path: String,
+    max_depth: Option<usize>,
+) -> Result<Vec<ProjectFileNode>, String> {
     let root = std::path::PathBuf::from(&path);
     if !root.exists() {
         return Err(format!("Path does not exist: {}", path));
@@ -1794,25 +2341,33 @@ fn write_project_file(path: String, content: String) -> Result<bool, String> {
     let file_path = std::path::PathBuf::from(&path);
     if let Some(parent) = file_path.parent() {
         if !parent.exists() {
-            std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create directories: {}", e))?;
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create directories: {}", e))?;
         }
     }
-    std::fs::write(&file_path, content).map(|_| true).map_err(|e| format!("Failed to write file: {}", e))
+    std::fs::write(&file_path, content)
+        .map(|_| true)
+        .map_err(|e| format!("Failed to write file: {}", e))
 }
 
 #[tauri::command]
 fn create_project_file_or_dir(path: String, is_dir: bool) -> Result<bool, String> {
     let target = std::path::PathBuf::from(&path);
     if is_dir {
-        std::fs::create_dir_all(&target).map(|_| true).map_err(|e| format!("Failed to create directory: {}", e))
+        std::fs::create_dir_all(&target)
+            .map(|_| true)
+            .map_err(|e| format!("Failed to create directory: {}", e))
     } else {
         if let Some(parent) = target.parent() {
             if !parent.exists() {
-                std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create parent directory: {}", e))?;
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("Failed to create parent directory: {}", e))?;
             }
         }
         if !target.exists() {
-            std::fs::write(&target, "").map(|_| true).map_err(|e| format!("Failed to create file: {}", e))
+            std::fs::write(&target, "")
+                .map(|_| true)
+                .map_err(|e| format!("Failed to create file: {}", e))
         } else {
             Ok(true)
         }
@@ -1826,9 +2381,13 @@ fn delete_project_path(path: String) -> Result<bool, String> {
         return Ok(true);
     }
     if target.is_dir() {
-        std::fs::remove_dir_all(&target).map(|_| true).map_err(|e| format!("Failed to remove directory: {}", e))
+        std::fs::remove_dir_all(&target)
+            .map(|_| true)
+            .map_err(|e| format!("Failed to remove directory: {}", e))
     } else {
-        std::fs::remove_file(&target).map(|_| true).map_err(|e| format!("Failed to remove file: {}", e))
+        std::fs::remove_file(&target)
+            .map(|_| true)
+            .map_err(|e| format!("Failed to remove file: {}", e))
     }
 }
 
@@ -1840,16 +2399,28 @@ async fn execute_project_command(
     let start = std::time::Instant::now();
     let root = std::path::PathBuf::from(&project_path);
     if !root.exists() {
-        return Err(format!("Working directory does not exist: {}", project_path));
+        return Err(format!(
+            "Working directory does not exist: {}",
+            project_path
+        ));
     }
 
     #[cfg(target_os = "windows")]
     let output = {
         let mut cmd = tokio::process::Command::new("powershell");
-        cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &command]);
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &command,
+        ]);
         cmd.current_dir(&root);
         cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-        cmd.output().await.map_err(|e| format!("Failed to execute command: {}", e))?
+        cmd.output()
+            .await
+            .map_err(|e| format!("Failed to execute command: {}", e))?
     };
 
     #[cfg(not(target_os = "windows"))]
@@ -1857,11 +2428,16 @@ async fn execute_project_command(
         let mut cmd = tokio::process::Command::new("sh");
         cmd.args(["-c", &command]);
         cmd.current_dir(&root);
-        cmd.output().await.map_err(|e| format!("Failed to execute command: {}", e))?
+        cmd.output()
+            .await
+            .map_err(|e| format!("Failed to execute command: {}", e))?
     };
 
     let duration_ms = start.elapsed().as_millis() as u64;
-    let exit_code = output.status.code().unwrap_or(if output.status.success() { 0 } else { 1 });
+    let exit_code = output
+        .status
+        .code()
+        .unwrap_or(if output.status.success() { 0 } else { 1 });
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
 
@@ -1921,7 +2497,10 @@ fn get_project_git_diff(project_path: String) -> Result<serde_json::Value, Strin
 }
 
 #[tauri::command]
-fn commit_project_changes(project_path: String, message: String) -> Result<serde_json::Value, String> {
+fn commit_project_changes(
+    project_path: String,
+    message: String,
+) -> Result<serde_json::Value, String> {
     let clean_msg = message.trim();
     if clean_msg.is_empty() {
         return Err("Commit message cannot be empty".to_string());
@@ -2054,7 +2633,9 @@ fn inspect_project_metadata(path: String) -> Result<ProjectMetadataDto, String> 
                 // Detect framework from dependencies
                 if deps_list.iter().any(|&d| d == "next") {
                     framework = "Next.js".to_string();
-                } else if root.join("src-tauri").exists() || deps_list.iter().any(|&d| d.starts_with("@tauri-apps")) {
+                } else if root.join("src-tauri").exists()
+                    || deps_list.iter().any(|&d| d.starts_with("@tauri-apps"))
+                {
                     framework = "Tauri Desktop".to_string();
                 } else if deps_list.iter().any(|&d| d == "vite") {
                     framework = if deps_list.iter().any(|&d| d == "react") {
@@ -2066,7 +2647,10 @@ fn inspect_project_metadata(path: String) -> Result<ProjectMetadataDto, String> 
                     };
                 } else if deps_list.iter().any(|&d| d == "react") {
                     framework = "React".to_string();
-                } else if deps_list.iter().any(|&d| d == "express" || d == "hono" || d == "fastify") {
+                } else if deps_list
+                    .iter()
+                    .any(|&d| d == "express" || d == "hono" || d == "fastify")
+                {
                     framework = "Node.js API".to_string();
                 } else {
                     framework = "JavaScript/TypeScript".to_string();
@@ -2120,9 +2704,18 @@ fn inspect_project_metadata(path: String) -> Result<ProjectMetadataDto, String> 
                 }
             }
         }
-        scripts.push(ProjectScriptInfo { name: "run".to_string(), command: "cargo run".to_string() });
-        scripts.push(ProjectScriptInfo { name: "build".to_string(), command: "cargo build".to_string() });
-        scripts.push(ProjectScriptInfo { name: "test".to_string(), command: "cargo test".to_string() });
+        scripts.push(ProjectScriptInfo {
+            name: "run".to_string(),
+            command: "cargo run".to_string(),
+        });
+        scripts.push(ProjectScriptInfo {
+            name: "build".to_string(),
+            command: "cargo build".to_string(),
+        });
+        scripts.push(ProjectScriptInfo {
+            name: "test".to_string(),
+            command: "cargo test".to_string(),
+        });
     }
 
     if description.is_empty() {
@@ -2163,7 +2756,11 @@ fn inspect_project_metadata(path: String) -> Result<ProjectMetadataDto, String> 
         if let Ok(entries) = std::fs::read_dir(&dir) {
             for entry in entries.flatten() {
                 let file_name = entry.file_name().to_string_lossy().to_string();
-                if file_name.starts_with('.') || file_name == "node_modules" || file_name == "target" || file_name == "dist" {
+                if file_name.starts_with('.')
+                    || file_name == "node_modules"
+                    || file_name == "target"
+                    || file_name == "dist"
+                {
                     continue;
                 }
                 if let Ok(ft) = entry.file_type() {
@@ -2232,10 +2829,19 @@ pub fn run() {
     boot_trace::mark("process_entry");
     boot_trace::mark("database_open_begin");
     let db = match Database::open_app_database() {
-        Ok(d) => { boot_trace::mark("database_open_complete"); Arc::new(Mutex::new(d)) },
-        Err(error) => { eprintln!("FRIDAY cannot open its saved workspace: {error}. Existing data has been retained. Repair storage before restarting."); return; },
+        Ok(d) => {
+            boot_trace::mark("database_open_complete");
+            Arc::new(Mutex::new(d))
+        }
+        Err(error) => {
+            eprintln!("FRIDAY cannot open its saved workspace: {error}. Existing data has been retained. Repair storage before restarting.");
+            return;
+        }
     };
 
+    if let Err(error)=db.lock().map_err(|_|"Native epoch storage is unavailable".to_string()).and_then(|guard|dsh_native_epoch::establish(&guard.conn,&Database::get_app_db_path())) {
+        eprintln!("FRIDAY cannot establish native crash containment: {error}");return;
+    }
     boot_trace::mark("agent_config_begin");
     let mut glm_config = GlmConfig::default();
     if let Ok(db_guard) = db.lock() {
@@ -2254,7 +2860,9 @@ pub fn run() {
                 glm_config.light_model = lm;
             }
         }
-        if let Ok(Some(k)) = db_guard.get_setting("glm_api_key") {
+        if let Some(Ok(Some(k))) = crate::credential_policy::with_credential_access(|| {
+            db_guard.get_setting("glm_api_key")
+        }) {
             if !k.trim().is_empty() {
                 glm_config.api_key = k;
             }
@@ -2266,14 +2874,13 @@ pub fn run() {
     let agent = Arc::new(AgentCore::new(db.clone(), glm_config));
     boot_trace::mark("agent_core_complete");
     boot_trace::mark("native_state_begin");
-    let places=Arc::new(places::NativePlaceService::new(db.clone()));
+    let places = Arc::new(places::NativePlaceService::new(db.clone()));
     let kernel = Arc::new(crate::agent::machine::HarnessKernel::with_mcp_client(
         agent.tools.mcp_client.clone(),
     ));
 
     // Python is an optional tool adapter; AgentCore owns execution. Initialize
     // the adapter lazily only when a configured MCP-backed tool needs it.
-
 
     let audio_capture = Arc::new(AudioCaptureManager::new(kernel.clone(), agent.clone()));
     audio_capture.set_phrase_bank(agent.phrase_bank.clone());
@@ -2289,6 +2896,17 @@ pub fn run() {
     let overwatch = Arc::new(crate::agent::overwatch::OverwatchManager::new());
     let legion = Arc::new(crate::agent::legion::IronLegionSwarm::new());
     let episodic = Arc::new(crate::memory::episodic::EpisodicContextEngine::new(db));
+    let host_actions = match dsh_host_actions::DshHostActions::new(agent.clone()) {
+        Ok(actions) => Arc::new(actions),
+        Err(error) => {
+            eprintln!("FRIDAY cannot open Harness action storage: {error}");
+            return;
+        }
+    };
+    let dsh = Arc::new(dsh_sdk::DshManager::with_host_actions(
+        agent.db.clone(),
+        host_actions,
+    ));
     boot_trace::mark("native_state_complete");
     boot_trace::mark("tauri_builder_begin");
     let page_trace = boot_trace::mark as fn(&str);
@@ -2298,8 +2916,12 @@ pub fn run() {
         .manage(voice::service::PiperService::default())
         .manage(window_mode::WindowModeState::default())
         .manage(notch::NotchController::default())
+        .manage(dsh_runtime::DshRuntimeManager::default())
+        .manage(dsh_office_setup::OfficeSetupManager::default())
+        .manage(NativeExitBarrier::default())
         .manage(browser_session::BrowserSessions::default())
         .manage(business_search::ResearchControls::default())
+        .manage(capture_shortcut::CaptureShortcutRuntime::default())
         .manage(companion::CompanionManager::default())
         .manage(AppState {
             places,
@@ -2314,6 +2936,7 @@ pub fn run() {
             overwatch,
             legion,
             episodic,
+            dsh,
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -2335,8 +2958,7 @@ pub fn run() {
                     if is_alt_shift || is_alt_space {
                         if event.state() == ShortcutState::Pressed {
                             if let Some(bar) = app.get_webview_window("main") {
-                                let _ = bar.show();
-                                let _ = bar.set_focus();
+                                // Capture stays in the background; the Notch provides feedback.
                                 let _ = bar.emit("global-shortcut-voice-toggle", "pressed");
                             }
                         } else if event.state() == ShortcutState::Released {
@@ -2361,8 +2983,6 @@ pub fn run() {
                     if let Ok(alt_shift_d) = "alt+shift+d".parse::<Shortcut>() {
                         if shortcut == &alt_shift_d && event.state() == ShortcutState::Pressed {
                             if let Some(bar) = app.get_webview_window("main") {
-                                let _ = bar.show();
-                                let _ = bar.set_focus();
                                 let _ = bar.emit("global-shortcut-dictation", "toggle");
                             }
                         }
@@ -2372,254 +2992,347 @@ pub fn run() {
         )
         .invoke_handler(|invoke| {
             // External research pages must never call desktop operator commands.
-            if invoke.message.webview_ref().label().starts_with("business-search-") || invoke.message.webview_ref().label().starts_with("browser-session-") {
-                invoke.resolver.reject("External browser pages cannot invoke FRIDAY commands");
+            if invoke
+                .message
+                .webview_ref()
+                .label()
+                .starts_with("business-search-")
+                || invoke
+                    .message
+                    .webview_ref()
+                    .label()
+                    .starts_with("browser-session-")
+            {
+                invoke
+                    .resolver
+                    .reject("External browser pages cannot invoke FRIDAY commands");
                 return true;
             }
             let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
-            submit_utterance,
-            activity_commands::get_live_timers,
-            activity_commands::get_now_playing,
-            activity_commands::start_live_timer,
-            activity_commands::control_live_timer,
-            activity_commands::control_now_playing,
-            companion::start_companion,
-            companion::get_companion_status,
-            companion_setup::prepare_companion,
-            companion::stop_companion,
-            companion::update_companion,
-            places::get_place_data,
-            business_research::read_business_site,
-            business_research::search_business_sources,
-            business_search::open_business_search,
-            business_search::capture_business_search,
-            business_search::open_selected_business,
-            business_search::capture_selected_business,
-            business_search::close_business_search,
-            business_search::pull_selected_business,
-            places::cancel_place_request,
-            confirm_plan,
-            cancel_run,
-            inspect_run_recovery,
-            get_recovery_inbox,
-            reconcile_run_action,
-            continue_recovered_run,
-            cancel_request,
-            stop_all,
-            cancel_plan,
-            workspace_commands::workspace_snapshot,
-            creative_commands::creative_list,
-            creative_commands::creative_save,
-            creative_commands::creative_asset_put,
-            creative_commands::creative_asset_get,
-            creative_commands::creative_asset_remove,
-            workspace_commands::workspace_select,
-            workspace_commands::get_message_context,
-            workspace_commands::get_thread_tool_history,
-            desktop_apps::desktop_app_inventory,
-            workspace_commands::save_explicit_preference,
-            workspace_commands::capture_webpage,
-            workspace_commands::capture_text_file,
-            workspace_commands::workspace_import_daily,
-            workspace_commands::get_daily_preferences,
-            workspace_commands::save_daily_preferences,
-            workspace_commands::workspace_save,
-            workspace_commands::workspace_create_website_folder,
-            workspace_commands::choose_project_folder,
-            workspace_commands::workspace_delete,
-            workspace_commands::workspace_import,
-            workspace_commands::workspace_search,
-            workspace_commands::workspace_agenda,
-            workspace_commands::get_run_history,
-            workspace_commands::get_run_events,
-            workspace_commands::get_request_run,
-            workspace_commands::get_run_receipt,
-workspace_commands::get_reconcile_actions,
-
-            workspace_commands::undo_action,
-            workspace_commands::save_reminder,
-            workspace_commands::preview_reminder,
-            workspace_commands::get_automation_history,
-            undo_last,
-            get_telemetry,
-            health::get_settings_health,
-            health::get_resource_sample,
-            start_mic_capture,
-            get_speech_status,
-            get_speech_runtime_status,
-            get_speech_service_status,
-            retry_speech_service,
-            stop_mic_capture,
-            finish_mic_capture,
-            get_audio_rms,
-            barge_in,
-            is_speaking,
-            speak_text,
-            get_facts,
-            add_fact,
-            update_fact,
-            routine_learning::draft_routine_from_run,
-            browser_session::open_browser_session,
-            browser_session::list_browser_sessions,
-            browser_session::read_browser_session,
-            browser_session::choose_browser_upload,
-            browser_session::audit_browser_delivery,
-            browser_session::resize_browser_delivery,
-            delete_fact,
-            get_audit_log,
-            get_threads,
-            create_thread,
-            add_message,
-            delete_thread,
-            rename_thread,
-            toggle_thread_pin,
-            get_active_thread,
-            set_active_thread,
-            get_messages,
-            get_automations,
-            toggle_automation,
-            create_automation,
-            delete_automation,
-            trigger_automation,
-            get_skills,
-log_frontend_error,
-            toggle_skill,
-            save_api_key,
-            get_api_key_status,
-            get_glm_settings,
-            update_glm_settings,
-            test_glm_connection,
-            get_kokoro_status,
-            get_piper_status,
-            get_ollama_status,
-            piper_speak,
-            piper_prepare,
-            piper_stop,
-            get_piper_engine_status,
-            configure_piper,
-            inspect_cursor_element,
-            inspect_focused_app,
-            actuate_uia_element,
-            get_overwatch_interjections,
-            dismiss_overwatch_interjection,
-            inspect_clipboard_for_overwatch,
-            dispatch_legion_swarm,
-            get_legion_status,
-            get_episodic_timeline,
-            search_episodic_timeline,
-            record_episodic_event,
-            get_network_telemetry,
-            terminate_process_socket,
-            get_orbital_telemetry,
-            get_maritime_telemetry,
-            get_geospatial_telemetry,
-            get_hardware_vitals,
-            toggle_os_fullscreen,
-            set_app_fullscreen,
-            settings::get_desktop_settings,
-            settings::save_desktop_settings,
-            settings::test_provider_profile,
-            settings::activate_provider_profile,
-            get_ai_models,
-            set_active_model,
-            update_ai_model,
-            add_ai_model,
-            delete_ai_model,
-            toggle_model_status,
-            test_model_connection,
-            test_all_models,
-            learn_correction,
-            get_hotwords,
-            show_console,
-            hide_console,
-            show_bar,
-            hide_bar,
-            set_bar_height,
-            notch::configure_notch,
-            resize_bar,
-            set_click_through,
-            process_voice_utterance,
-            search_code,
-            find_symbols,
-            rrf_search,
-            read_file_content,
-            list_directory,
-            process_text,
-            probe_media,
-            browser_snapshot,
-            browser_action,
-            review_diff,
-            review_scan,
-            code_chunk,
-            start_wake_word,
-            stop_wake_word,
-            get_wake_word_status,
-            set_wake_word_sensitivity,
-            start_listening,
-            stop_listening,
-            capture_screen,
-            screen_ocr,
-            set_stt_cadence,
-            list_windows,
-            focus_window,
-            set_window_state,
-            app_minimize,
-            app_toggle_maximize,
-            app_is_maximized,
-            app_start_dragging,
-            app_close,
-            scan_desktop_repos,
-            scaffold_project_archetype,
-            inspect_project_tree,
-            read_project_file,
-            workbench_commands::workbench_read_bytes,
-            workbench_commands::workbench_choose_files,
-            workspace_terminal::workspace_terminal_list,
-            workspace_terminal::workspace_terminal_read,
-            workspace_terminal::workspace_terminal_input,
-            workspace_terminal::workspace_terminal_resize,
-            workspace_terminal::workspace_terminal_stop,
-            extensions::extension_list,
-            mcp_host::mcp_list,
-            mcp_host::mcp_save,
-            mcp_host::mcp_remove,
-            mcp_host::mcp_connect,
-            mcp_host::mcp_disconnect,
-            mcp_host::mcp_registry,
-            mcp_host::mcp_read_resource,
-            mcp_host::mcp_get_prompt,
-            mcp_runtime::mcp_runtime_inventory,
-            mcp_host::mcp_oauth_start,
-            mcp_host::mcp_oauth_status,
-            mcp_host::mcp_oauth_cancel,
-            mcp_host::mcp_oauth_signout,
-            mcp_host::mcp_oauth_open,
-            project_knowledge::project_knowledge_search,
-            project_knowledge::project_knowledge_cancel,
-            project_knowledge::project_knowledge_read,
-            client_acquisition::list_client_leads,
-            client_acquisition::save_client_lead,
-            client_acquisition::delete_client_lead,
-            client_acquisition::save_client_follow_up,
-            client_quotations::list_client_quotations,
-            client_quotations::create_client_quotation,
-            website_caretaker::caretaker_load,
-            website_caretaker::caretaker_save,
-            website_caretaker::caretaker_schedule,
-            better_tstack::attach_generated_website,
-            website_preview::website_preview_status,
-            website_preview::website_preview_stop,
-            extensions::extension_save,
-            extensions::extension_read_source,
-            dsh_message_commands::dsh_session_messages,
-            write_project_file,
-            create_project_file_or_dir,
-            delete_project_path,
-            execute_project_command,
-            get_project_git_diff,
-            commit_project_changes,
-            inspect_project_metadata,
-            init_project_git
+                submit_utterance,
+                activity_commands::get_live_timers,
+                activity_commands::get_now_playing,
+                activity_commands::start_live_timer,
+                activity_commands::control_live_timer,
+                activity_commands::control_now_playing,
+                companion::start_companion,
+                companion::get_companion_status,
+                companion_setup::prepare_companion,
+                companion::stop_companion,
+                companion::update_companion,
+                places::get_place_data,
+                business_research::read_business_site,
+                business_research::search_business_sources,
+                business_search::open_business_search,
+                business_search::capture_business_search,
+                business_search::open_selected_business,
+                business_search::capture_selected_business,
+                business_search::close_business_search,
+                business_search::pull_selected_business,
+                places::cancel_place_request,
+                confirm_plan,
+                cancel_run,
+                inspect_run_recovery,
+                get_recovery_inbox,
+                reconcile_run_action,
+                continue_recovered_run,
+                cancel_request,
+                stop_all,
+                cancel_plan,
+                workspace_commands::workspace_snapshot,
+                creative_commands::creative_list,
+                creative_commands::creative_save,
+                creative_commands::creative_asset_put,
+                creative_commands::creative_asset_get,
+                font_library::font_library_catalog,
+                font_library::font_library_original,
+                capture_shortcut::capture_shortcut_claim,
+                capture_shortcut::capture_shortcut_register,
+                capture_shortcut::capture_shortcut_release,
+                creative_commands::creative_asset_remove,
+                workspace_commands::workspace_select,
+                workspace_commands::get_message_context,
+                workspace_commands::get_thread_tool_history,
+                desktop_apps::desktop_app_inventory,
+                workspace_commands::save_explicit_preference,
+                workspace_commands::capture_webpage,
+                workspace_commands::capture_text_file,
+                workspace_commands::workspace_import_daily,
+                workspace_commands::get_daily_preferences,
+                workspace_commands::save_daily_preferences,
+                workspace_commands::workspace_create_project,
+                workspace_commands::workspace_save,
+                workspace_commands::workspace_create_website_folder,
+                workspace_commands::choose_project_folder,
+                workspace_commands::workspace_delete,
+                workspace_commands::workspace_import,
+                workspace_commands::workspace_search,
+                workspace_commands::workspace_agenda,
+                workspace_commands::get_run_history,
+                workspace_commands::get_run_events,
+                workspace_commands::get_request_run,
+                workspace_commands::get_run_receipt,
+                workspace_commands::get_reconcile_actions,
+                workspace_commands::undo_action,
+                workspace_commands::save_reminder,
+                workspace_commands::preview_reminder,
+                workspace_commands::get_automation_history,
+                undo_last,
+                get_telemetry,
+                health::get_settings_health,
+                health::get_resource_sample,
+                start_mic_capture,
+                get_speech_status,
+                get_speech_runtime_status,
+                get_speech_service_status,
+                retry_speech_service,
+                stop_mic_capture,
+                finish_mic_capture,
+                get_audio_rms,
+                barge_in,
+                is_speaking,
+                speak_text,
+                get_facts,
+                add_fact,
+                update_fact,
+                routine_learning::draft_routine_from_run,
+                browser_session::open_browser_session,
+                browser_session::list_browser_sessions,
+                browser_session::read_browser_session,
+                browser_session::choose_browser_upload,
+                browser_session::audit_browser_delivery,
+                browser_session::resize_browser_delivery,
+                delete_fact,
+                get_audit_log,
+                get_threads,
+                create_thread,
+                add_message,
+                delete_thread,
+                rename_thread,
+                toggle_thread_pin,
+                get_active_thread,
+                set_active_thread,
+                get_messages,
+                get_automations,
+                toggle_automation,
+                create_automation,
+                delete_automation,
+                trigger_automation,
+                harness_schedule_commands::harness_schedule_list,
+                harness_schedule_commands::harness_schedule_preview,
+                harness_schedule_commands::harness_schedule_save,
+                harness_schedule_commands::harness_schedule_set_enabled,
+                harness_schedule_commands::harness_schedule_history,
+                harness_schedule_commands::harness_schedule_delete,
+                harness_schedule_commands::harness_schedule_stop,
+                harness_schedule_commands::harness_schedule_run,
+                get_skills,
+                log_frontend_error,
+                toggle_skill,
+                save_api_key,
+                get_api_key_status,
+                get_glm_settings,
+                update_glm_settings,
+                test_glm_connection,
+                get_kokoro_status,
+                get_piper_status,
+                get_ollama_status,
+                piper_speak,
+                piper_prepare,
+                piper_stop,
+                get_piper_engine_status,
+                configure_piper,
+                inspect_cursor_element,
+                inspect_focused_app,
+                actuate_uia_element,
+                get_overwatch_interjections,
+                dismiss_overwatch_interjection,
+                inspect_clipboard_for_overwatch,
+                dispatch_legion_swarm,
+                get_legion_status,
+                get_episodic_timeline,
+                search_episodic_timeline,
+                record_episodic_event,
+                get_network_telemetry,
+                terminate_process_socket,
+                get_orbital_telemetry,
+                get_maritime_telemetry,
+                get_geospatial_telemetry,
+                get_hardware_vitals,
+                toggle_os_fullscreen,
+                set_app_fullscreen,
+                settings::get_desktop_settings,
+                settings::save_desktop_settings,
+                settings::test_provider_profile,
+                settings::activate_provider_profile,
+                get_ai_models,
+                set_active_model,
+                update_ai_model,
+                add_ai_model,
+                delete_ai_model,
+                toggle_model_status,
+                test_model_connection,
+                test_all_models,
+                learn_correction,
+                get_hotwords,
+                show_console,
+                hide_console,
+                show_bar,
+                hide_bar,
+                set_bar_height,
+                set_bar_size,
+                notch::configure_notch,
+                set_bar_position,
+                resize_bar,
+                set_click_through,
+                process_voice_utterance,
+                search_code,
+                find_symbols,
+                rrf_search,
+                read_file_content,
+                list_directory,
+                process_text,
+                probe_media,
+                browser_snapshot,
+                browser_action,
+                review_diff,
+                review_scan,
+                code_chunk,
+                start_wake_word,
+                stop_wake_word,
+                get_wake_word_status,
+                set_wake_word_sensitivity,
+                start_listening,
+                stop_listening,
+                capture_screen,
+                screen_ocr,
+                set_stt_cadence,
+                list_windows,
+                focus_window,
+                set_window_state,
+                app_minimize,
+                app_toggle_maximize,
+                app_is_maximized,
+                app_start_dragging,
+                app_close,
+                scan_desktop_repos,
+                scaffold_project_archetype,
+                inspect_project_tree,
+                read_project_file,
+                workbench_commands::workbench_read_bytes,
+                list_produced_brand_studies,
+                resolve_produced_brand_study,
+                workbench_commands::workbench_choose_files,
+                workspace_terminal::workspace_terminal_list,
+                workspace_terminal::workspace_terminal_read,
+                workspace_terminal::workspace_terminal_input,
+                workspace_terminal::workspace_terminal_resize,
+                workspace_terminal::workspace_terminal_stop,
+                extensions::extension_list,
+                mcp_host::mcp_list,
+                mcp_host::mcp_save,
+                mcp_host::mcp_remove,
+                mcp_host::mcp_connect,
+                mcp_host::mcp_disconnect,
+                mcp_host::mcp_registry,
+                mcp_host::mcp_read_resource,
+                mcp_host::mcp_get_prompt,
+                mcp_runtime::mcp_runtime_inventory,
+                mcp_host::mcp_oauth_start,
+                mcp_host::mcp_oauth_status,
+                mcp_host::mcp_oauth_cancel,
+                mcp_host::mcp_oauth_signout,
+                mcp_host::mcp_oauth_open,
+                project_knowledge::project_knowledge_search,
+                project_knowledge::project_knowledge_cancel,
+                project_knowledge::project_knowledge_read,
+                client_acquisition::list_client_leads,
+                client_acquisition::save_client_lead,
+                client_acquisition::delete_client_lead,
+                client_acquisition::save_client_follow_up,
+                client_quotations::list_client_quotations,
+                client_quotations::create_client_quotation,
+                website_caretaker::caretaker_load,
+                website_caretaker::caretaker_save,
+                website_caretaker::caretaker_schedule,
+                better_tstack::attach_generated_website,
+                website_preview::website_preview_status,
+                website_preview::website_preview_stop,
+                extensions::extension_save,
+                extensions::extension_read_source,
+                dsh_runtime_commands::dsh_runtime_status,
+                dsh_runtime_commands::dsh_runtime_install,
+                dsh_office_setup::dsh_office_status,
+                dsh_office_setup::dsh_office_install,
+                dsh_office_setup::dsh_office_cancel,
+                dsh_office_preview::dsh_office_preview,
+                dsh_message_commands::dsh_session_messages,
+                dsh_result_continuity::dsh_answer_preview,
+                dsh_result_continuity::dsh_answer_save,
+                dsh_host_commands::dsh_host_actions_list,
+                dsh_host_commands::dsh_host_action_confirm,
+                dsh_host_commands::dsh_host_action_cancel,
+                dsh_host_commands::dsh_host_action_undo,
+                dsh_host_commands::dsh_control_submit,
+                dsh_host_commands::dsh_goal_submit,
+                dsh_host_commands::dsh_goal_input_submit,
+                dsh_host_commands::dsh_goal_voice_input_submit,
+                dsh_host_commands::dsh_goal_input_get,
+                dsh_host_commands::dsh_goal_input_list,
+                dsh_host_commands::dsh_goal_input_stop,
+                dsh_host_commands::dsh_goal_snapshot,
+                dsh_host_commands::dsh_goal_request,
+                dsh_host_commands::dsh_goal_recovery_preview,
+                dsh_host_commands::dsh_goal_member_control_submit,
+                dsh_host_commands::dsh_control_get,
+                dsh_host_commands::dsh_control_cancel,
+                dsh_host_commands::dsh_control_list,
+                dsh_host_commands::dsh_member_controls_list,
+                dsh_host_commands::dsh_members_list,
+                dsh_host_commands::dsh_team_snapshot,
+                dsh_host_commands::dsh_jobs_list,
+                dsh_host_commands::dsh_job_read,
+                dsh_host_commands::dsh_job_stop,
+                dsh_work_links::dsh_work_link_candidates,
+                dsh_work_links::dsh_work_links_list,
+                dsh_work_links::dsh_work_link_attach,
+                dsh_work_links::dsh_work_link_remove,
+                dsh_work_links::dsh_work_link_set_context,
+                dsh_work_links::dsh_work_links_context,
+                dsh_work_links::dsh_work_link_open,
+                work_context::work_memory_snapshot,
+                work_context::work_context_get_policy,
+                work_context::work_context_save_policy,
+                work_context::work_context_preview,
+                work_context::work_context_get_receipts,
+                dsh_host_commands::dsh_context_receipts,
+                dsh_sdk::dsh_session_start,
+                dsh_sdk::dsh_stop,
+                dsh_sdk::dsh_status,
+                dsh_sdk::dsh_events,
+                dsh_sdk::dsh_pending_requests,
+                dsh_sdk::dsh_respond_approval,
+                dsh_sdk::dsh_user_questions,
+                dsh_sdk::dsh_respond_user_question,
+                dsh_sdk::dsh_session_prompt,
+                dsh_sdk::dsh_session_turn,
+                dsh_sdk::dsh_session_resume,
+                dsh_sdk::dsh_session_wait,
+                dsh_sdk::dsh_session_query,
+                dsh_sdk::dsh_session_create,
+                dsh_sdk::dsh_session_list,
+                dsh_sdk::dsh_session_get,
+                dsh_sdk::dsh_session_update,
+                dsh_sdk::dsh_session_archive,
+                dsh_sdk::dsh_session_events,
+                write_project_file,
+                create_project_file_or_dir,
+                delete_project_path,
+                execute_project_command,
+                get_project_git_diff,
+                commit_project_changes,
+                inspect_project_metadata,
+                init_project_git
             ];
             handler(invoke)
         })
@@ -2636,7 +3349,11 @@ log_frontend_error,
             tauri::async_runtime::spawn(async move {
                 speech_trace("speech_initialize_begin");
                 let resources = speech_app.path().resource_dir().ok();
-                if let Err(error) = speech_app.state::<voice::service::PiperService>().ensure(resources.as_deref()).await {
+                if let Err(error) = speech_app
+                    .state::<voice::service::PiperService>()
+                    .ensure(resources.as_deref())
+                    .await
+                {
                     speech_trace("speech_initialize_failed");
                     tracing::warn!("Local speech startup: {error}");
                 } else {
@@ -2644,9 +3361,34 @@ log_frontend_error,
                 }
             });
             let state = app.state::<AppState>();
-            if let Ok(mut handle) = state.agent.app.lock() { *handle = Some(app.handle().clone()); }
+            if let Ok(mut handle) = state.agent.app.lock() {
+                *handle = Some(app.handle().clone());
+            }
             state.audio_capture.set_app_handle(app.handle().clone());
             state.scheduler.set_app_handle(app.handle().clone())?;
+            let planner_roots = harness_schedule_planner::PlannerRoots::from_resource_dir(
+                &app.path().resource_dir()?,
+            )
+            .map_err(|error| std::io::Error::other(error.to_string()))?;
+            let harness_service = harness_schedule_service::HarnessScheduleService::new(
+                state.agent.db.clone(),
+                Arc::new(harness_schedule_planner::HarnessPlannerHost::new(
+                    planner_roots,
+                )),
+            );
+            let harness_delivery = scheduler::harness::HarnessScheduleManager::new(
+                state.agent.db.clone(),
+                harness_service.clone(),
+                state.dsh.as_ref().clone(),
+                app.handle().clone(),
+            );
+            app.manage(harness_service);
+            app.manage(harness_delivery.clone());
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = harness_delivery.start() {
+                    tracing::error!("Harness schedule clock did not start: {error}");
+                }
+            });
             live_activities::start_clock(state.agent.db.clone(), app.handle().clone());
             setup_trace("runtime_background_tasks_started");
 
@@ -2658,9 +3400,27 @@ log_frontend_error,
                     let _ = main_window.unminimize();
                     let _ = main_window.set_focus();
                 }
+                if let Some(notch_window) = app.get_webview_window("notch") {
+                    let _ = notch_window.hide();
+                    let _ = notch_window.set_ignore_cursor_events(true);
+                    if let Ok(Some(monitor)) = notch_window.primary_monitor() {
+                        let monitor_size = monitor.size();
+                        let monitor_position = monitor.position();
+                        let width = notch_window
+                            .inner_size()
+                            .map(|size| size.width as i32)
+                            .unwrap_or(480);
+                        let x =
+                            monitor_position.x + ((monitor_size.width as i32 - width) / 2).max(0);
+                        let _ =
+                            notch_window.set_position(PhysicalPosition::new(x, monitor_position.y));
+                        let _ = notch_window.set_always_on_top(true);
+                    }
+                }
             }
             setup_trace("main_window_shown");
-            app.state::<notch::NotchController>().start(app.handle().clone())?;
+            app.state::<notch::NotchController>()
+                .start(app.handle().clone())?;
 
             // Windows System Tray Icon setup
             if let Ok(quit_i) = MenuItem::with_id(app, "quit", "Quit FRIDAY", true, None::<&str>) {
@@ -2718,7 +3478,10 @@ log_frontend_error,
                 }
                 let app_handle = app.handle().clone();
                 main_win.on_window_event(move |event| {
-                    if let tauri::WindowEvent::CloseRequested { .. } = event {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        // Keep the webview available while native exit joins
+                        // run, including when cleanup needs a user retry.
+                        api.prevent_close();
                         let state = app_handle.state::<AppState>();
                         state.audio_capture.shutdown();
                         app_handle.exit(0);
@@ -2748,12 +3511,76 @@ log_frontend_error,
         .build(tauri::generate_context!())
         .expect("error while building friday application");
     boot_trace::mark("tauri_build_complete");
-    app.run(|app, event| {
-            if matches!(event, tauri::RunEvent::Exit) {
-                app.state::<notch::NotchController>().stop();
-                workspace_terminal::stop_on_exit();
-                app.state::<AppState>().audio_capture.shutdown();
-                app.state::<voice::service::PiperService>().stop_on_exit();
+    app.run(|app, event| match event {
+        tauri::RunEvent::ExitRequested { api, code, .. } => {
+            use std::sync::atomic::Ordering;
+            let barrier = app.state::<NativeExitBarrier>();
+            if barrier.ready.load(Ordering::Acquire) {
+                return;
             }
-        });
+            api.prevent_exit();
+            if barrier.pending.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            let office = app
+                .state::<dsh_office_setup::OfficeSetupManager>()
+                .inner()
+                .clone();
+            if let Err(error) = office.request_exit() {
+                barrier.pending.store(false, Ordering::Release);
+                tracing::error!("Cannot establish the Office exit barrier: {error}");
+                return;
+            }
+            let deliveries = app
+                .state::<scheduler::harness::HarnessScheduleManager>()
+                .inner()
+                .clone();
+            let schedules = app
+                .state::<harness_schedule_service::HarnessScheduleService>()
+                .inner()
+                .clone();
+            let dsh = app.state::<AppState>().dsh.clone();
+            let mut errors = Vec::new();
+            if let Err(error) = deliveries.begin_stop() {
+                errors.push(error);
+            }
+            if let Err(error) = schedules.begin_stop() {
+                errors.push(error);
+            }
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let (delivery, authoring, runtime, office) = tokio::join!(
+                    deliveries.shutdown_and_join(),
+                    schedules.shutdown_and_join(),
+                    dsh.stop(),
+                    office.cancel_all(),
+                );
+                for result in [delivery, authoring, runtime, office.map(|_| ())] {
+                    if let Err(error) = result {
+                        errors.push(error);
+                    }
+                }
+                let barrier = app.state::<NativeExitBarrier>();
+                if errors.is_empty() {
+                    barrier.ready.store(true, Ordering::Release);
+                    app.exit(code.unwrap_or(0));
+                } else {
+                    barrier.pending.store(false, Ordering::Release);
+                    tracing::error!(
+                        "Native work did not settle before exit: {}",
+                        errors.join("; ")
+                    );
+                }
+            });
+        }
+        tauri::RunEvent::Exit => {
+            app.state::<dsh_office_setup::OfficeSetupManager>()
+                .cancel_on_exit();
+            app.state::<notch::NotchController>().stop();
+            workspace_terminal::stop_on_exit();
+            app.state::<AppState>().audio_capture.shutdown();
+            app.state::<voice::service::PiperService>().stop_on_exit();
+        }
+        _ => {}
+    });
 }

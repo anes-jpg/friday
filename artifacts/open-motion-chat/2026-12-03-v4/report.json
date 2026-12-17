@@ -1,0 +1,13 @@
+{
+  "checkedAt": "2026-12-03T21:40:14.230Z",
+  "scope": "Actual OpenMotionChat + FridayComposer and production adapters/styles with synthetic service/IPC state. No native provider, remote service or packaged-app acceptance.",
+  "checks": [],
+  "errors": [],
+  "consoleErrors": [],
+  "externalRequests": [],
+  "downloads": [],
+  "geometry": [],
+  "unexpectedIpc": [],
+  "snapshot": null,
+  "failure": "page.goto: Timeout 120000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:1462/tests/fixtures/open-motion-chat.html?scenario=empty&theme=dark\", waiting until \"domcontentloaded\"\u001b[22m\n\n    at start (C:\\Users\\anesx\\Desktop\\friday\\scripts\\verify-open-motion-chat.mjs:33:14)\n    at async file:///C:/Users/anesx/Desktop/friday/scripts/verify-open-motion-chat.mjs:48:3"
+}

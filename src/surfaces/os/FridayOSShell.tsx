@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query"
 import { X } from "lucide-react"
 import { OSStatusBar, type OSSurfaceMode } from "./OSStatusBar"
 import { OSDock } from "./OSDock"
-import { GodsEyeSurface } from "./GodsEyeSurface"
 import { OverwatchWhisperToast, type OverwatchToastItem, type OverwatchCategory } from "./OverwatchWhisperToast"
 import { Console } from "@/surfaces/console/Console"
 import { OperationsTab } from "@/surfaces/console/OperationsTab"
@@ -13,27 +12,26 @@ import { useFridayStore } from "@/lib/store"
 import type { ConsoleTab } from "@/lib/store"
 
 export { type OSSurfaceMode }
-export interface FridayOSShellProps { onExitFullscreen?: () => void }
+export interface FridayOSShellProps { active?: boolean; onExitFullscreen?: () => void }
 export function workspaceMode(tab: ConsoleTab): OSSurfaceMode {
   return tab === "map" ? "godseye" : tab === "projects" || tab === "analytics" ? "legion" : tab === "history" ? "history" : "console"
 }
 
 /** Both native shells use the same workspace and route store. */
-export function FridayOSShell({ onExitFullscreen }: FridayOSShellProps) {
+export function FridayOSShell({ active = true, onExitFullscreen }: FridayOSShellProps) {
   const tab = useFridayStore(state => state.tab)
-  const [activeMode, setActiveMode] = useState<OSSurfaceMode>(() => workspaceMode(tab))
+  const activeMode = workspaceMode(tab)
   const [inspectorOpen, setInspectorOpen] = useState(false)
   const [overwatchEnabled, setOverwatchEnabled] = useState(true)
   const [overwatchItems, setOverwatchItems] = useState<OverwatchToastItem[]>([])
   const models = useFridayStore(state => state.aiModels)
   const modelId = useFridayStore(state => state.activeModelId)
-  const hardware = useQuery({ queryKey: ["hardware-vitals"], enabled: isDesktop, queryFn: ipcGetHardwareVitals, refetchInterval: 5000, refetchIntervalInBackground: false })
+  const hardware = useQuery({ queryKey: ["hardware-vitals"], enabled: isDesktop && active, queryFn: ipcGetHardwareVitals, refetchInterval: 5000, refetchIntervalInBackground: false })
   const changeMode = (mode: OSSurfaceMode) => {
-    setActiveMode(mode)
     useFridayStore.getState().setTab(mode === "godseye" ? "map" : mode === "legion" ? "projects" : mode === "history" ? "history" : "chat")
   }
-  useEffect(() => { setActiveMode(workspaceMode(tab)) }, [tab])
   useEffect(() => {
+    if (!active) return
     const keydown = (event: KeyboardEvent) => {
       const target = event.target
       if (target instanceof HTMLElement && target.closest('[role="dialog"], [role="combobox"]')) return
@@ -44,19 +42,16 @@ export function FridayOSShell({ onExitFullscreen }: FridayOSShellProps) {
       }
       if (event.ctrlKey && event.key.toLowerCase() === "i") { event.preventDefault(); setInspectorOpen(open => !open) }
     }
-    const mode = (event: Event) => { if (event instanceof CustomEvent) changeMode(event.detail as OSSurfaceMode) }
-    const work = () => setActiveMode("legion")
+    const mode = (event: Event) => { if (event instanceof CustomEvent && typeof event.detail === "string" && ["console", "godseye", "legion", "history", "unified"].includes(event.detail)) changeMode(event.detail as OSSurfaceMode) }
     window.addEventListener("keydown", keydown)
     window.addEventListener("friday:os-mode", mode)
-    window.addEventListener("friday:open-work-record", work)
     return () => {
       window.removeEventListener("keydown", keydown)
       window.removeEventListener("friday:os-mode", mode)
-      window.removeEventListener("friday:open-work-record", work)
     }
-  }, [onExitFullscreen])
+  }, [active, onExitFullscreen])
   useEffect(() => {
-    if (!isDesktop || !overwatchEnabled) return
+    if (!active || !isDesktop || !overwatchEnabled) return
     let mounted = true
     const sync = async () => {
       try {
@@ -67,17 +62,16 @@ export function FridayOSShell({ onExitFullscreen }: FridayOSShellProps) {
     void sync()
     const timer = setInterval(() => void sync(), 5000)
     return () => { mounted = false; clearInterval(timer) }
-  }, [overwatchEnabled])
+  }, [active, overwatchEnabled])
   const dismiss = async (id: string) => {
     try { await ipcDismissOverwatchInterjection(id); setOverwatchItems(items => items.filter(item => item.id !== id)) } catch { /* Retain notification so dismissal can be retried. */ }
   }
-  return <div className="control-room-shell">
-    <OSStatusBar activeMode={activeMode} onModeChange={changeMode} isFullscreen onToggleFullscreen={() => onExitFullscreen?.()} overwatchEnabled={overwatchEnabled} onToggleOverwatch={() => setOverwatchEnabled(value => !value)} isInspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen(value => !value)} cpuPercent={hardware.data?.cpu_percent ?? undefined} ramMb={hardware.data?.ram_used_mb ?? undefined} activeModelName={models.find(model => model.id === modelId)?.name ?? "Select a provider"} />
-    <main className="control-room-stage">
-      {activeMode === "godseye" ? <GodsEyeSurface /> : <Console embedded />}
-      {inspectorOpen && <aside className="workspace-inspector" aria-label="System inspector"><button type="button" className="quiet-action inspector-close" aria-label="Close inspector" onClick={() => setInspectorOpen(false)}><X size={16} /></button><OperationsTab view="telemetry" /></aside>}
-    </main>
-    {overwatchEnabled && <OverwatchWhisperToast items={overwatchItems} onDismiss={dismiss} />}
-    <OSDock activeMode={activeMode === "unified" ? "console" : activeMode} onModeChange={changeMode} isFullscreen onToggleFullscreen={() => onExitFullscreen?.()} />
-  </div>
+  return <Console
+    controlRoom={active && <OSStatusBar variant="nav-only" activeMode={activeMode} onModeChange={changeMode} isFullscreen onToggleFullscreen={() => onExitFullscreen?.()} overwatchEnabled={overwatchEnabled} onToggleOverwatch={() => setOverwatchEnabled(value => !value)} isInspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen(value => !value)} cpuPercent={hardware.data?.cpu_percent ?? undefined} ramMb={hardware.data?.ram_used_mb ?? undefined} activeModelName={models.find(model => model.id === modelId)?.name ?? "Select a provider"} />}
+    controlRoomOverlay={active && <>
+      {inspectorOpen && <aside className="workspace-inspector control-room-inspector" aria-label="System inspector"><button type="button" className="quiet-action inspector-close" aria-label="Close inspector" onClick={() => setInspectorOpen(false)}><X size={16} /></button><OperationsTab view="telemetry" /></aside>}
+      {overwatchEnabled && <OverwatchWhisperToast items={overwatchItems} onDismiss={dismiss} />}
+    </>}
+    controlRoomFooter={active && <OSDock activeMode={activeMode === "unified" ? "console" : activeMode} onModeChange={changeMode} isFullscreen onToggleFullscreen={() => onExitFullscreen?.()} />}
+  />
 }

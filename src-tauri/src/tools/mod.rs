@@ -1,11 +1,13 @@
+pub mod browser;
+pub mod daily;
 pub mod delphi;
+pub mod extensions;
 pub mod geospatial;
 pub mod hardware;
 pub mod net_telemetry;
 pub mod orbital_maritime;
+pub(crate) mod owned_process;
 pub mod scaffold;
-pub mod daily;
-pub mod browser;
 pub(crate) mod web_content;
 
 pub use geospatial::*;
@@ -214,11 +216,28 @@ pub mod win32 {
         let mut st = SYSTEMTIME::default();
         unsafe { GetLocalTime(&mut st) };
         let days = [
-            "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+            "Sunday",
+            "Monday",
+            "Tuesday",
+            "Wednesday",
+            "Thursday",
+            "Friday",
+            "Saturday",
         ];
         let months = [
-            "", "January", "February", "March", "April", "May", "June", "July", "August",
-            "September", "October", "November", "December",
+            "",
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
         ];
         let day_name = days.get(st.wDayOfWeek as usize).unwrap_or(&"");
         let month_name = months.get(st.wMonth as usize).unwrap_or(&"");
@@ -366,10 +385,14 @@ pub mod win32 {
             return Err(super::STALE_WINDOW_TARGET.into());
         }
         if unsafe { SetForegroundWindow(hwnd) } == 0 {
-            return Err("Windows declined to focus the selected window; try again from Windows apps".into());
+            return Err(
+                "Windows declined to focus the selected window; try again from Windows apps".into(),
+            );
         }
         if unsafe { GetForegroundWindow() } != hwnd {
-            return Err("The selected window did not become foreground; try again from Windows apps".into());
+            return Err(
+                "The selected window did not become foreground; try again from Windows apps".into(),
+            );
         }
         if unsafe { GetWindowThreadProcessId(hwnd, &mut current_pid) } == 0 || current_pid != pid {
             return Err(super::STALE_WINDOW_TARGET.into());
@@ -863,20 +886,37 @@ pub mod win32 {
 /// Resolves user folder aliases ('Desktop', 'Downloads', '~', '%USERPROFILE%') to full filesystem paths.
 pub fn resolve_user_path(raw: &str) -> std::path::PathBuf {
     let context = crate::agent::runs::current();
-    resolve_user_path_for_project(raw, context.as_ref().and_then(|context| context.project_root.as_deref()))
+    resolve_user_path_for_project(
+        raw,
+        context
+            .as_ref()
+            .and_then(|context| context.project_root.as_deref()),
+    )
 }
 
-pub(crate) fn resolve_inspection_file(raw: &str, project_root: Option<&std::path::Path>) -> Result<std::path::PathBuf, String> {
+pub(crate) fn resolve_inspection_file(
+    raw: &str,
+    project_root: Option<&std::path::Path>,
+) -> Result<std::path::PathBuf, String> {
     let trimmed = raw.trim().trim_matches('"').trim_matches('\'');
-    if project_root.is_none() && std::path::Path::new(trimmed).is_relative() && !trimmed.starts_with(['~', '%']) {
-        return Err("Select a project with an attached folder, or supply an absolute source file path.".into());
+    if project_root.is_none()
+        && std::path::Path::new(trimmed).is_relative()
+        && !trimmed.starts_with(['~', '%'])
+    {
+        return Err(
+            "Select a project with an attached folder, or supply an absolute source file path."
+                .into(),
+        );
     }
     Ok(resolve_user_path_for_project(raw, project_root))
 }
 
 /// Preview and execution must resolve against the same captured project root,
 /// including when preview runs outside the task-local execution scope.
-pub(crate) fn resolve_user_path_for_project(raw: &str, project_root: Option<&std::path::Path>) -> std::path::PathBuf {
+pub(crate) fn resolve_user_path_for_project(
+    raw: &str,
+    project_root: Option<&std::path::Path>,
+) -> std::path::PathBuf {
     if let Some(root) = project_root {
         let path = std::path::Path::new(raw.trim());
         if path.is_relative() && !raw.starts_with('~') && !raw.starts_with('%') {
@@ -896,7 +936,8 @@ pub(crate) fn resolve_user_path_for_project(raw: &str, project_root: Option<&std
     if trimmed == "." {
         if let Ok(cwd) = std::env::current_dir() {
             let cwd_str = cwd.to_string_lossy();
-            if cwd_str.eq_ignore_ascii_case("C:\\Users") || cwd_str.eq_ignore_ascii_case("C:/Users") {
+            if cwd_str.eq_ignore_ascii_case("C:\\Users") || cwd_str.eq_ignore_ascii_case("C:/Users")
+            {
                 return std::path::PathBuf::from(&home);
             }
             return cwd;
@@ -908,7 +949,10 @@ pub(crate) fn resolve_user_path_for_project(raw: &str, project_root: Option<&std
         return std::path::PathBuf::from(&home);
     }
 
-    if let Some(rest) = trimmed.strip_prefix("~/").or_else(|| trimmed.strip_prefix("~\\")) {
+    if let Some(rest) = trimmed
+        .strip_prefix("~/")
+        .or_else(|| trimmed.strip_prefix("~\\"))
+    {
         return std::path::PathBuf::from(&home).join(rest);
     }
 
@@ -938,7 +982,14 @@ pub(crate) fn resolve_user_path_for_project(raw: &str, project_root: Option<&std
         _ => {}
     }
 
-    for folder in &["desktop", "downloads", "documents", "pictures", "music", "videos"] {
+    for folder in &[
+        "desktop",
+        "downloads",
+        "documents",
+        "pictures",
+        "music",
+        "videos",
+    ] {
         let folder_cap = match *folder {
             "desktop" => "Desktop",
             "downloads" => "Downloads",
@@ -973,14 +1024,19 @@ pub(crate) fn resolve_user_path_for_project(raw: &str, project_root: Option<&std
     }
 
     // If it starts with ./ or .\
-    let stripped = if let Some(s) = trimmed.strip_prefix("./").or_else(|| trimmed.strip_prefix(".\\")) {
+    let stripped = if let Some(s) = trimmed
+        .strip_prefix("./")
+        .or_else(|| trimmed.strip_prefix(".\\"))
+    {
         s
     } else {
         trimmed
     };
 
     // For a desktop voice operator, relative paths (e.g. "index.html", "script.py") default to the user's Desktop
-    std::path::PathBuf::from(&home).join("Desktop").join(stripped)
+    std::path::PathBuf::from(&home)
+        .join("Desktop")
+        .join(stripped)
 }
 
 mod activities;
@@ -988,11 +1044,17 @@ mod mcp;
 
 const MAX_SAFE_WINDOW_HANDLE: i64 = 9_007_199_254_740_991;
 const STALE_WINDOW_TARGET: &str = "Selected window is no longer available; refresh Windows apps";
-fn select_exact_window(windows: &[win32::WindowInfo], hwnd: isize, pid: u32) -> Result<&win32::WindowInfo, String> {
+fn select_exact_window(
+    windows: &[win32::WindowInfo],
+    hwnd: isize,
+    pid: u32,
+) -> Result<&win32::WindowInfo, String> {
     if hwnd <= 0 || (hwnd as i64) > MAX_SAFE_WINDOW_HANDLE || pid == 0 {
         return Err(STALE_WINDOW_TARGET.into());
     }
-    windows.iter().find(|window| window.hwnd == hwnd && window.pid == pid)
+    windows
+        .iter()
+        .find(|window| window.hwnd == hwnd && window.pid == pid)
         .ok_or_else(|| STALE_WINDOW_TARGET.into())
 }
 
@@ -1036,9 +1098,11 @@ impl ToolRegistry {
         };
         registry.register_defaults();
         daily::register(&mut registry);
+        extensions::register(&mut registry);
         activities::register(&mut registry);
         mcp::register(&mut registry);
         browser::register(&mut registry);
+        crate::dsh_office_actions::register(&mut registry);
         registry
     }
 
@@ -1054,7 +1118,6 @@ impl ToolRegistry {
         self.mcp_client = mcp_client;
         self
     }
-
 
     fn register_defaults(&mut self) {
         self.register(ToolDefinition {
@@ -1659,7 +1722,9 @@ impl ToolRegistry {
 
         self.register(ToolDefinition {
             name: "os.godseye".to_string(),
-            description: "Switch active viewport to God's Eye planetary surveillance and camera feeds".to_string(),
+            description:
+                "Switch active viewport to God's Eye planetary surveillance and camera feeds"
+                    .to_string(),
             tier: RiskTier::Green,
             schema: json!({
                 "type": "object",
@@ -1702,7 +1767,6 @@ impl ToolRegistry {
         });
     }
 
-
     pub fn register(&mut self, tool: ToolDefinition) {
         self.tools.insert(tool.name.clone(), tool);
     }
@@ -1725,16 +1789,66 @@ impl ToolRegistry {
 
     /// Invokes tool with risk-tier verification and duration measurement (§06 Capability Catalog)
     pub async fn invoke(&self, name: &str, args: Value) -> Result<ToolExecutionResult, String> {
-        let definition = self.get(name).ok_or_else(|| format!("Unknown tool: {name}"))?;
-        validate_tool_args(&definition.schema, &args).map_err(|e|e.to_string())?;
+        if let Some(context) = crate::agent::runs::current() {
+            if let Some(work) = crate::dsh_host_actions::foreground::invocation_admission(&context)? {
+                // Preserve the exact DB/client Arcs and the current catalog
+                // snapshot. Review, authorization and receipts remain inside
+                // the unchanged invocation body, under the same native run.
+                let registry = Self {
+                    tools: self.tools.clone(),
+                    shell_allowlist: self.shell_allowlist.clone(),
+                    db: self.db.clone(),
+                    mcp_client: self.mcp_client.clone(),
+                };
+                let name = name.to_string();
+                let future = crate::agent::runs::CURRENT_RUN.scope(context, async move {
+                    registry.invoke_reviewed(&name, args).await
+                });
+                return crate::dsh_host_actions::invocation::run(work, future).await;
+            }
+        }
+        self.invoke_reviewed(name, args).await
+    }
+
+    async fn invoke_reviewed(&self, name: &str, args: Value) -> Result<ToolExecutionResult, String> {
+        let definition = self
+            .get(name)
+            .ok_or_else(|| format!("Unknown tool: {name}"))?;
+        validate_tool_args(&definition.schema, &args).map_err(|e| e.to_string())?;
         if let Some(context) = crate::agent::runs::current() {
             let id = context.before_tool(definition, &args)?;
-            let receipt = context.db.lock().map_err(|e|e.to_string())?.prepare_inverse(&context.run.id,&id,&definition.name,&args)?;
+            if crate::dsh_office_actions::is_office(&definition.name) {
+                let result = crate::dsh_office_actions::publish(context.clone(), &id, &definition.name, args).await;
+                if result.is_err() {
+                    context.after_tool(&id, &result)?;
+                }
+                return result;
+            }
+            let receipt = context
+                .db
+                .lock()
+                .map_err(|e| e.to_string())?
+                .prepare_inverse(&context.run.id, &id, &definition.name, &args)?;
+            context.check()?;
             let mut result = self.invoke_unchecked(name, args).await;
-            if name=="browser.download" {if let Ok(result)=&mut result {if let Some(id)=result.output["receiptId"].as_str(){result.receipt_id=Some(id.to_string());result.undoable=true;}}}
+            if name == "browser.download" {
+                if let Ok(result) = &mut result {
+                    if let Some(id) = result.output["receiptId"].as_str() {
+                        result.receipt_id = Some(id.to_string());
+                        result.undoable = true;
+                    }
+                }
+            }
             if let Some(receipt) = receipt {
-                context.db.lock().map_err(|e|e.to_string())?.finish_inverse(&receipt,result.is_ok())?;
-                if let Ok(result)=&mut result {result.receipt_id=Some(receipt);result.undoable=true;}
+                context
+                    .db
+                    .lock()
+                    .map_err(|e| e.to_string())?
+                    .finish_inverse(&receipt, result.is_ok())?;
+                if let Ok(result) = &mut result {
+                    result.receipt_id = Some(receipt);
+                    result.undoable = true;
+                }
             }
             context.after_tool(&id, &result)?;
             result
@@ -1743,7 +1857,11 @@ impl ToolRegistry {
         }
     }
 
-    async fn invoke_unchecked(&self, name: &str, args: Value) -> Result<ToolExecutionResult, String> {
+    async fn invoke_unchecked(
+        &self,
+        name: &str,
+        args: Value,
+    ) -> Result<ToolExecutionResult, String> {
         let tool = self
             .get(name)
             .ok_or_else(|| format!("Unknown tool: {}", name))?;
@@ -1751,10 +1869,30 @@ impl ToolRegistry {
         let start = Instant::now();
 
         let output = match canonical_name.as_str() {
-            "mcp.tools" | "mcp.call" | "mcp.resources" | "mcp.prompts" | "mcp.read_resource" | "mcp.get_prompt" => mcp::execute(&canonical_name, &args).await?,
-            "timer.start" | "timer.control" | "timer.list" | "media.control" => activities::execute(self, &canonical_name, &args).await?,
-            "browser.sessions" | "browser.open" | "browser.read" | "browser.interact" | "browser.download" | "browser.choose_upload" => browser::execute(&canonical_name, &args).await?,
-            "workspace.save" | "project.command" | "project.terminal" | "project.knowledge" | "website.caretaker" | "project.better_tstack" | "project.website_preview" => daily::execute(&canonical_name,&args).await?,
+            "office.convert" | "office.recalculate" | "office.render" => {
+                return Err("Office requires a captured native Harness action and prepared Red review.".into());
+            }
+            "extensions.list" | "extensions.read" => {
+                extensions::execute(self, &canonical_name, &args)?
+            }
+            "mcp.tools" | "mcp.call" | "mcp.resources" | "mcp.prompts" | "mcp.read_resource"
+            | "mcp.get_prompt" => mcp::execute(&canonical_name, &args).await?,
+            "timer.start" | "timer.control" | "timer.list" | "media.control" => {
+                activities::execute(self, &canonical_name, &args).await?
+            }
+            "browser.sessions"
+            | "browser.open"
+            | "browser.read"
+            | "browser.interact"
+            | "browser.download"
+            | "browser.choose_upload" => browser::execute(&canonical_name, &args).await?,
+            "workspace.save"
+            | "project.command"
+            | "project.terminal"
+            | "project.knowledge"
+            | "website.caretaker"
+            | "project.better_tstack"
+            | "project.website_preview" => daily::execute(&canonical_name, &args).await?,
             "os.settings" => {
                 #[cfg(target_os = "windows")]
                 {
@@ -1896,7 +2034,11 @@ impl ToolRegistry {
                             };
 
                             if ocr_result["status"] != "ok" {
-                                return Err(ocr_result["message"].as_str().or_else(||ocr_result["error"].as_str()).unwrap_or("Local OCR failed").to_string());
+                                return Err(ocr_result["message"]
+                                    .as_str()
+                                    .or_else(|| ocr_result["error"].as_str())
+                                    .unwrap_or("Local OCR failed")
+                                    .to_string());
                             }
                             let text = ocr_result
                                 .get("text")
@@ -1958,10 +2100,18 @@ impl ToolRegistry {
                 })
             }
             "window.focus_exact" => {
-                let hwnd = isize::try_from(args["hwnd"].as_i64().ok_or("Choose a valid exact window handle")?)
-                    .map_err(|_| "Window handle exceeds this platform's range")?;
-                let pid = u32::try_from(args["pid"].as_u64().ok_or("Choose a valid exact process ID")?)
-                    .map_err(|_| "Process ID exceeds its range")?;
+                let hwnd = isize::try_from(
+                    args["hwnd"]
+                        .as_i64()
+                        .ok_or("Choose a valid exact window handle")?,
+                )
+                .map_err(|_| "Window handle exceeds this platform's range")?;
+                let pid = u32::try_from(
+                    args["pid"]
+                        .as_u64()
+                        .ok_or("Choose a valid exact process ID")?,
+                )
+                .map_err(|_| "Process ID exceeds its range")?;
                 win32::focus_window_exact(hwnd, pid)?;
                 json!({"status":"focused","hwnd":hwnd,"pid":pid})
             }
@@ -1993,20 +2143,18 @@ impl ToolRegistry {
                 json!({ "status": "typed", "chars": text.len() })
             }
 
-            "clipboard.get" => {
-                match win32::get_clipboard_text() {
-                    Ok(content) => json!({
-                        "status": "success",
-                        "content": content,
-                        "length": content.len()
-                    }),
-                    Err(e) => json!({
-                        "status": "error",
-                        "error": e,
-                        "content": ""
-                    })
-                }
-            }
+            "clipboard.get" => match win32::get_clipboard_text() {
+                Ok(content) => json!({
+                    "status": "success",
+                    "content": content,
+                    "length": content.len()
+                }),
+                Err(e) => json!({
+                    "status": "error",
+                    "error": e,
+                    "content": ""
+                }),
+            },
 
             "clipboard.set" => {
                 let text = args
@@ -2021,7 +2169,7 @@ impl ToolRegistry {
                     Err(e) => json!({
                         "status": "error",
                         "error": e
-                    })
+                    }),
                 }
             }
 
@@ -2141,9 +2289,13 @@ impl ToolRegistry {
                     created_at: now_sec,
                 };
 
-                let db_mutex = self.db.as_ref().ok_or("Memory database is unavailable; the fact was not saved")?;
+                let db_mutex = self
+                    .db
+                    .as_ref()
+                    .ok_or("Memory database is unavailable; the fact was not saved")?;
                 let db = db_mutex.lock().map_err(|e| e.to_string())?;
-                db.insert_fact(&db_fact).map_err(|e| format!("Could not save memory: {e}"))?;
+                db.insert_fact(&db_fact)
+                    .map_err(|e| format!("Could not save memory: {e}"))?;
 
                 json!({
                     "status": "saved",
@@ -2172,11 +2324,27 @@ impl ToolRegistry {
                     ));
                 }
 
+                let background_context = crate::agent::runs::current().map(|context| {
+                    crate::dsh_host_actions::jobs::owns_request(&context)
+                        .map(|owned| owned.then_some(context))
+                }).transpose()?.flatten();
+                if let Some(context) = background_context {
+                    let argv = raw_args.iter().map(|value| {
+                        value.as_str().map(str::to_owned)
+                            .ok_or_else(|| "Background shell arguments must be strings".to_string())
+                    }).collect::<Result<Vec<_>, _>>()?;
+                    crate::dsh_job_process::execute(binary, &argv, context).await?
+                } else {
+
                 let mut cmd = tokio::process::Command::new(binary);
                 cmd.kill_on_drop(true);
-                #[cfg(target_os="windows")]
+                #[cfg(target_os = "windows")]
                 cmd.creation_flags(0x08000000);
-                if let Some(root)=crate::agent::runs::current().and_then(|c|c.project_root.clone()) {cmd.current_dir(root);}
+                if let Some(root) =
+                    crate::agent::runs::current().and_then(|c| c.project_root.clone())
+                {
+                    cmd.current_dir(root);
+                }
                 for arg in raw_args {
                     if let Some(arg_str) = arg.as_str() {
                         cmd.arg(arg_str);
@@ -2192,7 +2360,10 @@ impl ToolRegistry {
 
                 // Cap output at 10KB
                 let stdout = if stdout_full.len() > 10_000 {
-                    format!("{}... [truncated]", stdout_full.chars().take(10_000).collect::<String>())
+                    format!(
+                        "{}... [truncated]",
+                        stdout_full.chars().take(10_000).collect::<String>()
+                    )
                 } else {
                     stdout_full.to_string()
                 };
@@ -2203,6 +2374,7 @@ impl ToolRegistry {
                     "stdout": stdout,
                     "stderr": stderr_full.to_string()
                 })
+                }
             }
 
             "code.search" => {
@@ -2219,7 +2391,8 @@ impl ToolRegistry {
                     .and_then(|l| l.as_bool())
                     .unwrap_or(false);
 
-                let searcher = crate::agent::beast::BeastSearcher::new(crate::agent::runs::inspection_root()?);
+                let searcher =
+                    crate::agent::beast::BeastSearcher::new(crate::agent::runs::inspection_root()?);
                 let hits = searcher.search(query, max_results, literal);
                 json!({
                     "query": query,
@@ -2238,7 +2411,8 @@ impl ToolRegistry {
                     .and_then(|m| m.as_u64())
                     .unwrap_or(30) as usize;
 
-                let searcher = crate::agent::beast::BeastSearcher::new(crate::agent::runs::inspection_root()?);
+                let searcher =
+                    crate::agent::beast::BeastSearcher::new(crate::agent::runs::inspection_root()?);
                 let symbols = searcher.find_symbols(query, max_results);
                 json!({
                     "query": query,
@@ -2272,7 +2446,10 @@ impl ToolRegistry {
             }
 
             "fs.list" => {
-                let raw_path = args.get("path").and_then(|p| p.as_str()).unwrap_or("Desktop");
+                let raw_path = args
+                    .get("path")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or("Desktop");
                 let path_str = if raw_path.trim().is_empty() || raw_path.trim() == "." {
                     "Desktop"
                 } else {
@@ -2310,11 +2487,11 @@ impl ToolRegistry {
                         if let Ok(pub_entries) = std::fs::read_dir(pub_desktop) {
                             for entry in pub_entries.flatten() {
                                 let file_name = entry.file_name().to_string_lossy().to_string();
-                                if !list
-                                    .iter()
-                                    .any(|item| item.get("name").and_then(|n| n.as_str()) == Some(&file_name))
-                                {
-                                    let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                                if !list.iter().any(|item| {
+                                    item.get("name").and_then(|n| n.as_str()) == Some(&file_name)
+                                }) {
+                                    let is_dir =
+                                        entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
                                     let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
                                     let ext = entry
                                         .path()
@@ -2347,7 +2524,10 @@ impl ToolRegistry {
                     .and_then(|q| q.as_str())
                     .ok_or("Missing query")?
                     .to_lowercase();
-                let raw_path = args.get("path").and_then(|p| p.as_str()).unwrap_or("Desktop");
+                let raw_path = args
+                    .get("path")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or("Desktop");
                 let path_str = if raw_path.trim().is_empty() || raw_path.trim() == "." {
                     "Desktop"
                 } else {
@@ -2402,8 +2582,13 @@ impl ToolRegistry {
                     .and_then(|p| p.as_str())
                     .ok_or("Missing path")?;
                 let resolved_path = resolve_user_path(path_str);
-                std::fs::create_dir_all(&resolved_path)
-                    .map_err(|e| format!("Failed to create directory {}: {}", resolved_path.display(), e))?;
+                std::fs::create_dir_all(&resolved_path).map_err(|e| {
+                    format!(
+                        "Failed to create directory {}: {}",
+                        resolved_path.display(),
+                        e
+                    )
+                })?;
                 let folder_name = resolved_path
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
@@ -2422,7 +2607,10 @@ impl ToolRegistry {
                     .ok_or("Missing path")?;
                 let resolved_path = resolve_user_path(path_str);
                 if !resolved_path.exists() {
-                    return Err(format!("File or directory does not exist: {}", resolved_path.display()));
+                    return Err(format!(
+                        "File or directory does not exist: {}",
+                        resolved_path.display()
+                    ));
                 }
                 if resolved_path.is_file() {
                     std::fs::remove_file(&resolved_path)
@@ -2449,7 +2637,8 @@ impl ToolRegistry {
                     if on_desktop.exists() {
                         on_desktop
                     } else {
-                        let pub_desktop = std::path::Path::new(r"C:\Users\Public\Desktop").join(target);
+                        let pub_desktop =
+                            std::path::Path::new(r"C:\Users\Public\Desktop").join(target);
                         if pub_desktop.exists() {
                             pub_desktop
                         } else {
@@ -2465,13 +2654,27 @@ impl ToolRegistry {
                         .arg(format!("$ErrorActionPreference = 'Stop'; Start-Process -FilePath '{}' -ErrorAction Stop", target_path.display().to_string().replace('\'', "''")));
                     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
                     cmd.kill_on_drop(true);
-                    let result=cmd.output().await.map_err(|e|format!("Failed to launch {target}: {e}"))?;
-                    if !result.status.success() {return Err(format!("Failed to launch {target}: {}",String::from_utf8_lossy(&result.stderr)));}
+                    let result = cmd
+                        .output()
+                        .await
+                        .map_err(|e| format!("Failed to launch {target}: {e}"))?;
+                    if !result.status.success() {
+                        return Err(format!(
+                            "Failed to launch {target}: {}",
+                            String::from_utf8_lossy(&result.stderr)
+                        ));
+                    }
                 }
                 #[cfg(not(target_os = "windows"))]
                 {
-                    let result=tokio::process::Command::new("open").arg(&target_path).output().await.map_err(|e|e.to_string())?;
-                    if !result.status.success() {return Err(String::from_utf8_lossy(&result.stderr).to_string());}
+                    let result = tokio::process::Command::new("open")
+                        .arg(&target_path)
+                        .output()
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    if !result.status.success() {
+                        return Err(String::from_utf8_lossy(&result.stderr).to_string());
+                    }
                 }
 
                 json!({
@@ -2481,8 +2684,17 @@ impl ToolRegistry {
                 })
             }
 
-            "app.list" => json!({"status":"ok","apps":crate::desktop_apps::desktop_app_inventory().await?}),
-            "app.open" => crate::desktop_apps::open_app(args.get("appId").and_then(Value::as_str).ok_or("Missing appId")?).await?,
+            "app.list" => {
+                json!({"status":"ok","apps":crate::desktop_apps::desktop_app_inventory().await?})
+            }
+            "app.open" => {
+                crate::desktop_apps::open_app(
+                    args.get("appId")
+                        .and_then(Value::as_str)
+                        .ok_or("Missing appId")?,
+                )
+                .await?
+            }
 
             "text.process" => {
                 let action = args
@@ -2539,7 +2751,10 @@ impl ToolRegistry {
                 let text = resp.text().await.map_err(|e| e.to_string())?;
 
                 let capped = if text.chars().count() > 15_000 {
-                    format!("{}... [truncated]", text.chars().take(15_000).collect::<String>())
+                    format!(
+                        "{}... [truncated]",
+                        text.chars().take(15_000).collect::<String>()
+                    )
                 } else {
                     text
                 };
@@ -2605,9 +2820,15 @@ impl ToolRegistry {
                     .and_then(|p| p.as_str())
                     .ok_or("Missing path")?;
                 let context = crate::agent::runs::current();
-                let path = resolve_inspection_file(path_str, context.as_ref().and_then(|run| run.project_root.as_deref()))?;
-                let content = std::fs::read_to_string(&path).map_err(|e| format!("Read error: {}", e))?;
-                let searcher = crate::agent::beast::BeastSearcher::new(path.parent().ok_or("Source file folder is unavailable")?);
+                let path = resolve_inspection_file(
+                    path_str,
+                    context.as_ref().and_then(|run| run.project_root.as_deref()),
+                )?;
+                let content =
+                    std::fs::read_to_string(&path).map_err(|e| format!("Read error: {}", e))?;
+                let searcher = crate::agent::beast::BeastSearcher::new(
+                    path.parent().ok_or("Source file folder is unavailable")?,
+                );
                 let chunks = searcher.chunk_file(&path.to_string_lossy(), &content);
                 json!({
                     "path": path.to_string_lossy(),
@@ -2650,22 +2871,27 @@ impl ToolRegistry {
             }
 
             "business.search" => {
-                let query=args.get("query").and_then(Value::as_str).unwrap_or("");
+                let query = args.get("query").and_then(Value::as_str).unwrap_or("");
                 match crate::business_research::search_business_sources(query.to_string()).await {
-                    Ok(sources)=>json!({"status":"success","sources":sources,"verified":false}),
-                    Err(error)=>json!({"status":"error","message":error}),
+                    Ok(sources) => json!({"status":"success","sources":sources,"verified":false}),
+                    Err(error) => json!({"status":"error","message":error}),
                 }
             }
             "business.read" => {
-                let url=args.get("url").and_then(Value::as_str).unwrap_or("");
+                let url = args.get("url").and_then(Value::as_str).unwrap_or("");
                 match crate::business_research::read_business_site(url.to_string()).await {
-                    Ok(page)=>json!({"status":"success","source_url":page.url,"quoted_html":page.html.chars().take(45000).collect::<String>(),"truncated":page.html.chars().count()>45000,"verified":false}),
-                    Err(error)=>json!({"status":"error","message":error}),
+                    Ok(page) => {
+                        json!({"status":"success","source_url":page.url,"quoted_html":page.html.chars().take(45000).collect::<String>(),"truncated":page.html.chars().count()>45000,"verified":false})
+                    }
+                    Err(error) => json!({"status":"error","message":error}),
                 }
             }
             "web.extract" => {
                 let url = args.get("url").and_then(|u| u.as_str()).unwrap_or("");
-                let instruction = args.get("instruction").and_then(|i| i.as_str()).unwrap_or("");
+                let instruction = args
+                    .get("instruction")
+                    .and_then(|i| i.as_str())
+                    .unwrap_or("");
                 let mut mcp_result = None;
                 {
                     let mut guard = self.mcp_client.lock().await;
@@ -2716,28 +2942,27 @@ impl ToolRegistry {
 
             "code.sandbox" => {
                 let code = args.get("code").and_then(|c| c.as_str()).unwrap_or("");
-                let mut guard = self.mcp_client.lock().await;
-                let mut mcp_result = None;
-                if let Some(ref mut client) = *guard {
-                    if let Ok(res) = client
-                        .call_tool("code_sandbox", json!({ "code": code }))
-                        .await
-                    {
-                        if res.get("status").and_then(|s| s.as_str()) != Some("error") {
-                            mcp_result = Some(res);
-                        }
+                let remote = {
+                    let mut guard = self.mcp_client.lock().await;
+                    if let Some(ref mut client) = *guard {
+                        Some(client.call_tool("code_sandbox", json!({ "code": code })).await)
+                    } else {
+                        None
+                    }
+                };
+                let mut result = crate::dsh_host_actions::invocation::remote_or_local(
+                    remote,
+                    execute_python_locally(code),
+                ).await?;
+                if let Value::Object(output) = &mut result {
+                    if output.get("status").and_then(Value::as_str) == Some("error") {
+                        output.insert("isError".into(), Value::Bool(true));
                     }
                 }
-                if let Some(res) = mcp_result {
-                    res
-                } else {
-                    execute_python_locally(code).await
-                }
+                result
             }
 
-            "system.info" => {
-                win32::get_system_diagnostics()
-            }
+            "system.info" => win32::get_system_diagnostics(),
 
             "app.close" => {
                 let query = args.get("query").and_then(|q| q.as_str()).unwrap_or("");
@@ -2846,10 +3071,13 @@ impl ToolRegistry {
 
         let duration_ms = start.elapsed().as_millis() as u64;
 
-        if crate::agent::runs::current().is_some() && (
-            output["exit_code"].as_i64().is_some_and(|code|code!=0)
-            || output["status"].as_str().is_some_and(|status|["error","failed","fallback","timeout","unknown_tool"].contains(&status))) {
-            return Err(serde_json::to_string_pretty(&output).map_err(|e|e.to_string())?);
+        if crate::agent::runs::current().is_some()
+            && (output["exit_code"].as_i64().is_some_and(|code| code != 0)
+                || output["status"].as_str().is_some_and(|status| {
+                    ["error", "failed", "fallback", "timeout", "unknown_tool"].contains(&status)
+                }))
+        {
+            return Err(serde_json::to_string_pretty(&output).map_err(|e| e.to_string())?);
         }
 
         let allowed = !(canonical_name == "mcp.call" && output["isError"].as_bool() == Some(true));
@@ -2903,72 +3131,62 @@ fn find_script_path(name: &str) -> Option<std::path::PathBuf> {
     None
 }
 
+const PYTHON_INPUT_GATE: &str = "import sys as _friday_sys; _friday_source=_friday_sys.stdin.buffer.read(); __file__=_friday_sys.argv[1]; _friday_sys.argv=[__file__]; __package__=None; __spec__=None; import os as _friday_os; _friday_sys.path[0]=_friday_os.path.dirname(__file__); import site as _friday_site; _friday_site.main(); exec(compile(_friday_source, __file__, 'exec'), globals())";
+
 async fn execute_python_locally(code: &str) -> serde_json::Value {
-    let now = chrono_now_ms();
-    let temp_script = std::env::temp_dir().join(format!("friday_sandbox_{}.py", now));
-
-    if let Err(e) = std::fs::write(&temp_script, code) {
-        return serde_json::json!({
-            "status": "error",
-            "error": format!("Failed to create temporary sandbox script: {}", e)
-        });
+    let Ok(runtime) = crate::voice::discovery::python_runtime() else {
+        return json!({"status":"error","error":"No configured local Python interpreter is available"});
+    };
+    let logs = std::env::temp_dir().join(format!("friday-python-command-{}", uuid::Uuid::new_v4()));
+    if let Err(error) = std::fs::create_dir(&logs) {
+        return json!({"status":"error","error":format!("Cannot reserve Python output: {error}")});
     }
-
-    let script_str = temp_script.to_string_lossy().to_string();
-
-    let runtime=crate::voice::discovery::python_runtime();
-    let candidates: Vec<(std::path::PathBuf, Vec<&str>)> = runtime.into_iter().map(|path|(path,vec![script_str.as_str()])).collect();
-
-    let mut final_res = None;
-    for (bin, args) in candidates {
-        let mut cmd = tokio::process::Command::new(bin);
-        cmd.kill_on_drop(true);
-        cmd.args(&args);
-        #[cfg(target_os = "windows")]
-        cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
-
-        match tokio::time::timeout(std::time::Duration::from_secs(12), cmd.output()).await {
-            Ok(Ok(output)) => {
-                let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-                let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-                let exit_code = output.status.code().unwrap_or(-1);
-                let out_text = if !stdout.trim().is_empty() {
-                    stdout.clone()
-                } else {
-                    stderr.clone()
-                };
-                final_res = Some(serde_json::json!({
-                    "status": if output.status.success() { "success" } else { "error" },
-                    "stdout": stdout,
-                    "stderr": stderr,
-                    "output": out_text,
-                    "exit_code": exit_code,
-                    "runtime": "local_python3"
-                }));
-                break;
-            }
-            Ok(Err(_)) => {
-                continue;
-            }
-            Err(_) => {
-                final_res = Some(serde_json::json!({
-                    "status": "timeout",
-                    "error": "Execution timed out after 12 seconds",
-                    "runtime": "local_python3"
-                }));
-                break;
-            }
+    let source = match owned_process::InputFile::create(logs.join("reviewed.py"), code.as_bytes()) {
+        Ok(source) => source,
+        Err(error) => return json!({"status":"error","error":format!("Cannot reserve reviewed Python source: {error}")}),
+    };
+    // Defer both site initialization and reviewed code until stdin EOF. The
+    // retained supervisor owns the complete Windows tree before releasing it.
+    let context = crate::agent::runs::current();
+    let mut command = tokio::process::Command::new(runtime);
+    command
+        .args(["-S", "-u", "-c", PYTHON_INPUT_GATE])
+        .arg(source.path())
+        .env("PYTHONIOENCODING", "utf-8");
+    if let Some(root) = context
+        .as_ref()
+        .and_then(|context| context.project_root.as_ref())
+    {
+        command.current_dir(root);
+    }
+    #[cfg(target_os = "windows")]
+    command.creation_flags(0x08000000);
+    let result = owned_process::run(owned_process::Request {
+        command,
+        input: code.as_bytes().to_vec(),
+        stdout_path: logs.join("stdout.log"),
+        stderr_path: logs.join("stderr.log"),
+        output_limit: 128_000,
+        timeout: std::time::Duration::from_secs(12),
+        context,
+        cancellation: None,
+        label: "Python execution".into(),
+        input_file: Some(source),
+    })
+    .await;
+    match result {
+        Ok(output) => {
+            let text = if !output.stdout.text.trim().is_empty() {
+                output.stdout.text.clone()
+            } else {
+                output.stderr.text.clone()
+            };
+            json!({"status":if output.status.success(){"success"}else{"error"},"stdout":output.stdout.text,"stderr":output.stderr.text,"output":text,"exit_code":output.status.code().unwrap_or(-1),"stdout_truncated":output.stdout.truncated,"stderr_truncated":output.stderr.truncated,"runtime":"local_python3","evidence_path":logs})
+        }
+        Err(error) => {
+            json!({"status":if error.contains("timed out"){"timeout"}else{"error"},"error":error,"runtime":"local_python3","evidence_path":logs})
         }
     }
-
-    let _ = std::fs::remove_file(&temp_script);
-
-    final_res.unwrap_or_else(|| {
-        serde_json::json!({
-            "status": "error",
-            "error": "No working Python interpreter found on system (tested py -3, python.exe)"
-        })
-    })
 }
 
 /// Browse with an explicit document URL and extract share the same bounded
@@ -2982,23 +3200,39 @@ async fn native_web_page_receipt(url: &str, instruction: &str) -> Value {
 }
 
 async fn native_web_page(url: &str, instruction: &str) -> Result<Value, String> {
-    if url.is_empty() { return Err("Missing url".into()); }
-    if url.len() > 2000 || url.chars().any(char::is_control) { return Err("The document URL is too long or contains control characters".into()); }
+    if url.is_empty() {
+        return Err("Missing url".into());
+    }
+    if url.len() > 2000 || url.chars().any(char::is_control) {
+        return Err("The document URL is too long or contains control characters".into());
+    }
     let requested = crate::daily_work::validate_url(url)?;
     requested.host_str().ok_or("The document URL has no host")?;
     let client = reqwest::Client::builder()
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
         .timeout(std::time::Duration::from_secs(4))
         .build().map_err(|error|error.to_string())?;
-    let mut response = client.get(requested.clone()).send().await
-        .map_err(|error|format!("Could not read the supplied page: {error}"))?;
+    let mut response = client
+        .get(requested.clone())
+        .send()
+        .await
+        .map_err(|error| format!("Could not read the supplied page: {error}"))?;
     if !response.status().is_success() {
-        return Err(format!("HTTP {} while reading the supplied page",response.status()));
+        return Err(format!(
+            "HTTP {} while reading the supplied page",
+            response.status()
+        ));
     }
     let final_url = crate::daily_work::validate_url(response.url().as_str())?.to_string();
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|error|format!("Could not finish reading the supplied page: {error}"))? {
-        if bytes.len() + chunk.len() > 2_000_000 { return Err("Webpage exceeds the 2 MB extraction limit".into()); }
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| format!("Could not finish reading the supplied page: {error}"))?
+    {
+        if bytes.len() + chunk.len() > 2_000_000 {
+            return Err("Webpage exceeds the 2 MB extraction limit".into());
+        }
         bytes.extend_from_slice(&chunk);
     }
     let text = String::from_utf8_lossy(&bytes);
@@ -3006,8 +3240,14 @@ async fn native_web_page(url: &str, instruction: &str) -> Result<Value, String> 
     let mut evidence = web_content::page_metadata(&text, &final_url);
     evidence["requested_url"] = json!(requested.to_string());
     evidence["instruction"] = json!(instruction);
-    evidence["status"] = json!(if content.trim().is_empty() {"partial"} else {"success"});
-    if content.trim().is_empty() { evidence["message"] = json!("No readable page text was returned."); }
+    evidence["status"] = json!(if content.trim().is_empty() {
+        "partial"
+    } else {
+        "success"
+    });
+    if content.trim().is_empty() {
+        evidence["message"] = json!("No readable page text was returned.");
+    }
     evidence["content"] = json!(content);
     Ok(evidence)
 }
@@ -3030,8 +3270,14 @@ async fn native_web_search(query: &str) -> Result<serde_json::Value, String> {
             if let Ok(body) = res.text().await {
                 let results = web_content::search_results(&body);
                 if !results.is_empty() {
-                    let summary = results.iter().filter_map(|item| item["snippet"].as_str()).collect::<Vec<_>>().join("\n\n");
-                    return Ok(json!({"status":"success","query":query,"task":query,"source":"duckduckgo","results":results,"summary":summary,"result":summary}));
+                    let summary = results
+                        .iter()
+                        .filter_map(|item| item["snippet"].as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n\n");
+                    return Ok(
+                        json!({"status":"success","query":query,"task":query,"source":"duckduckgo","results":results,"summary":summary,"result":summary}),
+                    );
                 }
             }
         }
@@ -3047,10 +3293,16 @@ async fn native_web_search(query: &str) -> Result<serde_json::Value, String> {
         })
         .collect();
 
-    let api_url = format!("https://api.duckduckgo.com/?q={}&format=json&no_html=1", encoded_query);
+    let api_url = format!(
+        "https://api.duckduckgo.com/?q={}&format=json&no_html=1",
+        encoded_query
+    );
     if let Ok(res) = client.get(&api_url).send().await {
         if let Ok(json_body) = res.json::<serde_json::Value>().await {
-            let abstract_text = json_body.get("AbstractText").and_then(|t| t.as_str()).unwrap_or("");
+            let abstract_text = json_body
+                .get("AbstractText")
+                .and_then(|t| t.as_str())
+                .unwrap_or("");
             if !abstract_text.is_empty() {
                 return Ok(serde_json::json!({
                     "status": "success",
@@ -3109,9 +3361,15 @@ mod tests {
         }
         // A PID matching another row cannot rescue a stale handle/PID pair.
         for (hwnd, pid) in [(11, 102), (13, 101), (14, 101)] {
-            assert_eq!(select_exact_window(&windows, hwnd, pid).unwrap_err(), STALE_WINDOW_TARGET);
+            assert_eq!(
+                select_exact_window(&windows, hwnd, pid).unwrap_err(),
+                STALE_WINDOW_TARGET
+            );
         }
-        assert_eq!(select_exact_window(&[], 11, 101).unwrap_err(), STALE_WINDOW_TARGET);
+        assert_eq!(
+            select_exact_window(&[], 11, 101).unwrap_err(),
+            STALE_WINDOW_TARGET
+        );
     }
 
     #[test]
@@ -3124,16 +3382,24 @@ mod tests {
             is_active: false,
         }];
         for (hwnd, pid) in [(0, 1), (-1, 1), (1, 0)] {
-            assert_eq!(select_exact_window(&windows, hwnd, pid).unwrap_err(), STALE_WINDOW_TARGET);
+            assert_eq!(
+                select_exact_window(&windows, hwnd, pid).unwrap_err(),
+                STALE_WINDOW_TARGET
+            );
         }
         #[cfg(target_pointer_width = "64")]
         {
             let unsafe_handle = (MAX_SAFE_WINDOW_HANDLE + 1) as isize;
-            let unsafe_windows = [win32::WindowInfo { hwnd: unsafe_handle, ..windows[0].clone() }];
+            let unsafe_windows = [win32::WindowInfo {
+                hwnd: unsafe_handle,
+                ..windows[0].clone()
+            }];
             assert!(select_exact_window(&unsafe_windows, unsafe_handle, 1).is_err());
             let boundary_handle = MAX_SAFE_WINDOW_HANDLE as isize;
             let boundary_windows = [win32::WindowInfo {
-                hwnd: boundary_handle, pid: u32::MAX, ..windows[0].clone()
+                hwnd: boundary_handle,
+                pid: u32::MAX,
+                ..windows[0].clone()
             }];
             assert!(select_exact_window(&boundary_windows, boundary_handle, u32::MAX).is_ok());
         }
@@ -3145,7 +3411,11 @@ mod tests {
         let definition = registry.get("window.focus_exact").unwrap();
         assert_eq!(definition.tier, RiskTier::Green);
         assert!(validate_tool_args(&definition.schema, &json!({"hwnd":1,"pid":1})).is_ok());
-        assert!(validate_tool_args(&definition.schema, &json!({"hwnd":MAX_SAFE_WINDOW_HANDLE,"pid":u32::MAX})).is_ok());
+        assert!(validate_tool_args(
+            &definition.schema,
+            &json!({"hwnd":MAX_SAFE_WINDOW_HANDLE,"pid":u32::MAX})
+        )
+        .is_ok());
         for args in [
             json!({"hwnd":0,"pid":1}),
             json!({"hwnd":-1,"pid":1}),
@@ -3157,45 +3427,79 @@ mod tests {
             json!({"hwnd":1}),
             json!({"hwnd":1,"pid":1,"query":"Shared document"}),
         ] {
-            assert!(registry.invoke("window.focus_exact", args.clone()).await.is_err(), "{args}");
+            assert!(
+                registry
+                    .invoke("window.focus_exact", args.clone())
+                    .await
+                    .is_err(),
+                "{args}"
+            );
         }
     }
 
     #[cfg(target_os = "windows")]
     #[test]
     fn exact_window_focus_invalid_handle_is_an_error_without_actuation() {
-        assert_eq!(win32::focus_window_exact(0, 1).unwrap_err(), STALE_WINDOW_TARGET);
+        assert_eq!(
+            win32::focus_window_exact(0, 1).unwrap_err(),
+            STALE_WINDOW_TARGET
+        );
     }
 
     #[cfg(not(target_os = "windows"))]
     #[test]
     fn exact_window_focus_is_unavailable_outside_windows() {
-        assert_eq!(win32::focus_window_exact(1, 1).unwrap_err(), "Exact window focus requires Windows");
+        assert_eq!(
+            win32::focus_window_exact(1, 1).unwrap_err(),
+            "Exact window focus requires Windows"
+        );
     }
 
     #[tokio::test]
-    async fn native_continuation_code_chunk_preserves_explicit_files_and_refuses_unowned_relative_paths() {
-        let file = std::env::temp_dir().join(format!("friday-explicit-chunk-{}.rs", uuid::Uuid::now_v7()));
+    async fn native_continuation_code_chunk_preserves_explicit_files_and_refuses_unowned_relative_paths(
+    ) {
+        let file =
+            std::env::temp_dir().join(format!("friday-explicit-chunk-{}.rs", uuid::Uuid::now_v7()));
         std::fs::write(&file, "pub fn explicit_fixture() {}\n").unwrap();
         let registry = ToolRegistry::new();
-        let result = registry.invoke("code.chunk", json!({"path":file.to_string_lossy()})).await.unwrap();
+        let result = registry
+            .invoke("code.chunk", json!({"path":file.to_string_lossy()}))
+            .await
+            .unwrap();
         assert!(result.output.to_string().contains("explicit_fixture"));
-        let error = registry.invoke("code.chunk",json!({"path":"sample.rs"})).await.unwrap_err();
+        let error = registry
+            .invoke("code.chunk", json!({"path":"sample.rs"}))
+            .await
+            .unwrap_err();
         assert!(error.contains("Select a project"), "{error}");
     }
 
     #[tokio::test]
     async fn native_continuation_memory_saves_keep_distinct_facts_and_report_errors() {
-        let db = Arc::new(Mutex::new(crate::memory::db::Database::open_in_memory().unwrap()));
+        let db = Arc::new(Mutex::new(
+            crate::memory::db::Database::open_in_memory().unwrap(),
+        ));
         let registry = ToolRegistry::new().with_db(db.clone());
-        let first = registry.invoke("memory.save", json!({"fact":"Use bounded local fixtures"})).await.unwrap();
-        let second = registry.invoke("memory.save", json!({"fact":"Preserve request ownership"})).await.unwrap();
+        let first = registry
+            .invoke("memory.save", json!({"fact":"Use bounded local fixtures"}))
+            .await
+            .unwrap();
+        let second = registry
+            .invoke("memory.save", json!({"fact":"Preserve request ownership"}))
+            .await
+            .unwrap();
         assert_ne!(first.output["id"], second.output["id"]);
         assert_eq!(db.lock().unwrap().get_all_facts().unwrap().len(), 2);
         db.lock().unwrap().conn.execute_batch("CREATE TRIGGER reject_memory BEFORE INSERT ON facts BEGIN SELECT RAISE(FAIL, 'fixture storage failure'); END;").unwrap();
-        let error = registry.invoke("memory.save", json!({"fact":"Must not claim saved"})).await.unwrap_err();
+        let error = registry
+            .invoke("memory.save", json!({"fact":"Must not claim saved"}))
+            .await
+            .unwrap_err();
         assert!(error.contains("fixture storage failure"), "{error}");
-        assert!(ToolRegistry::new().invoke("memory.save", json!({"fact":"Missing database"})).await.is_err());
+        assert!(ToolRegistry::new()
+            .invoke("memory.save", json!({"fact":"Missing database"}))
+            .await
+            .is_err());
     }
 
     #[tokio::test]
@@ -3251,18 +3555,41 @@ mod tests {
     fn test_resolve_user_path_for_project_normalizes_targets_without_requiring_existing_files() {
         let root_a = std::env::temp_dir().join("friday-project-a");
         let root_b = std::env::temp_dir().join("friday-project-b");
-        for raw in ["sample.txt", " sample.txt", "sample.txt ", " \t sample.txt \r\n"] {
-            assert_eq!(resolve_user_path_for_project(raw, Some(&root_a)), root_a.join("sample.txt"));
-            assert_eq!(resolve_user_path_for_project(raw, Some(&root_b)), root_b.join("sample.txt"));
+        for raw in [
+            "sample.txt",
+            " sample.txt",
+            "sample.txt ",
+            " \t sample.txt \r\n",
+        ] {
+            assert_eq!(
+                resolve_user_path_for_project(raw, Some(&root_a)),
+                root_a.join("sample.txt")
+            );
+            assert_eq!(
+                resolve_user_path_for_project(raw, Some(&root_b)),
+                root_b.join("sample.txt")
+            );
         }
 
         let absolute = root_a.join("new-file.txt");
-        assert_eq!(resolve_user_path_for_project(&format!(" {} ", absolute.display()), Some(&root_b)), absolute);
-        assert_eq!(resolve_user_path_for_project("Desktop", Some(&root_a)), root_a.join("Desktop"));
+        assert_eq!(
+            resolve_user_path_for_project(&format!(" {} ", absolute.display()), Some(&root_b)),
+            absolute
+        );
+        assert_eq!(
+            resolve_user_path_for_project("Desktop", Some(&root_a)),
+            root_a.join("Desktop")
+        );
         for raw in ["~/sample.txt", "%USERPROFILE%/sample.txt"] {
-            assert_eq!(resolve_user_path_for_project(raw, Some(&root_a)), resolve_user_path_for_project(raw, None));
+            assert_eq!(
+                resolve_user_path_for_project(raw, Some(&root_a)),
+                resolve_user_path_for_project(raw, None)
+            );
         }
-        assert_eq!(resolve_user_path_for_project(" sample.txt ", None), resolve_user_path("sample.txt"));
+        assert_eq!(
+            resolve_user_path_for_project(" sample.txt ", None),
+            resolve_user_path("sample.txt")
+        );
     }
 
     #[tokio::test]
@@ -3305,10 +3632,15 @@ mod tests {
         let reg = ToolRegistry::new();
         let path = std::env::temp_dir().join(format!("friday-editor-{}.ts", uuid::Uuid::now_v7()));
         for content in ["", "export {}", "let n = 1;"] {
-            reg.invoke("fs.write", json!({ "path": path, "content": content })).await.unwrap();
+            reg.invoke("fs.write", json!({ "path": path, "content": content }))
+                .await
+                .unwrap();
             assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
         }
-        assert!(reg.invoke("fs.write", json!({ "path": path })).await.is_err());
+        assert!(reg
+            .invoke("fs.write", json!({ "path": path }))
+            .await
+            .is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "let n = 1;");
         std::fs::remove_file(path).unwrap();
     }
@@ -3316,13 +3648,17 @@ mod tests {
     #[tokio::test]
     async fn test_fs_write_placeholder_rejection() {
         let reg = ToolRegistry::new();
-        let path = std::env::temp_dir().join(format!("friday-placeholder-{}.html", uuid::Uuid::now_v7()));
+        let path =
+            std::env::temp_dir().join(format!("friday-placeholder-{}.html", uuid::Uuid::now_v7()));
         // Rejecting placeholder ...
         let res_err = reg
-            .invoke("fs.write", json!({
-                "path": path,
-                "content": "...</content>"
-            }))
+            .invoke(
+                "fs.write",
+                json!({
+                    "path": path,
+                    "content": "...</content>"
+                }),
+            )
             .await;
         assert!(res_err.is_err());
 
@@ -3360,17 +3696,34 @@ mod tests {
 
         let scan_res = reg.invoke("project.scan", json!({})).await.unwrap();
         assert_eq!(scan_res.tool_name, "project.scan");
-        assert_eq!(scan_res.output.get("status").and_then(|s| s.as_str()), Some("success"));
+        assert_eq!(
+            scan_res.output.get("status").and_then(|s| s.as_str()),
+            Some("success")
+        );
 
-        let temp_dir = std::env::temp_dir().join(format!("test_tool_bts_{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()));
-        let scaf_res = reg.invoke("project.scaffold", json!({
-            "archetype": "better-t-stack",
-            "project_name": "tool-bts-app",
-            "target_directory": temp_dir.to_string_lossy().to_string()
-        })).await.unwrap();
+        let temp_dir = std::env::temp_dir().join(format!(
+            "test_tool_bts_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        ));
+        let scaf_res = reg
+            .invoke(
+                "project.scaffold",
+                json!({
+                    "archetype": "better-t-stack",
+                    "project_name": "tool-bts-app",
+                    "target_directory": temp_dir.to_string_lossy().to_string()
+                }),
+            )
+            .await
+            .unwrap();
         assert_eq!(scaf_res.tool_name, "project.scaffold");
-        assert_eq!(scaf_res.output.get("status").and_then(|s| s.as_str()), Some("scaffolded"));
+        assert_eq!(
+            scaf_res.output.get("status").and_then(|s| s.as_str()),
+            Some("scaffolded")
+        );
         let _ = std::fs::remove_dir_all(temp_dir);
     }
 }
-

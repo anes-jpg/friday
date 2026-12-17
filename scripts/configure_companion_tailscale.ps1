@@ -1,6 +1,55 @@
 # Configure private Tailscale HTTPS for an already-running FRIDAY companion.
+param(
+    [string]$TargetDir = '',
+    [string]$PythonPath = ''
+)
 $ErrorActionPreference = 'Stop'
 $companionRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+if (-not $PythonPath) { $PythonPath = Join-Path $companionRoot '.companion-venv/Scripts/python.exe' }
+if (-not (Test-Path -LiteralPath $PythonPath -PathType Leaf)) {
+    throw 'Release layout selection needs an existing Python interpreter to validate build provenance.'
+}
+$layoutArguments = @()
+if ($TargetDir) { $layoutArguments += @('--target-dir', $TargetDir) }
+$layoutOutput = & $PythonPath (Join-Path $PSScriptRoot 'native_build_layout.py') @layoutArguments
+if ($LASTEXITCODE -ne 0) { throw 'Native release build layout selection failed.' }
+$layout = ($layoutOutput -join "`n") | ConvertFrom-Json
+$releaseDir = [IO.Path]::GetFullPath([string]$layout.releaseDir)
+$provenancePath = Join-Path $releaseDir 'build-provenance.json'
+if (-not (Test-Path -LiteralPath $provenancePath -PathType Leaf)) {
+    throw "Selected release has no build provenance: $provenancePath"
+}
+$provenance = Get-Content -LiteralPath $provenancePath -Raw -Encoding UTF8 | ConvertFrom-Json
+$expectedLayout = [pscustomobject][ordered]@{
+    mode = $(if ($layout.external) { 'external' } else { 'workspace' })
+    targetDir = ([string]$layout.targetDir).Replace('\', '/')
+    buildDir = ([string]$layout.buildDir).Replace('\', '/')
+    targetTriple = $layout.targetTriple
+    releaseDir = ([string]$layout.releaseDir).Replace('\', '/')
+}
+$recordedLayout = $provenance.PSObject.Properties['buildLayout']
+if (-not $recordedLayout -or $null -eq $recordedLayout.Value -or
+    @($recordedLayout.Value.PSObject.Properties).Count -ne @($expectedLayout.PSObject.Properties).Count) {
+    throw 'Selected release provenance has a missing or unexpected buildLayout.'
+}
+foreach ($property in $expectedLayout.PSObject.Properties) {
+    $recordedProperty = $recordedLayout.Value.PSObject.Properties[$property.Name]
+    if (-not $recordedProperty -or [string]$recordedProperty.Value -cne [string]$property.Value) {
+        if ($layout.external) {
+            throw 'Selected external release provenance differs from the requested target directory.'
+        }
+        throw 'Selected workspace release provenance differs from the default layout.'
+    }
+}
+$provenanceArguments = @('verify') + $layoutArguments
+$null = & $PythonPath (Join-Path $PSScriptRoot 'release_build_provenance.py') @provenanceArguments
+if ($LASTEXITCODE -ne 0) {
+    throw 'Current native build provenance does not match the selected release layout.'
+}
+$deployedScripts = Join-Path $releaseDir '_up_/scripts'
+if ($layout.external -and -not (Test-Path -LiteralPath $deployedScripts -PathType Container)) {
+    throw "Selected external release does not contain packaged companion scripts: $deployedScripts"
+}
 $tailscaleCommand = (Get-Command tailscale -ErrorAction Stop).Source
 $tailState = (& $tailscaleCommand status --json | ConvertFrom-Json)
 if ($LASTEXITCODE -ne 0 -or $tailState.BackendState -ne 'Running') {
@@ -32,7 +81,6 @@ $companionSettings = @{
 } | ConvertTo-Json
 $settingsPath = Join-Path $PSScriptRoot 'companion-local.json'
 Set-Content -LiteralPath $settingsPath -Value $companionSettings -Encoding UTF8
-$deployedScripts = Join-Path $companionRoot 'src-tauri/target/release/_up_/scripts'
 if (Test-Path -LiteralPath $deployedScripts -PathType Container) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'companion_gateway.py') -Destination (Join-Path $deployedScripts 'companion_gateway.py')
     Copy-Item -LiteralPath $settingsPath -Destination (Join-Path $deployedScripts 'companion-local.json')

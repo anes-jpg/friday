@@ -16,11 +16,24 @@ def digest(content):
     return hashlib.sha256(content).hexdigest()
 
 
-def verified_archive(destination, entries, manifest):
+def verified_archive(destination, entries, manifest, *, expected_records=None):
+    # Freeze the small audited planner closure before opening the destination.
+    # The bytes checked here are the bytes written, even if a source changes.
+    expected_records = expected_records or {}
+    pinned_content = {}
+    for name, expected in expected_records.items():
+        matches = [path for path, entry_name in entries if entry_name == name]
+        if len(matches) != 1:
+            raise ValueError(f"Required pinned handoff source is missing or duplicated: {name}")
+        with matches[0].open("rb") as source:
+            content = source.read(expected["size"] + 1)
+        if len(content) != expected["size"] or digest(content) != expected["sha256"]:
+            raise ValueError(f"Pinned handoff source changed before packaging: {name}")
+        pinned_content[name] = content
     records = []
     with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for path, name in entries:
-            content = path.read_bytes()
+            content = pinned_content[name] if name in pinned_content else path.read_bytes()
             records.append({"path": name, "size": len(content), "sha256": digest(content)})
             archive.writestr(name, content)
         archive.writestr("HANDOFF-MANIFEST.json", json.dumps({**manifest, "files": records}, indent=2) + "\n")
@@ -61,7 +74,8 @@ def main():
     skill_entries = [(path, "friday-continuity/" + path.relative_to(SKILL).as_posix())
                      for path in sorted(SKILL.rglob("*")) if path.is_file() and "__pycache__" not in path.parts and not path.is_symlink()]
     results = [
-        verified_archive(OUTPUT / "FRIDAY-working-source.zip", source_entries, manifest),
+        verified_archive(OUTPUT / "FRIDAY-working-source.zip", source_entries, manifest,
+                         expected_records=release.planner_source_records()),
         verified_archive(OUTPUT / "friday-continuity.zip", skill_entries, manifest),
     ]
     (OUTPUT / "SHA256SUMS.txt").write_text("".join(f"{item['sha256']}  {item['file']}\n" for item in results), encoding="ascii")

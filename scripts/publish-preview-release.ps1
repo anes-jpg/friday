@@ -1,4 +1,8 @@
-param([switch]$VerifyOnly)
+param(
+    [switch]$VerifyOnly,
+    [string]$TargetDir = '',
+    [string]$PythonPath = ''
+)
 
 # Publishes the prepared preview. Does not stage other development changes,
 # overwrite release assets, force-push, or replace an existing release.
@@ -7,9 +11,47 @@ $ErrorActionPreference = 'Stop'
 $OutputEncoding = [Text.UTF8Encoding]::new($false)
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $fridayRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$fridayPackage = Join-Path $fridayRoot 'scratch\release-upload'
+if (-not $PythonPath) { $PythonPath = Join-Path $fridayRoot '.companion-venv/Scripts/python.exe' }
+if (-not (Test-Path -LiteralPath $PythonPath -PathType Leaf)) {
+    throw 'Release verification needs an existing Python interpreter to validate the selected build layout.'
+}
+$layoutArguments = @()
+if ($TargetDir) { $layoutArguments += @('--target-dir', $TargetDir) }
+$layoutOutput = & $PythonPath (Join-Path $PSScriptRoot 'native_build_layout.py') @layoutArguments
+if ($LASTEXITCODE -ne 0) { throw 'Native release build layout selection failed.' }
+$fridayLayout = ($layoutOutput -join "`n") | ConvertFrom-Json
+$fridayPackage = [IO.Path]::GetFullPath([string]$fridayLayout.releaseUploadDir)
 $manifestPath = Join-Path $fridayPackage 'release-manifest.json'
+if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    throw "Prepared release manifest is missing from the selected layout: $manifestPath"
+}
 $manifest = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+if ($fridayLayout) {
+    $expectedLayout = [pscustomobject][ordered]@{
+        mode = $(if ($fridayLayout.external) { 'external' } else { 'workspace' })
+        targetDir = ([string]$fridayLayout.targetDir).Replace('\', '/')
+        buildDir = ([string]$fridayLayout.buildDir).Replace('\', '/')
+        targetTriple = $fridayLayout.targetTriple
+        releaseDir = ([string]$fridayLayout.releaseDir).Replace('\', '/')
+    }
+    $actualLayout = $manifest.PSObject.Properties['buildLayout']
+    if (-not $actualLayout -or $null -eq $actualLayout.Value -or
+        @($actualLayout.Value.PSObject.Properties).Count -ne @($expectedLayout.PSObject.Properties).Count) {
+        throw 'Prepared release buildLayout is missing or has an unexpected shape; reprepare for the selected target.'
+    }
+    foreach ($property in $expectedLayout.PSObject.Properties) {
+        $actualProperty = $actualLayout.Value.PSObject.Properties[$property.Name]
+        if (-not $actualProperty -or $actualProperty.Value -cne $property.Value) {
+            throw 'Prepared release buildLayout differs from the selected target; reprepare for the selected target.'
+        }
+    }
+}
+$provenanceArguments = @('verify', '--prepared-manifest', $manifestPath)
+if ($TargetDir) { $provenanceArguments += @('--target-dir', $TargetDir) }
+$null = & $PythonPath (Join-Path $PSScriptRoot 'release_build_provenance.py') @provenanceArguments
+if ($LASTEXITCODE -ne 0) {
+    throw 'Current native build provenance does not match the selected target and prepared release; rebuild and reprepare.'
+}
 $allowedDocs = @(
     'README.md', 'android-client/README.md', 'docs/plans/release-downloads.md',
     'docs/releases/INSTALL.md', 'docs/releases/preview-2026-10-30.md',

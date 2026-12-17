@@ -2,6 +2,8 @@ import { useDailyWork } from "./daily-work"
 import { flushProjects, useProjects, type WorkspaceProject } from "./projects"
 import { useSettings, type ProviderProfile } from "./settings"
 import { sendChatMessage, useFriday } from "./store"
+import type { PreparedBrandGeneration } from "./brand-generation"
+import { acceptBrandGenerationUpdate, assertPreparedBrandStudyDispatch, createBrandGenerationReceipt } from "./brand-produced-study"
 
 export interface PreparedProjectRequest {
   id: string
@@ -16,6 +18,7 @@ export interface PreparedProjectRequest {
   expanded: boolean
   sourceIds: string[]
   taskId?: string
+  brandGeneration?: PreparedBrandGeneration
 }
 
 function providerDestination(profile: ProviderProfile): string {
@@ -70,8 +73,10 @@ export async function sendPreparedProjectRequest(request: PreparedProjectRequest
     return assertPreparedProject(owned)
   }
   check()
+  if (owned.brandGeneration) assertPreparedBrandStudyDispatch(owned.brandGeneration)
   await flushProjects()
   let project = check()
+  if (owned.brandGeneration) assertPreparedBrandStudyDispatch(owned.brandGeneration)
   let threadId = owned.threadId
   if (!threadId) {
     threadId = useFriday.getState().createThread(owned.projectName)
@@ -81,10 +86,12 @@ export async function sendPreparedProjectRequest(request: PreparedProjectRequest
     await flushProjects()
     check()
   }
+  const receipt = owned.brandGeneration ? createBrandGenerationReceipt(owned.brandGeneration, owned) : undefined
   const context = {
     projectId: owned.projectId, expectedProjectRoot: owned.expectedProjectRoot,
     providerProfileId: owned.provider.id, threadId,
     sourceIds: [...owned.sourceIds], taskId: owned.taskId,
+    ...(receipt ? { onTurnUpdate: (update: import("./chat-turn-lifecycle").ChatTurnUpdate) => acceptBrandGenerationUpdate(receipt.id, update) } : {}),
   }
   useFriday.getState().setActiveThread(threadId)
   onDispatch?.()

@@ -412,7 +412,10 @@ impl BeastSearcher {
                     let low = line.to_lowercase();
 
                     // 1. Literal search (bounded to prevent runaway heap allocations)
-                    if !literal_term.is_empty() && low.contains(&literal_term) && literal_hits.len() < 200 {
+                    if !literal_term.is_empty()
+                        && low.contains(&literal_term)
+                        && literal_hits.len() < 200
+                    {
                         let line_len = trimmed.len();
                         let length_mult = if line_len > 250 {
                             0.3
@@ -629,15 +632,18 @@ mod tests {
         assert_eq!(kind, "struct");
         assert_eq!(name, Some("AgentCore"));
 
-        let (kind, name) = BeastSearcher::extract_symbol_from_line("export interface UserProfile {");
+        let (kind, name) =
+            BeastSearcher::extract_symbol_from_line("export interface UserProfile {");
         assert_eq!(kind, "interface");
         assert_eq!(name, Some("UserProfile"));
 
-        let (kind, name) = BeastSearcher::extract_symbol_from_line("export const API_BASE_URL: string = '...'");
+        let (kind, name) =
+            BeastSearcher::extract_symbol_from_line("export const API_BASE_URL: string = '...'");
         assert_eq!(kind, "const");
         assert_eq!(name, Some("API_BASE_URL"));
 
-        let (kind, name) = BeastSearcher::extract_symbol_from_line("export type ResultCode = number;");
+        let (kind, name) =
+            BeastSearcher::extract_symbol_from_line("export type ResultCode = number;");
         assert_eq!(kind, "type");
         assert_eq!(name, Some("ResultCode"));
 
@@ -689,4 +695,3 @@ mod tests {
         assert_eq!(merged[0].file, "a.rs");
     }
 }
-

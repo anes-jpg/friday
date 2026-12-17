@@ -1,0 +1,9 @@
+{
+  "startedAtUtc": "2026-12-03T22:18:26.8418903Z",
+  "endedAtUtc": "2026-12-03T22:18:41.1668392Z",
+  "exitCode": 0,
+  "command": "node scripts/verify-open-motion-chat.mjs C:/Users/anesx/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules C:/Users/anesx/AppData/Local/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-win64/chrome-headless-shell.exe http://127.0.0.1:1462/ artifacts/open-motion-chat/2026-12-03-static-v2",
+  "scriptReport": "report.json",
+  "terminalLog": "terminal.log",
+  "scope": "Actual OpenMotionChat with synthetic service/IPC state against rebuilt compiled static output."
+}

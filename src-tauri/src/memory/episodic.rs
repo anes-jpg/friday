@@ -51,7 +51,8 @@ impl EpisodicContextEngine {
         };
 
         if let Ok(db) = self.db.lock() {
-            db.insert_episodic_event(&event).map_err(|e| e.to_string())?;
+            db.insert_episodic_event(&event)
+                .map_err(|e| e.to_string())?;
             info!(
                 "Episodic memory recorded: {} - {}",
                 event.app_name, event.window_title
@@ -62,9 +63,14 @@ impl EpisodicContextEngine {
         Err("Database lock contention in episodic engine".to_string())
     }
 
-    pub fn get_timeline(&self, limit: usize, since_ts: Option<i64>) -> Result<Vec<DbEpisodicEvent>, String> {
+    pub fn get_timeline(
+        &self,
+        limit: usize,
+        since_ts: Option<i64>,
+    ) -> Result<Vec<DbEpisodicEvent>, String> {
         if let Ok(db) = self.db.lock() {
-            db.get_episodic_timeline(limit, since_ts).map_err(|e| e.to_string())
+            db.get_episodic_timeline(limit, since_ts)
+                .map_err(|e| e.to_string())
         } else {
             Err("Database lock contention in episodic engine".to_string())
         }
@@ -72,7 +78,8 @@ impl EpisodicContextEngine {
 
     pub fn search(&self, query: &str) -> Result<Vec<DbEpisodicEvent>, String> {
         if let Ok(db) = self.db.lock() {
-            db.search_episodic_timeline(query).map_err(|e| e.to_string())
+            db.search_episodic_timeline(query)
+                .map_err(|e| e.to_string())
         } else {
             Err("Database lock contention in episodic engine".to_string())
         }
@@ -104,13 +111,25 @@ mod tests {
 
         // First transition records
         let ev1 = engine
-            .record_context_shift("Code.exe", "friday - src/lib/store.ts", None, Some("master"), None)
+            .record_context_shift(
+                "Code.exe",
+                "friday - src/lib/store.ts",
+                None,
+                Some("master"),
+                None,
+            )
             .expect("record");
         assert!(ev1.is_some());
 
         // Same transition within 5s is debounced
         let ev2 = engine
-            .record_context_shift("Code.exe", "friday - src/lib/store.ts", None, Some("master"), None)
+            .record_context_shift(
+                "Code.exe",
+                "friday - src/lib/store.ts",
+                None,
+                Some("master"),
+                None,
+            )
             .expect("record");
         assert!(ev2.is_none());
 

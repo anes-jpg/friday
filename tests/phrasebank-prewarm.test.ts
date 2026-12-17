@@ -151,7 +151,7 @@ describe("voice phrase cache warmup ownership", () => {
     mocks.invoke.mockResolvedValue(undefined)
     const { useFriday } = await import("../src/lib/store")
     await useFriday.getState().startVoiceCapture()
-    expect(mocks.invoke).toHaveBeenCalledWith("start_mic_capture")
+    expect(mocks.invoke).toHaveBeenCalledWith("start_mic_capture", { recordingId: expect.any(String) })
     expect(useFriday.getState().orb).toBe("listening")
     await vi.advanceTimersByTimeAsync(4000)
     expect(mocks.fetch).not.toHaveBeenCalled()

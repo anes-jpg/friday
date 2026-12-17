@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 const mocks = vi.hoisted(() => ({ invoke: vi.fn(), update: vi.fn() }))
 vi.mock("../src/lib/ipc", () => ({ isDesktop: true, invokeCommand: mocks.invoke }))
 vi.mock("../src/lib/store", () => ({ useFriday: { getState: () => ({ updateGlmSettings: mocks.update, setVoiceProfile: vi.fn(), setKokoroEndpoint: vi.fn(), setWakeWord: vi.fn(), setTheme: vi.fn() }), setState: vi.fn() } }))
-import { useSettings, defaultSettings, validateSettings, type DesktopSettings } from "../src/lib/settings"
+import { useSettings, defaultSettings, validateSettings, providerPresets, selectedHeaderDrafts, type DesktopSettings } from "../src/lib/settings"
 function deferred<T>() {
   let resolve!: (value: T) => void
   const promise = new Promise<T>(finish => { resolve = finish })
@@ -11,10 +11,73 @@ function deferred<T>() {
 beforeEach(() => {
   vi.clearAllMocks()
   const saved = defaultSettings()
-  useSettings.setState({ saved, draft: structuredClone(saved), keys: {}, loaded: true, loading: false, saving: false, error: null })
+  useSettings.setState({ saved, draft: structuredClone(saved), keys: {}, headers: {}, loaded: true, loading: false, saving: false, error: null })
   vi.stubGlobal("document", { documentElement: { classList: { toggle: vi.fn() } } })
 })
 describe("Settings commit behavior", () => {
+  it("offers the Codex-compatible gateway without setting credentials or changing defaults", () => {
+    expect(providerPresets.xingchi).toMatchObject({ baseUrl: "https://api.xingchiapi.com/v1", apiMode: "responses", model: "gpt-6.1-sol", requestHeaders: ["x-openai-actor-authorization"] })
+    expect(providerPresets.xingchi).not.toHaveProperty("apiKey")
+    expect(defaultSettings().profiles[0].hasKey).toBe(false)
+    expect(useSettings.getState().keys).toEqual({})
+    expect(useSettings.getState().headers).toEqual({})
+  })
+  it("keeps gateway header values out of settings, preserves newer edits, and clears only acknowledged values", async () => {
+    const response = deferred<DesktopSettings>()
+    mocks.invoke.mockReturnValueOnce(response.promise)
+    useSettings.getState().edit(draft => ({ ...draft, profiles: draft.profiles.map(profile => ({ ...profile, requestHeaders: ["x-openai-actor-authorization"] })) }))
+    useSettings.getState().setHeader("primary", "x-openai-actor-authorization", "submitted-header-token")
+    const saving = useSettings.getState().save()
+    useSettings.getState().setHeader("primary", "x-openai-actor-authorization", "new-header-token")
+    const committed = { ...structuredClone(useSettings.getState().draft), revision: 1 }
+    response.resolve(committed)
+    expect(await saving).toBe(true)
+    const payload = mocks.invoke.mock.calls[0][1] as { settings: DesktopSettings; headers: Record<string, Record<string, string>> }
+    expect(payload.headers.primary).toEqual({ "x-openai-actor-authorization": "submitted-header-token" })
+    expect(JSON.stringify(payload.settings)).not.toContain("submitted-header-token")
+    expect(JSON.stringify(useSettings.getState().saved)).not.toContain("header-token")
+    expect(useSettings.getState().headers.primary).toEqual({ "x-openai-actor-authorization": "new-header-token" })
+    mocks.invoke.mockResolvedValueOnce({ ...committed, revision: 2 })
+    expect(await useSettings.getState().save()).toBe(true)
+    expect(useSettings.getState().headers).toEqual({})
+  })
+  it("retains failed gateway credential writes and removes orphan values from subsequent submissions", async () => {
+    const profile = { ...defaultSettings().profiles[0], requestHeaders: ["x-gateway"] }
+    useSettings.getState().edit(draft => ({ ...draft, profiles: [profile] }))
+    useSettings.getState().setHeader("primary", "x-gateway", "private-header-token")
+    mocks.invoke.mockRejectedValueOnce(new Error("Credential write failed"))
+    expect(await useSettings.getState().save()).toBe(false)
+    expect(useSettings.getState().headers.primary["x-gateway"]).toBe("private-header-token")
+    expect(selectedHeaderDrafts([{ ...profile, requestHeaders: [] }], useSettings.getState().headers)).toEqual({})
+    useSettings.getState().discard()
+    expect(useSettings.getState().headers).toEqual({})
+  })
+  it("rejects malformed, duplicate or managed gateway headers before native writes", () => {
+    for (const names of [["authorization"], ["Host"], ["x-custom", "x-custom"], ["bad name"], ["x-bad\r\ninjected"]]) {
+      const settings = defaultSettings()
+      settings.profiles[0].requestHeaders = names
+      expect(validateSettings(settings)).not.toBeNull()
+    }
+    const settings = defaultSettings()
+    settings.profiles[0].requestHeaders = ["x-openai-actor-authorization"]
+    expect(validateSettings(settings)).toBeNull()
+  })
+  it("deletes removed header drafts so re-adding a name cannot revive an old credential", () => {
+    const setNames = (names: string[]) => useSettings.getState().edit(draft => ({ ...draft, profiles: draft.profiles.map(profile => ({ ...profile, requestHeaders: names })) }))
+    setNames(["x-gateway"])
+    useSettings.getState().setHeader("primary", "x-gateway", "removed-private-token")
+    setNames([])
+    expect(useSettings.getState().headers).toEqual({})
+    setNames(["x-gateway"])
+    expect(selectedHeaderDrafts(useSettings.getState().draft.profiles, useSettings.getState().headers)).toEqual({})
+  })
+  it("renames a freshly edited header atomically without relying on a rendered snapshot", () => {
+    useSettings.getState().edit(draft => ({ ...draft, profiles: draft.profiles.map(profile => ({ ...profile, requestHeaders: ["x-before"] })) }))
+    useSettings.getState().setHeader("primary", "x-before", "fresh-private-value")
+    useSettings.getState().renameHeader("primary", 0, "x-after")
+    expect(useSettings.getState().headers.primary).toEqual({ "x-after": "fresh-private-value" })
+    expect(useSettings.getState().draft.profiles[0].requestHeaders).toEqual(["x-after"])
+  })
   it("retains the complete draft and credential after a failed native write", async () => {
     useSettings.getState().edit((draft) => ({ ...draft, profiles: draft.profiles.map((profile) => ({ ...profile, name: "My endpoint" })) }))
     useSettings.getState().setKey("primary", "private-test-value")

@@ -121,13 +121,15 @@ export function LiveActivities() {
       </PopoverContent>
     </Popover>
     <button ref={musicTrigger} type="button" className="activity-bar-button" data-active={media?.playing || false} aria-label="Music" aria-expanded={panel === "music"} aria-controls={musicId} title={media?.title || "Music"} onClick={() => setPanel(panel === "music" ? null : "music")}><Music2 size={15} /><span>Music</span>{media?.playing && <span className="music-playing-dot" />}</button>
-    {panel === "music" && <motion.section id={musicId} className="music-inline" role="region" aria-label="Music player" data-reduced={reduced} initial={{ opacity: 0, x: reduced ? 0 : -8 }} animate={{ opacity: 1, x: 0 }} transition={transition}>
-      {media && <MusicBackdrop media={media} />}
-      <div className="music-inline-content">
-        {media ? <MusicWidget media={media} compact busy={busy} act={work => void act(work)} onFocusRemoved={() => musicTrigger.current?.focus({ preventScroll: true })} /> : <article className="music-inline-empty" aria-label="Music player ready"><Music2 size={24} aria-hidden="true" /><div><h3>No track playing</h3><p>{mediaError || (isDesktop ? "Start a track in a Windows player." : "Track artwork and controls are available in the Windows app.")}</p></div></article>}
-        {error && <p className="activity-error" role="alert">{error}</p>}
-      </div>
-      <Transport label="Close music" onClick={closeMusic}><X size={15} /></Transport>
-    </motion.section>}
+    <AnimatePresence initial={false}>
+      {panel === "music" && <motion.section id={musicId} className="music-inline" role="region" aria-label="Music player" data-reduced={reduced} initial={{ opacity: 0, x: reduced ? 0 : -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: reduced ? 0 : -8 }} transition={transition}>
+        {media && <MusicBackdrop media={media} />}
+        <div className="music-inline-content">
+          {media ? <MusicWidget media={media} compact busy={busy} act={work => void act(work)} onFocusRemoved={() => musicTrigger.current?.focus({ preventScroll: true })} /> : <article className="music-inline-empty" aria-label="Music player ready"><Music2 size={24} aria-hidden="true" /><div><h3>No track playing</h3><p>{mediaError || (isDesktop ? "Start a track in a Windows player." : "Track artwork and controls are available in the Windows app.")}</p></div></article>}
+          {error && <p className="activity-error" role="alert">{error}</p>}
+        </div>
+        <Transport label="Close music" onClick={closeMusic}><X size={15} /></Transport>
+      </motion.section>}
+    </AnimatePresence>
   </motion.div>
 }

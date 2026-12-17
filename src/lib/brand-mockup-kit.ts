@@ -1,5 +1,5 @@
 import { strToU8, zip, zipSync } from "fflate"
-import { brandBoardSchema, type BrandBoard, type BrandBoardAsset, type BrandBoardAssetLoader } from "./brand-board"
+import { brandBoardApplications, brandBoardSchema, type BrandBoard, type BrandBoardAsset, type BrandBoardAssetLoader } from "./brand-board"
 import { brandDraftSchema, type BrandKit } from "./brand-kit"
 import { inspectMockupPsd, type LocalMockupFile } from "./mockup-template-files"
 
@@ -43,16 +43,16 @@ async function verifiedArtworkBytes(loader: BrandBoardAssetLoader, board: BrandB
 
 /** A portable set of the user's finished application images, without recompression. */
 export async function exportFinishedMockupSet(input: BrandBoard, name: string, loader: BrandBoardAssetLoader, signal: AbortSignal): Promise<Blob> {
-  const board = brandBoardSchema.parse(input), applications = board.applications || []
+  const board = brandBoardSchema.parse(input), applications = brandBoardApplications(board).flatMap((asset, slot) => asset ? [{ asset, slot }] : [])
   checkSignal(signal)
   if (!applications.length) throw new Error("Import finished application images before exporting a set.")
-  if (applications.reduce((total, asset) => total + asset.bytes, 0) > 64_000_000) throw new Error("This set exceeds 64 MB. Download the originals individually.")
+  if (applications.reduce((total, item) => total + item.asset.bytes, 0) > 64_000_000) throw new Error("This set exceeds 64 MB. Download the originals individually.")
   const extensions: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg" }
   const files: Record<string, Uint8Array> = {}, manifest = []
-  for (const [index, asset] of applications.entries()) {
-    const file = `images/${String(index + 1).padStart(2, "0")}-application.${extensions[asset.mime]}`
+  for (const { asset, slot } of applications) {
+    const file = `images/${String(slot + 1).padStart(2, "0")}-application.${extensions[asset.mime]}`
     files[file] = await verifiedArtworkBytes(loader, board, asset, signal)
-    manifest.push({ file, originalName: asset.name, bytes: asset.bytes, sha256: asset.sha256, width: asset.width, height: asset.height })
+    manifest.push({ file, slot: slot + 1, originalName: asset.name, bytes: asset.bytes, sha256: asset.sha256, width: asset.width, height: asset.height })
   }
   files["applications.json"] = strToU8(JSON.stringify({ brand: name, images: manifest }, null, 2))
   files["README.txt"] = strToU8("Finished brand application images, in board order. Original bytes are preserved without resizing or recompression. applications.json maps the numbered files to their original names and SHA-256 hashes.\n")
@@ -98,7 +98,7 @@ export async function prepareMockupArtworkKit(value: BrandKit, input: BrandBoard
     source.instructions,
     `Brand base color: ${board.baseColor}. Typeface: ${typeface}. Fonts are not included; use your licensed copy.`,
     "3. Export a finished PNG, JPEG or WebP, up to 12 MB, under 16 megapixels and 8192 pixels per side. Keep the layered PSD in your own working files.",
-    "4. In FRIDAY, use Import finished mockups, then save the brand. The imported images become applications on the board. Their upload order controls placement.",
+    "4. In FRIDAY, import finished mockups or replace the intended image tile directly on the canvas, then save the brand. New imports fill empty application slots; direct replacements keep neighboring tiles in place.",
     "",
     "The artwork/ files preserve your exact original bytes. brand.json records their filenames and SHA-256 hashes. Contacts, private business notes and fonts are excluded.",
     "FRIDAY does not edit PSD smart objects. Exported client images and reusable source templates have different license terms. Check the linked creator's current license before using or sharing a result.",
@@ -135,7 +135,7 @@ export async function prepareMockupArtworkKit(value: BrandKit, input: BrandBoard
 
 export function checkFinishedMockupFiles(board: BrandBoard, files: readonly File[]): void {
   if (!files.length) throw new Error("Choose a finished mockup image.")
-  if ((board.applications?.length || 0) + files.length > 6) throw new Error("A brand holds six application images. Remove an image in Board details or choose fewer files.")
+  if (brandBoardApplications(board).filter(Boolean).length + files.length > 6) throw new Error("A brand holds six application images. Replace an image tile, remove an image or choose fewer files.")
   if (board.assetImports + files.length > 128) throw new Error("This board has reached its asset storage limit. Export your work before creating a new board.")
   for (const file of files) {
     if (/\.(psd|psb|zip)$/i.test(file.name)) throw new Error("Open the template in a PSD editor, replace its smart objects, and export a finished PNG, JPEG or WebP to import here.")

@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { BRAND_TAG, brandDraftSchema, type BrandKit } from "./brand-kit"
+import { designProfileRecoverySchema } from "./brand-design-profile"
 import type { ProjectItem } from "./projects"
 import { recordFingerprint } from "./workspace-record"
 
@@ -7,7 +8,7 @@ const recoveryKey = (projectId: string) => `friday-brand-recovery-v1:${projectId
 const recoverySchema = z.object({
   version: z.literal(1).optional(),
   projectId: z.string().min(1).optional(),
-  draft: brandDraftSchema,
+  draft: brandDraftSchema.extend({ designProfile: designProfileRecoverySchema.optional() }),
   fingerprint: z.string().optional(),
 }).strict()
 

@@ -286,9 +286,8 @@ export const GodsEyeSurface: React.FC<GodsEyeSurfaceProps> = ({
         list.push({
           id: s.id,
           coordinates: [s.origin_coords, s.remote_coords],
-          color: "#ffffff", // Pure glowing stark white vector path
           width: 3.0,
-          dashed: false,
+          active: sockets.some(socket => socket.id === selectedMarkerId),
         })
       })
     }

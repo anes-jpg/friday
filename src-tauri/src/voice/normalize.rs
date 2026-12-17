@@ -35,8 +35,17 @@ pub fn normalize_for_speech(raw: &str) -> String {
     for word in text.split_whitespace() {
         let trimmed_punct = word.trim_end_matches(['.', ',', '!', '?', ';', ':']);
         let punct = &word[trimmed_punct.len()..];
-        if trimmed_punct.ends_with("ms") && trimmed_punct.len() > 2 && trimmed_punct[..trimmed_punct.len() - 2].chars().all(|c| c.is_ascii_digit()) {
-            words_normalized.push(format!("{} milliseconds{}", &trimmed_punct[..trimmed_punct.len() - 2], punct));
+        if trimmed_punct.ends_with("ms")
+            && trimmed_punct.len() > 2
+            && trimmed_punct[..trimmed_punct.len() - 2]
+                .chars()
+                .all(|c| c.is_ascii_digit())
+        {
+            words_normalized.push(format!(
+                "{} milliseconds{}",
+                &trimmed_punct[..trimmed_punct.len() - 2],
+                punct
+            ));
         } else if trimmed_punct.eq_ignore_ascii_case("ms") {
             words_normalized.push(format!("milliseconds{}", punct));
         } else {
@@ -53,13 +62,20 @@ pub fn normalize_for_speech(raw: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ");
 
-    let mut sentences=0;
-    let mut end=text.len();
-    let chars:Vec<(usize,char)>=text.char_indices().collect();
-    for (index,(offset,ch)) in chars.iter().enumerate() {
-        if ['.','?','!'].contains(ch) && chars.get(index+1).is_none_or(|(_,next)|next.is_whitespace()) {
-            sentences+=1;
-            if sentences==2 {end=offset+ch.len_utf8();break;}
+    let mut sentences = 0;
+    let mut end = text.len();
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    for (index, (offset, ch)) in chars.iter().enumerate() {
+        if ['.', '?', '!'].contains(ch)
+            && chars
+                .get(index + 1)
+                .is_none_or(|(_, next)| next.is_whitespace())
+        {
+            sentences += 1;
+            if sentences == 2 {
+                end = offset + ch.len_utf8();
+                break;
+            }
         }
     }
     text[..end].trim().to_string()

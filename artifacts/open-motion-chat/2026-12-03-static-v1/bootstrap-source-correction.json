@@ -1,0 +1,12 @@
+{
+  "checkedAtUtc": "2026-12-03T22:11:38.651Z",
+  "path": "tests/fixtures/open-motion-chat.tsx",
+  "beforeSha256": "fba61f3f0ab3854c1a27660b9ffd433c44328dbc006cc4ff9000ba7b2aab365e",
+  "expectedBeforeSha256": "fba61f3f0ab3854c1a27660b9ffd433c44328dbc006cc4ff9000ba7b2aab365e",
+  "afterSha256": "ac0a166af1dc9889da12272fddb3f1f84ae7dab1af0713a73dc45a6dec9ea274",
+  "onlyIntendedChange": true,
+  "mockSeedStoreRuntimeOrder": true,
+  "change": "Move existing theme prerequisites before runtime imports, then await pure seed and store sequentially after mockIPC; all service fixture content remains byte-identical.",
+  "verificationScope": "Source read-back/hash reconstruction only. Root owns one combined rebuild, TypeScript and final browser rerun.",
+  "failedAttempt": "artifacts/open-motion-chat/2026-12-03-static-v1/report.json"
+}

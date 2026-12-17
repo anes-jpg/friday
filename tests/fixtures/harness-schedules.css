@@ -1,0 +1,8 @@
+.harness-schedules-fixture { display:flex; width:100%; min-height:100dvh; min-width:0; flex-direction:column; gap:24px; padding:24px; background:hsl(var(--surface)); color:hsl(var(--ink)); }
+.harness-schedules-fixture > header, .harness-schedules-fixture-controls { display:grid; min-width:0; gap:8px; }
+.harness-schedules-fixture > header h1 { margin:0; font-size:24px; line-height:1.4; font-weight:600; }
+.harness-schedules-fixture > header p, .harness-schedules-fixture-controls output { margin:0; font-size:13px; line-height:1.6; color:hsl(var(--muted)); }
+.harness-schedules-fixture-controls { grid-template-columns:repeat(auto-fit,minmax(min(100%,224px),1fr)); }
+.harness-schedules-fixture-controls output { grid-column:1/-1; }
+.harness-schedules-fixture .harness-schedules { margin-top:0; }
+@media (max-width:600px) { .harness-schedules-fixture { padding:16px; } }

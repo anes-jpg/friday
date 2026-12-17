@@ -18,15 +18,47 @@ await page.addInitScript(() => {
   localStorage.setItem("friday-project-workspace-v2", JSON.stringify({ version: 2, activeId: "motion-qa", projects: [{ id: "motion-qa", name: "Northline website", kind: "code", status: "active", tags: [], responseLanguage: "auto", created_at: timestamp, updated_at: timestamp }], items: [{ id: "motion-task", projectId: "motion-qa", type: "task", title: "Review the homepage direction", status: "todo" }] }))
   localStorage.setItem("friday-workbench-v1", JSON.stringify({ version: 1, documents: [], closed: [], mainId: null, sideId: null, selectedSkills: [], layout: { direction: "horizontal", ratio: 5, explorer: false, dock: false, dockTab: "activity", maximized: "none" } }))
 })
-const rail = page.getByRole("navigation", { name: "FRIDAY workspaces" })
+const rail = page.getByRole("navigation", { name: "FRIDAY navigation" })
 try {
   await page.goto(`${origin}/?surface=console`, { waitUntil: "domcontentloaded", timeout: 90000 })
+  await rail.getByRole("button", { name: "Home", exact: true }).click()
+  await page.locator('.workspace-content[data-workspace-tab="home"]').waitFor()
+  await rail.getByRole("button", { name: "Settings", exact: true }).click()
+  await page.getByRole("button", { name: "Appearance", exact: true }).click()
+  await page.getByLabel("Motion preference", { exact: true }).selectOption("full")
+  await page.getByRole("button", { name: "Save changes", exact: true }).click()
+  await page.getByText("Changes saved", { exact: true }).waitFor()
   await rail.getByRole("button", { name: "Talk", exact: true }).click()
+  const entrance = await page.evaluate(async () => {
+    const element = document.querySelector(".workspace-route")
+    if (!element) throw new Error("The route motion region is not mounted")
+    const samples = []
+    const start = performance.now()
+    while (performance.now() - start < 230) {
+      await new Promise(requestAnimationFrame)
+      const style = getComputedStyle(element)
+      samples.push({
+        active: element.getAnimations().some(animation => animation.playState === "running"),
+        y: element.getBoundingClientRect().y,
+        opacity: Number(style.opacity),
+        nested: [...element.querySelectorAll(".wb-dock,.wb-explorer,.wb-side,.wm-card,.talk-welcome-heading,.talk-welcome-actions,.work-launch-strip,.work-context-stack,[data-slot=tabs-content]")]
+          .filter(child => getComputedStyle(child).animationName !== "none")
+          .map(child => `${child.className}:${getComputedStyle(child).animationName}`),
+      })
+    }
+    const positions = samples.map(sample => sample.y)
+    const opacities = samples.map(sample => sample.opacity)
+    return {
+      active: samples.some(sample => sample.active),
+      movement: Math.max(...positions) - Math.min(...positions),
+      opacityRange: Math.max(...opacities) - Math.min(...opacities),
+      nested: [...new Set(samples.flatMap(sample => sample.nested))],
+    }
+  })
   await page.getByRole("heading", { name: "Ready when you are.", exact: true }).waitFor()
-  await page.waitForTimeout(400)
-  const entrance = await page.locator(".talk-welcome-actions").evaluate(element => ({ duration: getComputedStyle(element).animationDuration, frames: element.getAnimations().flatMap(animation => animation.effect.getKeyframes()) }))
-  assert.equal(entrance.duration, "0.22s")
-  assert(entrance.frames.every(frame => Object.keys(frame).every(key => ["offset", "computedOffset", "easing", "composite", "opacity", "transform"].includes(key))), "Entrances must only animate opacity/transform")
+  assert.equal(entrance.active, true, "The route entrance must animate the route itself")
+  assert(entrance.movement > 1 && entrance.opacityRange > 0.1, "Route entrance must use visible transform/opacity motion")
+  assert.deepEqual(entrance.nested, [], "Route entrances must not animate their panels a second time")
   await page.screenshot({ path: `${out}/watermelon-talk-desktop.png` })
   const card = page.getByRole("button", { name: /Inspect my desktop/ })
   await card.hover()
@@ -40,7 +72,7 @@ try {
   assert.equal(await composer.inputValue(), "What is on my screen right now?", "Panel motion must retain drafts")
   await page.getByRole("button", { name: "Close AI work panel" }).click()
   const samples = await page.evaluate(async () => {
-    document.querySelector('.rail-destinations button[aria-label="Work"]').click()
+    document.querySelector('.rail-destinations button[aria-label="Apps"]').click()
     const frames = []
     for (let i = 0; i < 20; i++) {
       await new Promise(requestAnimationFrame)
@@ -50,23 +82,24 @@ try {
     return frames
   })
   assert(samples.length > 2 && Math.max(...samples.map(frame => frame.y)) - Math.min(...samples.map(frame => frame.y)) > 8, "Watermelon selection must travel between destinations")
-  await page.getByRole("textbox", { name: "New task", exact: true }).waitFor()
-  await page.screenshot({ path: `${out}/watermelon-work-desktop.png` })
-  await page.getByRole("button", { name: "Complete Review the homepage direction" }).click()
-  await page.getByRole("button", { name: "Undo last change" }).click()
-  await page.getByRole("button", { name: "Complete Review the homepage direction" }).waitFor()
-  await page.getByRole("textbox", { name: "New task", exact: true }).fill("Keep my task draft")
-  await page.getByRole("button", { name: "AI work", exact: true }).click()
-  assert.equal(await page.getByRole("textbox", { name: "New task", exact: true }).inputValue(), "Keep my task draft")
-  await page.getByRole("button", { name: "Close AI work panel" }).click()
+  await page.locator('.workspace-content[data-workspace-tab="projects"]').waitFor()
+  await page.screenshot({ path: `${out}/watermelon-projects-desktop.png` })
   await rail.getByRole("button", { name: "Talk", exact: true }).click()
+  await page.getByRole("heading", { name: "Ready when you are.", exact: true }).waitFor()
   await page.waitForTimeout(400)
   await page.mouse.move(1400, 880)
   await page.waitForTimeout(400)
   assert.equal(await page.evaluate(() => document.getAnimations().filter(animation => animation.playState === "running" && animation.effect?.target?.closest?.(".friday-workspace")).length), 0, "Idle workspace must have no running animations")
   await page.emulateMedia({ reducedMotion: "reduce" })
+  await rail.getByRole("button", { name: "Settings", exact: true }).click()
+  await page.getByRole("button", { name: "Appearance", exact: true }).click()
+  await page.getByLabel("Motion preference", { exact: true }).selectOption("system")
+  await page.getByRole("button", { name: "Save changes", exact: true }).click()
+  await page.getByText("Changes saved", { exact: true }).waitFor()
+  await rail.getByRole("button", { name: "Talk", exact: true }).click()
+  await page.getByRole("heading", { name: "Ready when you are.", exact: true }).waitFor()
   await page.waitForTimeout(100)
-  assert.equal(await page.locator(".talk-welcome-actions").evaluate(element => getComputedStyle(element).animationName), "none")
+  assert.equal(await page.locator(".workspace-route").evaluate(element => element.getAnimations().length), 0, "Reduced motion disables route movement")
   await card.hover()
   await page.waitForTimeout(250)
   assert(["none", "matrix(1, 0, 0, 1, 0, 0)"].includes(await card.evaluate(element => getComputedStyle(element).transform)), "Reduced motion disables card movement")

@@ -1,0 +1,149 @@
+{
+  "name": "Arc Ledger",
+  "recipe": {
+    "direction": "signal",
+    "layoutVersion": "directional",
+    "name": "Arc Ledger",
+    "tagline": "A clearer view of your business.",
+    "industry": "Financial software concept",
+    "audience": "Independent business owners who want clear financial information.",
+    "headline": "See the shape of what comes next.",
+    "accent": "#D1EC7F",
+    "paper": "#EEF0E7",
+    "ink": "#192320",
+    "typeface": "sans",
+    "mark": "orbit",
+    "markVariation": 2,
+    "fontSource": "board"
+  },
+  "concept": "Paired entries",
+  "authorship": "Original manually specified symbol and uppercase glyph paths by Codex; reviewed fictional example, not autonomous product output.",
+  "fonts": [
+    {
+      "role": "primary",
+      "family": "FridayIdentity_primary_acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72",
+      "cssFamily": "'FridayIdentity_primary_acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72'",
+      "file": "fonts/primary.ttf",
+      "originalName": "SpaceGrotesk[wght].ttf",
+      "bytes": 136676,
+      "sha256": "acad6de1fc93436f5c0f1f4137751ef04f1aea3063e7036535970ffcfbd79f72",
+      "weightRange": [
+        300,
+        700
+      ],
+      "style": "normal",
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 300,
+          "default": 300,
+          "max": 700
+        }
+      ],
+      "license": {
+        "file": "licenses/primary-OFL.txt",
+        "spdx": "OFL-1.1",
+        "sha256": "564ce565c371c5e5bbf286006565a7c9aa55a9f56e7ca58d56e05d649dd61a72",
+        "sourceUrl": "https://github.com/google/fonts/tree/83c62e30d87daa70216dab6b984d00d20d96d585/ofl/spacegrotesk",
+        "commit": "83c62e30d87daa70216dab6b984d00d20d96d585"
+      }
+    },
+    {
+      "role": "supporting",
+      "family": "FridayIdentity_supporting_3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+      "cssFamily": "'FridayIdentity_supporting_3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6'",
+      "file": "fonts/supporting.ttf",
+      "originalName": "Manrope[wght].ttf",
+      "bytes": 164700,
+      "sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+      "weightRange": [
+        200,
+        800
+      ],
+      "style": "normal",
+      "axes": [
+        {
+          "tag": "wght",
+          "min": 200,
+          "default": 200,
+          "max": 800
+        }
+      ],
+      "license": {
+        "file": "licenses/supporting-OFL.txt",
+        "spdx": "OFL-1.1",
+        "sha256": "58172e0c0fac2cda8a37b348164bb55e44b0e69051e557e92b1d3f6910141f7b",
+        "sourceUrl": "https://github.com/google/fonts/tree/83c62e30d87daa70216dab6b984d00d20d96d585/ofl/manrope",
+        "commit": "83c62e30d87daa70216dab6b984d00d20d96d585"
+      }
+    }
+  ],
+  "files": [
+    {
+      "role": "manifest",
+      "file": "import/identity-study.json",
+      "bytes": 1012,
+      "sha256": "7ee75562e74179f5529bff83b4d88401aeec9edc06c64d326dce844b64927100"
+    },
+    {
+      "role": "symbol",
+      "file": "import/symbol.svg",
+      "bytes": 397,
+      "sha256": "2e1930f3e6abbc779a8a63e9ed7e39110a060b7fc1a01866bbf7f1818c989e4c"
+    },
+    {
+      "role": "wordmark",
+      "file": "import/wordmark.svg",
+      "bytes": 1551,
+      "sha256": "8fb962bfee8520cfa48b539a45b3a7bfb9345e9f883c70e686ae8d2c313d7643"
+    },
+    {
+      "role": "horizontalLockup",
+      "file": "import/horizontal-lockup.svg",
+      "bytes": 1863,
+      "sha256": "abe9bac8767e44f543a8a86319b7634f8387b4bcd376156d3d358501a5957b16"
+    },
+    {
+      "role": "symbol",
+      "file": "import/symbol-reverse.svg",
+      "bytes": 397,
+      "sha256": "c494ea2628f2733064f4d6b1973337deb0f8441c56373d295cbc1c83af932fa2"
+    },
+    {
+      "role": "wordmark",
+      "file": "import/wordmark-reverse.svg",
+      "bytes": 1551,
+      "sha256": "a5f311b628c2382cde40eb47af97e916fca5aea4739c1d3f16dd8a76fffed758"
+    },
+    {
+      "role": "horizontalLockup",
+      "file": "import/horizontal-lockup-reverse.svg",
+      "bytes": 1863,
+      "sha256": "1f2fab6ceb4a622d34d2c988bd20b1d7bc774ad755b902002fe45dbda551f346"
+    }
+  ],
+  "applications": [
+    {
+      "label": "App icon",
+      "file": "applications/01-app-icon.svg"
+    },
+    {
+      "label": "Product overview",
+      "file": "applications/02-product-overview.svg"
+    },
+    {
+      "label": "Onboarding cover",
+      "file": "applications/03-onboarding-cover.svg"
+    },
+    {
+      "label": "Onboarding worksheet",
+      "file": "applications/04-onboarding-worksheet.svg"
+    }
+  ],
+  "limitations": [
+    "Vector application concepts; no photographic evidence.",
+    "Proposed optical rules only; engine preflight stays unmeasured.",
+    "No approved print or wordmark minimum.",
+    "Financial data are fictional."
+  ]
+}

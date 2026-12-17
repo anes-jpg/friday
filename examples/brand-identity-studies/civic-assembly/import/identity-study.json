@@ -1,0 +1,24 @@
+{
+  "format": "friday-identity-study",
+  "version": 1,
+  "name": "Civic Assembly",
+  "rationale": "Shared ground: two unequal rooms share one continuous datum. The smaller room remains a real space rather than a subordinate fragment. Custom-drawn lettering repeats the piers and horizontal beams, with open inner returns for a calm, readable long name. This fictional architecture-practice study is authored example work, not an automatically invented engine result; creative approval and minimum-size rules remain unestablished.",
+  "provenance": {
+    "kind": "authored",
+    "source": "Codex-authored fictional Civic Assembly example; manually specified symbol and lettering paths in generate.mjs, 10 December 2026."
+  },
+  "variants": {
+    "primary": {
+      "background": "#E5E3DD",
+      "symbol": "primary-symbol.svg",
+      "wordmark": "primary-wordmark.svg",
+      "horizontalLockup": "primary-horizontal-lockup.svg"
+    },
+    "reverse": {
+      "background": "#202729",
+      "symbol": "reverse-symbol.svg",
+      "wordmark": "reverse-wordmark.svg",
+      "horizontalLockup": "reverse-horizontal-lockup.svg"
+    }
+  }
+}

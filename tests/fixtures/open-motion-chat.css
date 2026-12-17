@@ -1,0 +1,10 @@
+.motion-chat-fixture { width: min(760px, 100%); min-height: 100vh; margin: 0 auto; padding: 24px; color: hsl(var(--ink)); background: hsl(var(--canvas)); }
+.motion-chat-fixture > header { display: grid; gap: 12px; margin-bottom: 24px; }
+.motion-chat-fixture h1 { margin: 0; font-size: 20px; }
+.motion-chat-fixture > header p { margin: 0; font-size: 12px; color: hsl(var(--muted)); }
+.motion-chat-fixture-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.motion-chat-fixture > .assistant-composer { margin-top: 16px; padding: 16px; border: 1px solid var(--control-edge); border-radius: 24px; background: var(--glass-fill); }
+.motion-chat-fixture .talk-composer-footer, .motion-chat-fixture .composer-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.motion-chat-fixture .composer-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: 12px; }
+.motion-chat-fixture .talk-composer textarea { width: 100%; min-height: 76px; margin-bottom: 12px; }
+@media (max-width: 560px) { .motion-chat-fixture { padding: 8px; } }

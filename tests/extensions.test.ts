@@ -21,4 +21,15 @@ describe("workspace extensions", () => {
     expect(selectedExtensionInstructions(["cited-research"])).toContain("original URLs")
     expect(() => selectedExtensionInstructions(["missing"])).toThrow(/installed/)
   })
+  it("accepts safe declarative surfaces and rejects duplicate surface ids", () => {
+    const result = parseExtension(JSON.stringify({
+      id: "surface-plugin", name: "Surface plugin", kind: "plugin", version: "1.0.0", description: "Shows a useful status", instructions: "Keep the status visible.", enabled: false, commands: [],
+      surfaces: [{ id: "runtime-status", slot: "workbench", kind: "status", title: "Runtime", body: "Connected", tone: "cyan" }],
+    }), "local")
+    expect(result.surfaces?.[0]).toMatchObject({ id: "runtime-status", slot: "workbench", tone: "cyan" })
+    expect(() => parseExtension(JSON.stringify({
+      id: "duplicate-surfaces", name: "Duplicate surfaces", kind: "skill", version: "1.0.0", description: "", instructions: "Use the surfaces.", enabled: false, commands: [],
+      surfaces: [{ id: "same", slot: "workbench", kind: "note", title: "One", body: "" }, { id: "same", slot: "notch", kind: "note", title: "Two", body: "" }],
+    }), "local")).toThrow(/surface IDs must be unique/)
+  })
 })

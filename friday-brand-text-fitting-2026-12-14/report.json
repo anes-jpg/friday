@@ -1,0 +1,215 @@
+{
+  "result": "passed",
+  "checks": 34,
+  "names": [
+    "The default board exposes the original Ink label and a passing fitting check",
+    "Selected properties distinguish fitted and template text size at baseline",
+    "Editing 2000 wide letters reproduces the actual 0.61px SVG size with all source text retained",
+    "The properties show the actual fitted size beside the template and scale in canvas units",
+    "Live fitting warning identifies the exact page and element with measured size",
+    "Opening the review does not rewrite fitted source or recipe",
+    "A fitting warning leaves SVG PNG and kit export available",
+    "Outer scale doubles the displayed effective text size while preserving renderer font size",
+    "Restoring 100 percent scale preserves the exact fitted text source",
+    "The warning handles editable markup-like text as literal source",
+    "1440px root dark setting retains properties and warning without document overflow",
+    "1440px root light setting retains properties and warning without document overflow",
+    "390px root dark setting retains properties and warning without document overflow",
+    "390px root light setting retains properties and warning without document overflow",
+    "Viewport and root theme changes preserve the text edit exactly",
+    "Actual SVG download equals the live fitted artwork exactly",
+    "Actual PNG renders the unchanged fitted SVG pixel for pixel",
+    "The actual ZIP contains the measured fitting warning and correct page address",
+    "Manifest descriptors export the same fitted size and line count as SVG",
+    "ZIP recipe and scene SVG preserve the complete source edit exactly",
+    "Preflight manifest paths status and counts match the actual report",
+    "Standalone report safely escapes the identity name and retains the stable warning address",
+    "Offline exported report renders the literal identity and independently addressed fitting warning",
+    "Hiding shrunken text removes the warning and preserves its source",
+    "Showing shrunken text restores its fitting warning",
+    "Existing reset restores the original label size and unmodified recipe",
+    "Short Unicode text is retained without an extreme fitting warning",
+    "A partial position edit on normal Unicode text does not cause a fitting warning",
+    "The photographic mockup exposes independently addressed print text",
+    "Mockup text fitting uses its own canvas address and source copy",
+    "Mockup reset clears its warning and restores both original artworks",
+    "No page exceptions on the app or opened offline report",
+    "No console errors on the app or opened offline report",
+    "No external HTTP requests from the observed browser context"
+  ],
+  "errors": [],
+  "consoleErrors": [],
+  "externalRequests": [],
+  "observations": [
+    {
+      "page": "01-identity-board",
+      "element": {
+        "id": "text-138e4my-1",
+        "label": "01 / Ink"
+      },
+      "tiny": {
+        "fontSize": 0.61,
+        "lineCount": 19,
+        "properties": "Text\nX\nY\nscale\nColor\nFitted size 0.61 · Template 13 · Scale 100%. Text size after scale 0.61 canvas units. Reduced below half the template size; review this text.\nDrag to move · corner to resize · arrow keys to nudge",
+        "warning": "Text fitting\nwarn\n\n1 text element needs fitting review.\n\nUse the Element selector to edit the listed text or Reset selected element to restore it. Sizes are SVG canvas units. The 50% threshold reviews relative automatic shrinking before user-applied outer scale. Height uses the renderer's conservative line-count × fitted-size × 1.3 policy, not painted glyph bounds. Atomic artwork, inner clipping, destination-size legibility and print readiness are unmeasured. No artwork is changed.\nThe identity, at a glance (01-identity-board) / 01 / Ink (text-138e4my-1): fitted size 0.61 from template 13 canvas units (4.7%); 19 lines, modeled line-box height 15.12 of 16.90 canvas units. Reduced below 50% of the template size."
+      },
+      "tinySvgSha256": "3dc4de1eb390247a9a29adcac3a14e9ae05c4ae2232746f86fb8ea37a44c5d0f"
+    },
+    {
+      "scaledProperties": "Text\nX\nY\nscale\nColor\nFitted size 0.61 · Template 13 · Scale 200%. Text size after scale 1.22 canvas units. Reduced below half the template size; review this text.\nDrag to move · corner to resize · arrow keys to nudge",
+      "fittedSize": 0.61,
+      "transform": "translate(0 0) translate(150 1054.45) scale(2) translate(-150 -1054.45)"
+    },
+    {
+      "rootThemeSetting": "dark",
+      "layout": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "rootLight": false
+      },
+      "warning": {
+        "width": 318,
+        "scrollWidth": 318,
+        "color": "rgb(245, 245, 245)",
+        "plate": "#080808",
+        "muted": "#a6a6a6"
+      }
+    },
+    {
+      "rootThemeSetting": "light",
+      "layout": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "rootLight": true
+      },
+      "warning": {
+        "width": 318,
+        "scrollWidth": 318,
+        "color": "rgb(245, 245, 245)",
+        "plate": "#080808",
+        "muted": "#a6a6a6"
+      }
+    },
+    {
+      "rootThemeSetting": "dark",
+      "layout": {
+        "width": 390,
+        "scrollWidth": 390,
+        "rootLight": false
+      },
+      "warning": {
+        "width": 190,
+        "scrollWidth": 190,
+        "color": "rgb(245, 245, 245)",
+        "plate": "#080808",
+        "muted": "#a6a6a6"
+      }
+    },
+    {
+      "rootThemeSetting": "light",
+      "layout": {
+        "width": 390,
+        "scrollWidth": 390,
+        "rootLight": true
+      },
+      "warning": {
+        "width": 190,
+        "scrollWidth": 190,
+        "color": "rgb(245, 245, 245)",
+        "plate": "#080808",
+        "muted": "#a6a6a6"
+      }
+    },
+    {
+      "png": {
+        "width": 1200,
+        "height": 1800,
+        "expectedWidth": 1200,
+        "expectedHeight": 1800,
+        "differentPixels": 0
+      }
+    },
+    {
+      "exportedGroup": {
+        "fontSize": 0.61,
+        "lineCount": 20
+      },
+      "descriptor": {
+        "kind": "text",
+        "label": "01 / Ink",
+        "x": 24,
+        "y": 1046,
+        "width": 252,
+        "height": 16.900000000000002,
+        "text": "<HQ> & WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+        "fill": "#FFFFFF",
+        "fontSize": 13,
+        "font": "Arial, Helvetica, sans-serif",
+        "id": "text-138e4my-1",
+        "textFit": {
+          "fontSize": 0.61,
+          "lineCount": 20,
+          "lineBoxHeight": 15.920234996692324,
+          "availableHeight": 16.900000000000002,
+          "fitsHeight": true
+        }
+      },
+      "fittingReview": {
+        "id": "typography-fitting",
+        "category": "typography",
+        "status": "warn",
+        "title": "Text fitting",
+        "summary": "1 text element needs fitting review.",
+        "details": [
+          "The identity, at a glance (01-identity-board) / 01 / Ink (text-138e4my-1): fitted size 0.61 from template 13 canvas units (4.7%); 20 lines, modeled line-box height 15.92 of 16.90 canvas units. Reduced below 50% of the template size."
+        ],
+        "evidence": "Use the Element selector to edit the listed text or Reset selected element to restore it. Sizes are SVG canvas units. The 50% threshold reviews relative automatic shrinking before user-applied outer scale. Height uses the renderer's conservative line-count × fitted-size × 1.3 policy, not painted glyph bounds. Atomic artwork, inner clipping, destination-size legibility and print readiness are unmeasured. No artwork is changed."
+      },
+      "manifestPreflight": {
+        "json": "preflight.json",
+        "html": "preflight.html",
+        "status": "fail",
+        "counts": {
+          "pass": 9,
+          "warn": 4,
+          "fail": 1,
+          "unmeasured": 2
+        }
+      },
+      "liveSvgSha256": "d49431f3b94271228d5b3d07f05e67464a4b41ca713860fca1b9c063ca48c720",
+      "archivedSvgSha256": "d49431f3b94271228d5b3d07f05e67464a4b41ca713860fca1b9c063ca48c720"
+    }
+  ],
+  "screenshots": [
+    "D:\\friday-brand-text-fitting-2026-12-14\\warning-1440-dark.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\properties-1440-dark.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\editor-1440-dark.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\warning-1440-light.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\warning-390-dark.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\properties-390-dark.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\editor-390-dark.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\warning-390-light.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\offline-fitting-warning.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\mockup-face-fitting-properties.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\reset-fitting-pass.png"
+  ],
+  "downloads": [
+    "D:\\friday-brand-text-fitting-2026-12-14\\fitted-label.svg",
+    "D:\\friday-brand-text-fitting-2026-12-14\\fitted-label.png",
+    "D:\\friday-brand-text-fitting-2026-12-14\\fitted-label-kit.zip"
+  ],
+  "extractedReports": [
+    "D:\\friday-brand-text-fitting-2026-12-14\\exported-preflight.html"
+  ],
+  "listenerScope": {
+    "observedPageCount": 2,
+    "pageErrors": "Every page opened in this browser context, including the standalone file report.",
+    "httpRequests": "Context request events for HTTP(S) only; Vite HMR WebSocket traffic is not counted."
+  },
+  "limits": [
+    "The isolated Chromium fixture mocks native persistence and clipboard; the installed Windows release is not certified.",
+    "Existing Brand Studio scoped tokens retain the dark palette under both real root theme settings; identical captures do not prove a distinct light studio design.",
+    "Text fitting is renderer metadata in canvas units; it does not establish physical print size, glyph coverage, language shaping or destination legibility.",
+    "The exported overall report may fail for unrelated required-copy or palette checks; typography-fitting is independently asserted as a warning."
+  ]
+}

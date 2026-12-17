@@ -117,7 +117,7 @@ export const InAppGitViewer: React.FC<InAppGitViewerProps> = ({
             onClick={handleTriggerAiReview}
             disabled={!gitInfo.has_changes}
             className={cn(
-              "flex items-center gap-1.5 px-3 py-1 rounded-lg font-mono text-[11px] font-semibold transition-all cursor-pointer",
+              "flex items-center gap-1.5 px-3 py-1 rounded-lg font-mono text-[11px] font-semibold transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer",
               gitInfo.has_changes
                 ? "bg-[hsl(var(--signal))/0.15] text-[hsl(var(--signal))] border border-[hsl(var(--signal))/0.3] hover:bg-[hsl(var(--signal))] hover:text-black"
                 : "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"
@@ -132,7 +132,9 @@ export const InAppGitViewer: React.FC<InAppGitViewerProps> = ({
             onClick={refreshGit}
             disabled={isLoading}
             className="p-1.5 rounded-lg text-white/50 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            title="Refresh Git Status"
+            aria-busy={isLoading}
+            aria-label={isLoading ? "Refreshing Git status" : "Refresh Git status"}
+            title={isLoading ? "Refreshing Git status..." : "Refresh Git Status"}
           >
             <RefreshCw className={cn("size-3.5", isLoading && "animate-spin")} />
           </button>
@@ -195,7 +197,7 @@ export const InAppGitViewer: React.FC<InAppGitViewerProps> = ({
               type="submit"
               disabled={!commitMessage.trim() || !gitInfo.has_changes || isCommitting}
               className={cn(
-                "w-full py-1.5 rounded-lg font-mono text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer",
+                "w-full py-1.5 rounded-lg font-mono text-xs font-semibold flex items-center justify-center gap-1.5 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer",
                 commitMessage.trim() && gitInfo.has_changes && !isCommitting
                   ? "bg-[hsl(var(--signal))] text-black hover:opacity-90"
                   : "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"

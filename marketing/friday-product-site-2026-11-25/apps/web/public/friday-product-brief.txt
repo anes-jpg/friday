@@ -1,0 +1,26 @@
+FRIDAY
+Your voice. Your desktop. Your work.
+Product preview — 25 November 2026
+
+FRIDAY is a voice-first Windows desktop operator with typed input, project workspaces, selected source context, reviewed actions and work history.
+
+THE WORKFLOW
+Heard: review what FRIDAY understood.
+Plan: inspect the proposed steps and confirmation requirements.
+Doing: follow the active step and stop work when needed.
+Result: keep the output and inspect the change. Supported reversible actions include undo receipts.
+
+PROJECT WORK
+Website briefs and page plans; reviewed local setup, file changes, checks and previews.
+Brand Studio boards, retained originals, token exports and licensed font handoffs.
+Project files, notes, selected sources and conversations.
+
+CONTROL
+Speech recognition and synthesis are local.
+Language models use the configured OpenAI-compatible endpoint. Local and remote endpoints are supported. Remote providers receive the prompt and included context.
+Consequential actions require explicit confirmation. Website publication and live services require separate authorization.
+
+AVAILABILITY
+This is a product demonstration. A public installer, price and support offer are not published on this website. No claim of universal offline operation, measured latency, connected integrations or autonomous publication is made.
+
+This brief describes the current development product. The website walkthrough is illustrative and runs no desktop commands.

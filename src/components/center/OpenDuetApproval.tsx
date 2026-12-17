@@ -139,7 +139,7 @@ export const OpenDuetApproval: React.FC<OpenDuetApprovalProps> = ({
       aria-labelledby={`approval-title-${approval.id}`}
       aria-describedby={`approval-desc-${approval.id}`}
       className={cn(
-        "relative rounded-xl border bg-surface-raised p-4 transition-all duration-150 shadow-lg text-ink",
+        "relative rounded-xl border bg-surface-raised p-4 transition-[transform,opacity] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-lg text-ink",
         riskMeta.borderClass,
         className
       )}
@@ -231,7 +231,7 @@ export const OpenDuetApproval: React.FC<OpenDuetApprovalProps> = ({
           <button
             type="button"
             onClick={handleApprove}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-transparent bg-signal px-3.5 py-1.5 text-xs font-medium text-black hover:opacity-90 active:scale-[0.98] transition-all shadow-sm"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-transparent bg-signal px-3.5 py-1.5 text-xs font-medium text-black hover:opacity-90 active:scale-[0.98] transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-sm"
           >
             <Check className="h-3.5 w-3.5" />
             <span>Approve (⌘↵)</span>

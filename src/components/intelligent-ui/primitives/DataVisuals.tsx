@@ -292,8 +292,8 @@ export const MapViewPrimitive: React.FC<{
                   {
                     id: "route",
                     coordinates: markers.map((m) => [m.lng, m.lat]),
-                    color: "#9333ea",
                     width: 3,
+                    active: markers.some(marker => marker.id === selectedId),
                   },
                 ]
               : []
@@ -407,7 +407,7 @@ export const MapViewPrimitive: React.FC<{
                   fill={isSelected ? "hsl(var(--signal))" : "#18181b"}
                   stroke={isSelected ? "#ffffff" : "rgba(255,255,255,0.6)"}
                   strokeWidth="2"
-                  className="transition-all duration-200 group-hover/pin:scale-115"
+                  className="transition-transform duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/pin:scale-115"
                 />
 
                 {/* Step Number */}
@@ -678,7 +678,7 @@ export const ChartPrimitive: React.FC<{
                       strokeWidth="1.5"
                       onMouseEnter={() => setHoverIndex(i)}
                       onMouseLeave={() => setHoverIndex(null)}
-                      className="cursor-pointer transition-all"
+                      className="cursor-pointer"
                     />
                   ))}
                 </>

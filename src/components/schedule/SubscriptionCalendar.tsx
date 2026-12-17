@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useAppMotion } from '@/components/motion/useAppMotion';
 
 /* ---------- SVG Cube Replacement for react-icons/tb ---------- */
 export const TbCube: React.FC<{ size?: number; className?: string; onClick?: () => void }> = ({
@@ -61,14 +62,6 @@ export interface SubscriptionCalendarProps {
   onScheduleTask?: (task: { name: string; cron: string }) => void;
 }
 
-/* ---------- Motion ---------- */
-const spring = {
-  type: 'spring',
-  stiffness: 420,
-  damping: 28,
-  mass: 0.6,
-} as const;
-
 /* ---------- Task Scheduler Calendar Component ---------- */
 export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
   month,
@@ -81,6 +74,7 @@ export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
   onNextMonth,
   onScheduleTask,
 }) => {
+  const { reduced, transition } = useAppMotion();
   const [selectedId, setSelectedId] = useState<string | null>('day-28');
   const [isAdding, setIsAdding] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
@@ -108,10 +102,10 @@ export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
 
   return (
     <motion.div
-      initial={{ scale: 0.96, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={spring}
-      className="relative w-full max-w-105 rounded-[22px] border border-black/10 bg-[hsl(var(--surface-raised))] p-4 shadow-2xl transition-all duration-300 sm:p-5 dark:border-white/10 dark:bg-[#121316]"
+      initial={reduced ? { opacity: 0 } : { scale: 0.98, opacity: 0 }}
+      animate={reduced ? { opacity: 1 } : { scale: 1, opacity: 1 }}
+      transition={transition}
+      className="relative w-full max-w-105 rounded-[22px] border border-black/10 bg-[hsl(var(--surface-raised))] p-4 shadow-2xl sm:p-5 dark:border-white/10 dark:bg-[#121316]"
     >
       <div className="mb-4 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 overflow-hidden sm:gap-3">
@@ -154,9 +148,10 @@ export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
         <AnimatePresence>
           {isAdding && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
+              animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
+              transition={transition}
               className="absolute inset-0 z-50 flex flex-col items-center justify-center rounded-[20px] bg-white/95 p-5 backdrop-blur-md dark:bg-[#121316]/95 border border-black/10 dark:border-white/10"
             >
               <button
@@ -205,9 +200,10 @@ export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
         <AnimatePresence>
           {isSearching && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
+              animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
+              transition={transition}
               className="absolute inset-0 z-50 flex flex-col items-center justify-center rounded-[20px] bg-white/95 p-5 backdrop-blur-md dark:bg-[#121316]/95 border border-black/10 dark:border-white/10"
             >
               <button
@@ -241,9 +237,10 @@ export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
 
           {isSummaryOpen && (
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
+              animate={reduced ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
+              transition={transition}
               className="absolute inset-0 z-50 flex flex-col items-center justify-center rounded-[20px] bg-white/95 p-5 backdrop-blur-md dark:bg-[#121316]/95 border border-black/10 dark:border-white/10"
             >
               <button
@@ -302,11 +299,11 @@ export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
               return (
                 <motion.button
                   key={uniqueId}
-                  layout
-                  whileTap={{ scale: 0.95 }}
+                  layout={!reduced}
+                  whileTap={{ scale: reduced ? 1 : 0.98 }}
                   onClick={() => setSelectedId(uniqueId)}
-                  transition={spring}
-                  className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border text-[10px] font-medium transition-colors sm:h-11 sm:text-[11px] cursor-pointer ${
+                  transition={transition}
+                  className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border text-[10px] font-medium sm:h-11 sm:text-[11px] cursor-pointer ${
                     day.isMuted
                       ? 'border-transparent text-zinc-300 dark:text-neutral-700'
                       : 'border-black/5 bg-black/[0.02] text-zinc-700 hover:border-black/20 dark:border-white/5 dark:bg-white/[0.02] dark:text-[#d4d4d4] dark:hover:border-white/20'
@@ -316,7 +313,7 @@ export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
                     <motion.div
                       layoutId="activeGlow"
                       className="absolute inset-0 z-0 rounded-xl border-[1.5px] border-[hsl(var(--signal))] bg-[hsl(var(--signal))]/10"
-                      transition={spring}
+                      transition={transition}
                     />
                   )}
 
@@ -372,6 +369,9 @@ export const SubscriptionCalendar: React.FC<SubscriptionCalendarProps> = ({
             type="button"
             onClick={handleDownload}
             disabled={isDownloading}
+            aria-busy={isDownloading}
+            aria-label={isDownloading ? "Downloading calendar" : "Download calendar"}
+            title={isDownloading ? "Downloading calendar..." : "Download calendar"}
             className="relative flex items-center justify-center transition-colors hover:text-zinc-900 dark:hover:text-white cursor-pointer"
           >
             {isDownloading ? (

@@ -15,22 +15,41 @@ export function McpSignIn({server}:{server:McpServer}) {
   const mutation = useRef(0)
   const operating = useRef(false)
   const ownedAttempt = useRef<string | null>(null)
+  const authorized = useRef(false)
   const id=server.config.id
   useEffect(()=>{
     const request=++generation.current
     let timer:ReturnType<typeof setTimeout> | undefined
+    let polling=false
+    const clearPoll=()=>{if(timer!==undefined){clearTimeout(timer);timer=undefined}}
     const poll=async()=>{
+      clearPoll()
+      if(generation.current!==request || document.visibilityState!=="visible" || polling)return
+      polling=true
       const version=mutation.current
-      try{if(!operating.current){const next=await readMcpOAuth(id);if(generation.current!==request)return;if(version===mutation.current){setStatus(next);if(next.state==="authorized")await useMcp.getState().hydrate()}}}
-      catch(e){if(generation.current===request)setError(String(e))}
-      if(generation.current===request)timer=setTimeout(()=>void poll(),1500)
+      try{
+        if(!operating.current){
+          const next=await readMcpOAuth(id)
+          if(generation.current!==request || document.visibilityState!=="visible")return
+          if(version===mutation.current){
+            const newlyAuthorized=next.state==="authorized" && !authorized.current
+            authorized.current=next.state==="authorized"
+            setStatus(next);setError("")
+            if(newlyAuthorized)await useMcp.getState().hydrate()
+          }
+        }
+      }
+      catch(e){if(generation.current===request && version===mutation.current && document.visibilityState==="visible")setError(String(e))}
+      finally{polling=false;if(generation.current===request && document.visibilityState==="visible")timer=setTimeout(()=>void poll(),1500)}
     }
+    const visibilityChanged=()=>{clearPoll();if(document.visibilityState==="visible")void poll()}
+    document.addEventListener("visibilitychange",visibilityChanged)
     void poll()
-    return()=>{generation.current++;if(timer)clearTimeout(timer);const attemptId=ownedAttempt.current;ownedAttempt.current=null;if(attemptId)void invokeCommand("mcp_oauth_cancel",{id,attemptId}).catch(()=>{})}
+    return()=>{generation.current++;clearPoll();document.removeEventListener("visibilitychange",visibilityChanged);const attemptId=ownedAttempt.current;ownedAttempt.current=null;if(attemptId)void invokeCommand("mcp_oauth_cancel",{id,attemptId}).catch(()=>{})}
   },[id])
   const active=["discovering","authorizing"].includes(status?.state || "")
   const connected=["connected","connecting"].includes(server.status.state)
-  const action=async(run:()=>Promise<McpOAuthStatus | void>)=>{if(operating.current)return;const request=generation.current;mutation.current++;operating.current=true;setBusy(true);setError("");try{const next=await run();if(next && request===generation.current)setStatus(next)}catch(e){if(request===generation.current)setError(String(e))}finally{operating.current=false;if(request===generation.current)setBusy(false)}}
+  const action=async(run:()=>Promise<McpOAuthStatus | void>)=>{if(operating.current)return;const request=generation.current;mutation.current++;operating.current=true;setBusy(true);setError("");try{const next=await run();if(next && request===generation.current){if(next.state!=="authorized")authorized.current=false;setStatus(next)}}catch(e){if(request===generation.current)setError(String(e))}finally{operating.current=false;if(request===generation.current)setBusy(false)}}
   const start=async()=>{
     const request=generation.current,attemptId=crypto.randomUUID()
     ownedAttempt.current=attemptId

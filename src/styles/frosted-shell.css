@@ -9,22 +9,22 @@
   --line: 180 12% 95% / .18;
   --line-strong: 180 12% 95% / .32;
 
-  --glass-fill: rgb(25 33 39 / .8);
-  --glass-scrim: rgb(25 33 39 / .45);
-  --glass-edge: rgb(236 249 249 / .24);
-  --glass-highlight: rgb(255 255 255 / .1);
+  --glass-fill: rgb(34 36 38 / .46);
+  --glass-scrim: rgb(29 31 33 / .32);
+  --glass-edge: rgb(236 242 246 / .2);
+  --glass-highlight: rgb(255 255 255 / .13);
   --glass-overlay: rgb(25 33 39 / .96);
-  --glass-control: rgb(44 57 64 / .94);
+  --glass-control: rgb(39 40 42 / .9);
   --control-edge: rgb(186 196 199 / .62);
   --content-plate: #172126;
   --atmosphere-cool: #79aebf;
   --atmosphere-warm: #d5a16c;
   --atmosphere-coral: #cc806f;
   --atmosphere-field:
-    radial-gradient(ellipse at 88% 8%, rgb(91 164 190 / .62), transparent 58%),
-    radial-gradient(ellipse at 10% 96%, rgb(213 161 108 / .31), transparent 43%),
-    radial-gradient(ellipse at 65% 85%, rgb(66 104 122 / .4), transparent 58%),
-    linear-gradient(135deg, #172a31, #14222c 52%, #203039);
+    radial-gradient(ellipse 52% 56% at 84% 10%, rgb(130 151 165 / .2), transparent 68%),
+    radial-gradient(ellipse 44% 48% at 12% 92%, rgb(193 151 112 / .12), transparent 70%),
+    radial-gradient(ellipse 48% 50% at 62% 82%, rgb(86 112 128 / .15), transparent 72%),
+    linear-gradient(135deg, #17191b, #111315 52%, #1a1c1f);
   --glass-shadow: 0 20px 40px -15px rgb(0 0 0 / .6);
   --glass-rim: inset 0 1px 0 var(--glass-highlight), inset 0 -1px 0 rgb(0 0 0 / .12);
   --radius-shell: 32px;
@@ -74,7 +74,7 @@
   --muted: 197 13% 33%;
   --line: 200 25% 12% / .16;
   --line-strong: 200 25% 12% / .3;
-  --glass-fill: rgb(247 248 244 / .84);
+  --glass-fill: rgb(247 248 244 / .76);
   --glass-scrim: rgb(241 245 243 / .5);
   --glass-edge: rgb(255 255 255 / .76);
   --glass-highlight: rgb(255 255 255 / .72);
@@ -140,6 +140,7 @@ body { background: hsl(var(--canvas)); }
 
 .rail-core { border-radius: 16px; margin-bottom: 24px; }
 .rail-core .contour-core { opacity: 1; }
+.friday-workspace .rail-core img { display: block; width: 30px; height: 30px; object-fit: contain; }
 .rail-destination { border-radius: 16px; }
 .rail-destination span { font: 500 10px/14px var(--font-sans); text-transform: none; letter-spacing: 0; }
 .rail-destination.is-selected { background: hsl(var(--ink)); color: hsl(var(--canvas)); }
@@ -277,4 +278,26 @@ body { background: hsl(var(--canvas)); }
   .wm-navigation-selection, .rail-destination.is-selected { background: Highlight; color: HighlightText; }
   .friday-workspace .wm-navigation-item.is-selected { color: HighlightText; }
   :root :focus-visible { outline-color: Highlight !important; }
+}
+
+@media (min-width: 1100px) {
+  .friday-workspace { padding: 8px; gap: 8px; }
+  .friday-workspace .instrument-rail { width: 64px; flex-basis: 64px; padding: 8px 4px; }
+  .friday-workspace .rail-core { margin-bottom: 16px; }
+  .friday-workspace .rail-destinations { gap: 4px; }
+  .friday-workspace .rail-destinations .wm-navigation-item { min-height: 56px; padding: 8px 4px; }
+  .friday-workspace .workspace-header { min-height: 56px; padding: 8px 12px; gap: 8px; }
+  .friday-workspace .workspace-content { margin-top: 8px; }
+  .friday-workspace .workspace-local-nav { padding-top: 8px; }
+  .friday-workspace .workspace-local-nav button { padding: 8px 12px; }
+}
+
+@media (min-width: 1100px) {
+  .friday-workspace { background: hsl(var(--canvas)); }
+  .friday-workspace .workspace-content {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
 }

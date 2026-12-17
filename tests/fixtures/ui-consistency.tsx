@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { FridayOSShell } from "../../src/surfaces/os/FridayOSShell"
 import { Console } from "../../src/surfaces/console/Console"
 import { WebsiteProjectDialog } from "../../src/components/map/WebsiteProjectDialog"
+import { FridayMotion } from "../../src/components/motion/FridayMotion"
 import { useFriday } from "../../src/lib/store"
 import { defaultSettings, profilesToModels, useSettings } from "../../src/lib/settings"
 import { useDailyWork } from "../../src/lib/daily-work"
@@ -15,9 +16,10 @@ import "../../src/styles/operator-refinement.css"
 
 const parameters = new URLSearchParams(location.search)
 const theme = parameters.get("theme") === "dark" ? "dark" : "bright"
+const motion = parameters.get("motion") === "reduced" ? "reduced" : "full"
 document.documentElement.dataset.theme = theme
 const settings = defaultSettings()
-settings.appearance = { theme, reducedMotion: false, motion: "full" }
+settings.appearance = { theme, reducedMotion: motion === "reduced", motion }
 settings.profiles[0] = { ...settings.profiles[0], name: "Local provider", model: "local-model", baseUrl: "http://127.0.0.1:11434/v1" }
 useSettings.setState({ saved: settings, draft: structuredClone(settings), loaded: true })
 useFriday.setState({ tab: parameters.get("mode") === "settings" ? "settings" : "chat", activeThreadId: "layout-check", threads: [{ id: "layout-check", title: "Layout check", messages: [], updated_at: new Date().toISOString() }], aiModels: profilesToModels(settings), activeModelId: settings.activeProfileId, orb: "idle", chatHistoryOpen: false })
@@ -43,4 +45,4 @@ function Fixture() {
   const [dialog, setDialog] = useState(parameters.get("mode") === "website")
   return <>{parameters.get("shell") === "console" ? <Console /> : <FridayOSShell onExitFullscreen={() => {}} />}{dialog && <WebsiteProjectDialog place={place} onClose={() => setDialog(false)} />}</>
 }
-createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><Fixture /></QueryClientProvider>)
+createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><FridayMotion><Fixture /></FridayMotion></QueryClientProvider>)

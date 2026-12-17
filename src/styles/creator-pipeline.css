@@ -27,4 +27,4 @@
 @container project-pane (max-width: 820px) { .creator-columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 820px) { .creator-columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px) { .creator-fields { grid-template-columns: minmax(0, 1fr); } }
-@media (prefers-reduced-motion: reduce) { .creator-pipeline button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) .creator-pipeline button { transition: none; } }

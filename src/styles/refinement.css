@@ -96,10 +96,10 @@
 @keyframes instrument-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes instrument-fade { from { opacity: 0; } to { opacity: 1; } }
 .fullscreen-reveal { position: fixed; inset: 0; z-index: 100; pointer-events: none; overflow: hidden; }
-.fullscreen-gate { position: absolute; top: 0; bottom: 0; width: 50%; background: hsl(var(--canvas)); animation-duration: 220ms; animation-delay: 580ms; animation-timing-function: var(--ease-friday); animation-fill-mode: forwards; }
+.fullscreen-gate { position: absolute; top: 0; bottom: 0; width: 50%; background: hsl(var(--canvas)); animation-duration: 180ms; animation-delay: 0ms; animation-timing-function: var(--ease-friday); animation-fill-mode: forwards; }
 .gate-left { left: 0; animation-name: gate-open-left; }
 .gate-right { right: 0; animation-name: gate-open-right; }
-.fullscreen-mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px; color: hsl(var(--ink)); animation: instrument-enter 180ms var(--ease-friday) both, instrument-fade-out 180ms var(--ease-friday) 400ms forwards; }
+.fullscreen-mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px; color: hsl(var(--ink)); animation: instrument-enter 120ms var(--ease-friday) both, instrument-fade-out 120ms var(--ease-friday) 60ms forwards; }
 .fullscreen-mark > span { font-family: var(--font-dots); font-size: 48px; font-weight: 800; letter-spacing: -.05em; }
 .fullscreen-mark > small { font-family: var(--font-mono); font-size: 10px; color: hsl(var(--muted)); }
 .boot-screen { background: hsl(var(--canvas)); }

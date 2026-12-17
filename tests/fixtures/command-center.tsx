@@ -21,6 +21,11 @@ let createCount = 0, historyFailure = false
 mockIPC(async (command, payload) => {
   const args = (payload || {}) as Record<string, unknown>
   calls.push({ command, args })
+  if (command === "workspace_snapshot") {
+    const { projects, items, activeId } = useProjects.getState()
+    return { version: 4, projects, items, activeId, places: [], collections: [], captures: [], routines: [], resumes: [] }
+  }
+  if (["workspace_import", "workspace_import_daily", "workspace_save", "get_daily_preferences", "create_thread"].includes(command)) return null
   if (command === "get_run_history") { if (historyFailure) throw new Error("Fixture run history unavailable"); return runs }
   if (command === "get_run_receipt") {
     if (holdReceipt) { holdReceipt = false; receiptPending = true; await new Promise<void>(resolve => { releaseReceipt = resolve }); receiptPending = false }
@@ -39,8 +44,8 @@ mockIPC(async (command, payload) => {
   throw new Error(`Unexpected command center fixture command: ${command}`)
 })
 localStorage.setItem("friday_earcon_enabled", "false")
-const [{ CommandCenter }, { useProjects }, { useDailyWork }, { useFriday }, { useSettings, defaultSettings }] = await Promise.all([
-  import("../../src/surfaces/console/CommandCenter"), import("../../src/lib/projects"), import("../../src/lib/daily-work"), import("../../src/lib/store"), import("../../src/lib/settings"),
+const [{ CommandCenter }, { useProjects }, { useDailyWork }, { useFriday }, { useSettings, defaultSettings }, { useWorkbench, emptyWorkbench }] = await Promise.all([
+  import("../../src/surfaces/console/CommandCenter"), import("../../src/lib/projects"), import("../../src/lib/daily-work"), import("../../src/lib/store"), import("../../src/lib/settings"), import("../../src/lib/workbench"),
 ])
 const stamp = "2026-11-16T12:00:00Z"
 const project: WorkspaceProject = { id: "home-project-a", name: "Atelier Atlas · أطلس", directive: "Prepare a useful Arabic and French client handoff from the owner's supplied brand and business facts.", rootPath: "C:/Projects/Atlas", kind: "design", status: "active", tags: [], instructions: "", responseLanguage: "auto", contextLinks: [], providerId: "", expanded: false, threadId: "home-thread-a", created_at: stamp, updated_at: stamp }
@@ -49,6 +54,7 @@ const items: ProjectItem[] = [{ id: "home-source-other", projectId: other.id, ti
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } })
 function seed(empty = false) {
   receipt = "receipt-owned"; historyFailure = false
+  useWorkbench.setState({ ...emptyWorkbench(), storageError: null })
   useProjects.setState({ projects: empty ? [] : [project, other], items: empty ? [] : items, activeId: empty ? null : project.id, ready: true, loadError: null })
   useDailyWork.setState({ ready: true, error: null, captures: [], routines: [], resumes: [], selectedSourceIds: ["home-source-other"], selectedTaskId: "home-task-other", contextProjectId: other.id })
   const settings = defaultSettings(); useSettings.setState({ saved: settings, draft: settings, loaded: true })
@@ -70,10 +76,22 @@ function completedTurn() {
 function runningTurn() {
   useFriday.setState({ activeThreadId: "home-thread-a", orb: "thinking", chatWork: { threadId: "home-thread-a", label: "Preparing the reviewed client handoff" }, utteranceOwner: { threadId: "home-thread-a", projectId: project.id, runId: "run-live", requestId: "request-live", sourceIds: [] }, utterance: { heard: "Prepare the client handoff from the supplied facts", partial: "", plan: [{ id: "read-facts", label: "Read the supplied business facts", status: "done", tier: "green" }, { id: "organize-facts", label: "Organize the client handoff", status: "active", tier: "green" }, { id: "review-output", label: "Review the prepared output", status: "waiting", tier: "amber" }], doing: 1, result: null, awaiting: null } })
 }
+function populateWorkspace() {
+  useWorkbench.getState().open({ id: "home-file-a", title: "Atlas reviewed brief.md", projectId: project.id, path: "C:/Projects/Atlas/brief.md", kind: "markdown", content: "Reviewed brief", pane: "main", readOnly: false })
+  useWorkbench.getState().open({ id: "home-file-b", title: "Noura delivery notes.md", projectId: other.id, path: "C:/Projects/Noura/notes.md", kind: "markdown", content: "Draft delivery notes", saved: "Original delivery notes", pane: "side", readOnly: false })
+  useWorkbench.getState().open({ id: "home-file-personal", title: "Personal work plan.md", kind: "markdown", content: "Personal plan", pane: "main", readOnly: false })
+  useWorkbench.getState().saveSnapshot("Atlas review layout", project.id, project.rootPath || null)
+}
 seed()
 const fixture = { calls, seed, completedTurn, get owner() { return useFriday.getState().utteranceOwner }, setTheme(theme: "dark" | "bright") { useFriday.getState().setTheme(theme) }, get createCount() { return createCount }, get responsePending() { return responsePending }, get receiptPending() { return receiptPending }, holdResponse() { holdResponse = true }, releaseResponse() { releaseResponse?.() }, holdReceipt() { holdReceipt = true }, releaseReceipt() { releaseReceipt?.() }, changeSelection() { useProjects.setState({ activeId: other.id }); useFriday.setState({ activeThreadId: "home-thread-b", activeModelId: "different-provider" }); useDailyWork.setState({ contextProjectId: other.id, selectedSourceIds: ["home-source-other"], selectedTaskId: "home-task-other" }) }, changeOwner() { useFriday.setState({ utteranceOwner: { threadId: "home-thread-b", projectId: other.id, runId: "different-run", messageId: "different-message", sourceIds: [] } }) }, listeningText() { useFriday.getState().setPartial("Prepare the original brand artwork") }, finishListening() { useFriday.setState({ orb: "idle" }) }, async unavailableHistory() { historyFailure = true; await client.invalidateQueries({ queryKey: ["run-history", "command-center"] }) }, waitingTurn() {
   useFriday.setState(state => ({ activeThreadId: "home-thread-a", orb: "idle", utteranceOwner: { threadId: "home-thread-a", projectId: project.id, messageId: "pending-owned", runId: "pending-run", sourceIds: [] }, utterance: { heard: "Write the revised file", partial: "", plan: [{ id: "pending-step", label: "Review the exact file change", tier: "red", status: "waiting" }], doing: null, awaiting: { tier: "red", preview: "Review and confirm the change." }, result: { say: "Review and confirm the change.", delivery: { emotion: "focused", pace: 1, energy: .5, pause_before_ms: 0, emphasis: [] } } }, threads: state.threads.map(record => record.id === "home-thread-a" ? { ...record, messages: [...record.messages, { id: "pending-owned", role: "assistant", content: "Review the exact diff", show: "Review the exact diff", created_at: stamp, pendingPlan: { id: "pending-plan", run_id: "pending-run", heard: "Write the revised file", steps: [{ description: "Write the reviewed file", tier: "red", completed: false }], current_step_index: 0, tier: "red", status: "awaiting_confirm", undoable: false } }] } : record) }))
 } }
-declare global { interface Window { commandCenterFixture: typeof fixture } }
-window.commandCenterFixture = Object.assign(fixture, { runningTurn })
+const commandCenterFixture = Object.assign(fixture, { runningTurn, populateWorkspace,
+  startShortcut: () => useFriday.getState().startVoiceCapture(),
+  orphanWorkspace: () => useProjects.setState({ activeId: "removed-project" }),
+  archiveWorkspace: () => useProjects.setState({ projects: [{ ...project, status: "archived" }, other], activeId: project.id }),
+  openFreshProject: () => useProjects.setState({ projects: [project, other, { ...project, name: "Fresh project", id: "home-fresh", threadId: undefined }], activeId: "home-fresh" }),
+  workspaceSelection: () => ({ mainId: useWorkbench.getState().mainId, sideId: useWorkbench.getState().sideId, projectId: useProjects.getState().activeId, tab: useFriday.getState().tab }) })
+declare global { interface Window { commandCenterFixture: typeof commandCenterFixture } }
+window.commandCenterFixture = commandCenterFixture
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><main className="friday-workspace"><AtmosphericField className="workspace-atmosphere" /><div className="workspace-body"><CommandCenter onCreateProject={() => { createCount++ }} /></div></main></QueryClientProvider>)

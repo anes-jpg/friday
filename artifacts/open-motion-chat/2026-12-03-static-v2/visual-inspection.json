@@ -1,0 +1,25 @@
+{
+  "checkedAtUtc": "2026-12-03T22:20:01.9540204Z",
+  "report": "report.json",
+  "assertionsPassed": 27,
+  "terminalExitCode": 0,
+  "terminalSession": 19582,
+  "browserClosure": "Verifier awaited browser.close() in finally and terminal exited0; targeted process check found no remaining verify-open-motion-chat process.",
+  "images": [
+    {
+      "file": "chat-created-desktop.png",
+      "review": "Inspected actual1100px dark screenshot: form labels, brief, creation receipt, inspect action and composer readable and contained; no visible overlap or clipping."
+    },
+    {
+      "file": "chat-export-narrow-light.png",
+      "review": "Inspected actual390px light full-page screenshot: wrapped destination text, request controls, exact edit disclosures, completed export details, bounded video element, short-lived link and composer remain readable and contained."
+    }
+  ],
+  "runtimeErrors": 0,
+  "consoleErrors": 0,
+  "externalRequests": 0,
+  "downloads": 0,
+  "unexpectedIpc": 0,
+  "scope": "Actual production OpenMotionChat/composer/styles and adapters using synthetic service/IPC state. No native provider, live OpenMotion service, media download or packaged-app acceptance.",
+  "server": "Owned static preview1462/PID6408 left running for remaining shared QA."
+}

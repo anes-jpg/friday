@@ -140,7 +140,9 @@ impl AgentCore {
                 .unwrap_or_default()
                 .as_millis();
             let msg = DbMessage {
-                id: super::runs::current().map(|context|format!("msg-{}-assistant",context.run.id)).unwrap_or_else(||format!("msg-{}", now_ms)),
+                id: super::runs::current()
+                    .map(|context| format!("msg-{}-assistant", context.run.id))
+                    .unwrap_or_else(|| format!("msg-{}", now_ms)),
                 thread_id,
                 role: "assistant".to_string(),
                 say: Some(say.to_string()),
@@ -151,7 +153,10 @@ impl AgentCore {
             let _ = db.insert_message(&msg);
 
             let fact_content = format!("User: {} Assistant: {}", say.trim(), show.trim());
-            if super::runs::current().is_none() && !say.trim().is_empty() && fact_content.len() < 4096 {
+            if super::runs::current().is_none()
+                && !say.trim().is_empty()
+                && fact_content.len() < 4096
+            {
                 let fact = crate::memory::db::DbFact {
                     id: uuid::Uuid::now_v7().to_string(),
                     content: fact_content,
@@ -173,7 +178,9 @@ impl AgentCore {
                 .unwrap_or_default()
                 .as_millis();
             let msg = DbMessage {
-                id: super::runs::current().map(|context|format!("msg-{}-user",context.run.id)).unwrap_or_else(||format!("msg-user-{}",now_ms)),
+                id: super::runs::current()
+                    .map(|context| format!("msg-{}-user", context.run.id))
+                    .unwrap_or_else(|| format!("msg-user-{}", now_ms)),
                 thread_id,
                 role: "user".to_string(),
                 say: Some(utterance.to_string()),
@@ -187,10 +194,15 @@ impl AgentCore {
 
     /// Primary agent execution turn (§05 The Loop & Utterance Contract)
     pub async fn execute_turn(&self, utterance: &str, mode: &str) -> Result<TurnResult, String> {
-        self.execute_request(utterance, mode, super::runs::RequestContext::default()).await
+        self.execute_request(utterance, mode, super::runs::RequestContext::default())
+            .await
     }
 
-    pub(super) async fn execute_turn_inner(&self, utterance: &str, mode: &str) -> Result<TurnResult, String> {
+    pub(super) async fn execute_turn_inner(
+        &self,
+        utterance: &str,
+        mode: &str,
+    ) -> Result<TurnResult, String> {
         // Sub-150ms non-verbal acoustic acknowledgement cue (§05 The Emotion Engine)
         // Only trigger when interacting via voice; keep text commands silent and non-intrusive
         if mode == "voice" {
@@ -236,56 +248,132 @@ impl AgentCore {
         }
 
         // Strip common leading wake-words and conversational greetings
-        let clean_utt = crate::agent::semantic_router::SemanticRouter::strip_conversational_prefix(processed_utterance.trim());
+        let clean_utt = crate::agent::semantic_router::SemanticRouter::strip_conversational_prefix(
+            processed_utterance.trim(),
+        );
         let lower = clean_utt.to_lowercase();
 
         // Determine whether this is a complex multi-clause, multi-step, or autonomous operator goal
         let is_complex_goal = {
             let has_operator_signals = [
-                lower.contains("browse") || lower.contains("search online") || lower.contains("search the web") || lower.contains("web"),
-                lower.contains("python") || lower.contains("sandbox") || lower.contains("script") || lower.contains("code") || lower.contains("calculate") || lower.contains("ratio") || lower.contains("benchmark") || lower.contains("fibonacci"),
+                lower.contains("browse")
+                    || lower.contains("search online")
+                    || lower.contains("search the web")
+                    || lower.contains("web"),
+                lower.contains("python")
+                    || lower.contains("sandbox")
+                    || lower.contains("script")
+                    || lower.contains("code")
+                    || lower.contains("calculate")
+                    || lower.contains("ratio")
+                    || lower.contains("benchmark")
+                    || lower.contains("fibonacci"),
                 lower.contains("memory") || lower.contains("permanent memory"),
-                lower.contains("report") || lower.contains("summary") || lower.contains("markdown") || (lower.contains("write") && !lower.starts_with("write a file")),
+                lower.contains("report")
+                    || lower.contains("summary")
+                    || lower.contains("markdown")
+                    || (lower.contains("write") && !lower.starts_with("write a file")),
                 lower.contains("delegate") || lower.contains("crew") || lower.contains("swarm"),
-            ].iter().filter(|&&b| b).count();
+            ]
+            .iter()
+            .filter(|&&b| b)
+            .count();
 
             // Require at least 2 distinct operator domain signals (e.g. web + code, or code + memory + report)
-            has_operator_signals >= 2 || super::runs::current().is_some_and(|context|!context.sources.is_empty() || context.routine.is_some())
+            has_operator_signals >= 2
+                || super::runs::current()
+                    .is_some_and(|context| !context.sources.is_empty() || context.routine.is_some())
         };
 
         // Tier 1: Deterministic Action Engine & Semantic Router (<15ms, 0 tokens, 0 cloud calls)
         if !is_complex_goal {
-            let routed=Instant::now();
+            let routed = Instant::now();
             if let Some(intent) = crate::agent::semantic_router::SemanticRouter::route(clean_utt) {
-                let context=super::runs::current();
-                let arguments=serde_json::to_value(&intent).map_err(|e|e.to_string())?;
-                let action_id=if let Some(context)=&context {
+                let context = super::runs::current();
+                let arguments = serde_json::to_value(&intent).map_err(|e| e.to_string())?;
+                let action_id = if let Some(context) = &context {
                     context.check()?;
-                    let id=context.db.lock().map_err(|e|e.to_string())?.plan_action(&context.run.id,"native.local",&arguments,"Green").map_err(|e|e.to_string())?;
-                    context.db.lock().map_err(|e|e.to_string())?.action_status(&id,"running",None).map_err(|e|e.to_string())?;
+                    let id = context
+                        .db
+                        .lock()
+                        .map_err(|e| e.to_string())?
+                        .plan_action(&context.run.id, "native.local", &arguments, "Green")
+                        .map_err(|e| e.to_string())?;
+                    context
+                        .db
+                        .lock()
+                        .map_err(|e| e.to_string())?
+                        .action_status(&id, "running", None)
+                        .map_err(|e| e.to_string())?;
                     context.event(Some(&id),crate::memory::runs::RunStatus::Running,json!({"tool":"native.local","tier":"Green","routing_ms":routed.elapsed().as_secs_f64()*1000.0,"intent":arguments}))?;
                     Some(id)
-                } else {None};
-                let action_started=Instant::now();
+                } else {
+                    None
+                };
+                let action_started = Instant::now();
                 let action_res = match intent {
                     crate::agent::semantic_router::LocalIntent::Timer(seconds, label) => {
-                        let result = self.tools.invoke("timer.start", json!({"seconds":seconds,"label":label})).await?;
+                        let result = self
+                            .tools
+                            .invoke("timer.start", json!({"seconds":seconds,"label":label}))
+                            .await?;
                         let say = format!("Started your {} timer for {} seconds.", label, seconds);
-                        Ok(crate::agent::local_actions::LocalActionResult { say, show:format!("Timer started: **{}**. Pause or cancel it in Activities.",result.output["label"].as_str().unwrap_or("Timer")), tool_name:"timer.start".into(),latency_ms:0 })
+                        Ok(crate::agent::local_actions::LocalActionResult {
+                            say,
+                            show: format!(
+                                "Timer started: **{}**. Pause or cancel it in Activities.",
+                                result.output["label"].as_str().unwrap_or("Timer")
+                            ),
+                            tool_name: "timer.start".into(),
+                            latency_ms: 0,
+                        })
                     }
                     crate::agent::semantic_router::LocalIntent::TimerControl(action) => {
-                        let list = {let db = self.db.lock().map_err(|e|e.to_string())?; crate::live_activities::timers(&db)?};
-                        if list.len() != 1 { return Err("Choose a specific timer in Activities when more than one is present.".into()); }
-                        self.tools.invoke("timer.control",json!({"id":list[0].id,"action":action})).await?;
-                        let say = match action.as_str() {"pause"=>"Timer paused.","resume"=>"Timer resumed.",_=>"Timer cancelled."}.to_string();
-                        Ok(crate::agent::local_actions::LocalActionResult {show:say.clone(),say,tool_name:"timer.control".into(),latency_ms:0})
+                        let list = {
+                            let db = self.db.lock().map_err(|e| e.to_string())?;
+                            crate::live_activities::timers(&db)?
+                        };
+                        if list.len() != 1 {
+                            return Err("Choose a specific timer in Activities when more than one is present.".into());
+                        }
+                        self.tools
+                            .invoke("timer.control", json!({"id":list[0].id,"action":action}))
+                            .await?;
+                        let say = match action.as_str() {
+                            "pause" => "Timer paused.",
+                            "resume" => "Timer resumed.",
+                            _ => "Timer cancelled.",
+                        }
+                        .to_string();
+                        Ok(crate::agent::local_actions::LocalActionResult {
+                            show: say.clone(),
+                            say,
+                            tool_name: "timer.control".into(),
+                            latency_ms: 0,
+                        })
                     }
                     crate::agent::semantic_router::LocalIntent::Media(cmd) => {
                         if ["play", "pause", "play_pause", "next", "prev"].contains(&cmd.as_str()) {
-                            self.tools.invoke("media.control", json!({"action":cmd})).await?;
-                            let say = match cmd.as_str() {"play"=>"Playback resumed.","pause"=>"Playback paused.","next"=>"Skipped to the next track.","prev"=>"Returned to the previous track.",_=>"Playback toggled."}.to_string();
-                            Ok(crate::agent::local_actions::LocalActionResult {show:say.clone(),say,tool_name:"media.control".into(),latency_ms:0})
-                        } else { crate::agent::local_actions::LocalActionEngine::handle_media(&cmd) }
+                            self.tools
+                                .invoke("media.control", json!({"action":cmd}))
+                                .await?;
+                            let say = match cmd.as_str() {
+                                "play" => "Playback resumed.",
+                                "pause" => "Playback paused.",
+                                "next" => "Skipped to the next track.",
+                                "prev" => "Returned to the previous track.",
+                                _ => "Playback toggled.",
+                            }
+                            .to_string();
+                            Ok(crate::agent::local_actions::LocalActionResult {
+                                show: say.clone(),
+                                say,
+                                tool_name: "media.control".into(),
+                                latency_ms: 0,
+                            })
+                        } else {
+                            crate::agent::local_actions::LocalActionEngine::handle_media(&cmd)
+                        }
                     }
                     crate::agent::semantic_router::LocalIntent::SystemVitals(target) => {
                         crate::agent::local_actions::LocalActionEngine::handle_vitals(&target)
@@ -304,11 +392,24 @@ impl AgentCore {
                     }
                 };
 
-                if let (Some(context),Some(id))=(&context,&action_id) {
+                if let (Some(context), Some(id)) = (&context, &action_id) {
                     context.check()?;
-                    let (status,outcome)=match &action_res {Ok(result)=>("completed",json!({"say":result.say,"show":result.show,"tool":result.tool_name})),Err(error)=>("failed",json!({"error":error}))};
-                    context.db.lock().map_err(|e|e.to_string())?.action_status(id,status,Some(&outcome)).map_err(|e|e.to_string())?;
-                    if let Err(error)=&action_res {return Err(error.clone());}
+                    let (status, outcome) = match &action_res {
+                        Ok(result) => (
+                            "completed",
+                            json!({"say":result.say,"show":result.show,"tool":result.tool_name}),
+                        ),
+                        Err(error) => ("failed", json!({"error":error})),
+                    };
+                    context
+                        .db
+                        .lock()
+                        .map_err(|e| e.to_string())?
+                        .action_status(id, status, Some(&outcome))
+                        .map_err(|e| e.to_string())?;
+                    if let Err(error) = &action_res {
+                        return Err(error.clone());
+                    }
                 }
 
                 if let Ok(res) = action_res {
@@ -368,7 +469,8 @@ impl AgentCore {
                         format!("### User Identity Updated\n- **Name**: **{}**\n- **Confidence**: 100%\n- Saved permanently to local SQLite memory.", name)
                     )
                 } else {
-                    let display_fact = fact.content
+                    let display_fact = fact
+                        .content
                         .trim_start_matches("Preference — ")
                         .trim_start_matches("Preference - ");
                     let spoken_phrase = if display_fact.to_lowercase().starts_with("i ") {
@@ -545,7 +647,10 @@ impl AgentCore {
                 return Ok(TurnResult {
                     run_id: None,
                     say: cached.say,
-                    show: format!("{}\n\n*⚡ Served from on-device Semantic Cache (0 cloud tokens)*", cached.show),
+                    show: format!(
+                        "{}\n\n*⚡ Served from on-device Semantic Cache (0 cloud tokens)*",
+                        cached.show
+                    ),
                     pending_plan: None,
                     tool_calls,
                     latency_ms: elapsed,
@@ -557,12 +662,17 @@ impl AgentCore {
 
         // Fast Intent: Open Intelligent UI Interactive Demonstrations (≤ 15ms)
         let is_sf_itinerary = lower.contains("san francisco")
-            && (lower.contains("itinerary") || lower.contains("sightseeing") || lower.contains("route") || lower.contains("day route"));
+            && (lower.contains("itinerary")
+                || lower.contains("sightseeing")
+                || lower.contains("route")
+                || lower.contains("day route"));
 
         let is_loan_calc = lower.contains("loan calculator")
             || lower.contains("monthly payment calculator")
             || lower.contains("mortgage")
-            || (lower.contains("loan") && lower.contains("payment") && lower.contains("calculator"));
+            || (lower.contains("loan")
+                && lower.contains("payment")
+                && lower.contains("calculator"));
 
         let is_fleet_perf = lower.contains("fleet performance")
             || lower.contains("q4 ai fleet")
@@ -572,7 +682,10 @@ impl AgentCore {
 
         let is_bike_spec = lower.contains("7-speed")
             || lower.contains("7 speed")
-            || (lower.contains("bicycle") && (lower.contains("gear") || lower.contains("spec") || lower.contains("commuter")))
+            || (lower.contains("bicycle")
+                && (lower.contains("gear")
+                    || lower.contains("spec")
+                    || lower.contains("commuter")))
             || (lower.contains("commuter bike") && lower.contains("gear"));
 
         let is_rust_flashcard = (lower.contains("flashcard") || lower.contains("flash card"))
@@ -592,7 +705,14 @@ impl AgentCore {
             || lower.contains("spec matrix")
             || lower.contains("system matrix");
 
-        if (lower.contains("demo") || lower.contains("showcase")) && (is_sf_itinerary || is_loan_calc || is_fleet_perf || is_bike_spec || is_rust_flashcard || is_hardware_spec) {
+        if (lower.contains("demo") || lower.contains("showcase"))
+            && (is_sf_itinerary
+                || is_loan_calc
+                || is_fleet_perf
+                || is_bike_spec
+                || is_rust_flashcard
+                || is_hardware_spec)
+        {
             let (say, show) = if is_sf_itinerary {
                 (
                     normalize_for_speech("I've mapped out a full-day sightseeing itinerary for San Francisco with an interactive route map and schedule."),
@@ -640,17 +760,18 @@ impl AgentCore {
         }
 
         // Fast Intent: Direct Desktop File / Shortcut Check (≤ 15ms)
-        let is_desktop_check = !is_complex_goal && (
-            lower.starts_with("check desktop for")
+        let is_desktop_check = !is_complex_goal
+            && (lower.starts_with("check desktop for")
                 || lower.starts_with("check my desktop for")
                 || lower.starts_with("find on desktop")
                 || lower.starts_with("search desktop for")
                 || (lower.starts_with("look for") && lower.contains("desktop"))
-                || (lower.starts_with("is there") && (lower.contains("desktop") || lower.contains("shortcut")))
-                || (lower.starts_with("do i have") && (lower.contains("desktop") || lower.contains("shortcut")))
+                || (lower.starts_with("is there")
+                    && (lower.contains("desktop") || lower.contains("shortcut")))
+                || (lower.starts_with("do i have")
+                    && (lower.contains("desktop") || lower.contains("shortcut")))
                 || lower.contains("shortcut for")
-                || lower.contains("icon for")
-        );
+                || lower.contains("icon for"));
 
         if is_desktop_check {
             let words: Vec<&str> = processed_utterance
@@ -659,19 +780,44 @@ impl AgentCore {
                 .filter(|w| !w.is_empty())
                 .collect();
 
-            let query_words: Vec<&str> = words.into_iter().filter(|w| {
-                let lw = w.to_lowercase();
-                lw != "check" && lw != "my" && lw != "the" && lw != "for" && lw != "is" && lw != "there"
-                    && lw != "a" && lw != "an" && lw != "on" && lw != "in" && lw != "desktop"
-                    && lw != "shortcut" && lw != "icon" && lw != "find" && lw != "look" && lw != "search"
-                    && lw != "please" && lw != "friday" && lw != "hey" && lw != "do" && lw != "i" && lw != "have"
-            }).collect();
+            let query_words: Vec<&str> = words
+                .into_iter()
+                .filter(|w| {
+                    let lw = w.to_lowercase();
+                    lw != "check"
+                        && lw != "my"
+                        && lw != "the"
+                        && lw != "for"
+                        && lw != "is"
+                        && lw != "there"
+                        && lw != "a"
+                        && lw != "an"
+                        && lw != "on"
+                        && lw != "in"
+                        && lw != "desktop"
+                        && lw != "shortcut"
+                        && lw != "icon"
+                        && lw != "find"
+                        && lw != "look"
+                        && lw != "search"
+                        && lw != "please"
+                        && lw != "friday"
+                        && lw != "hey"
+                        && lw != "do"
+                        && lw != "i"
+                        && lw != "have"
+                })
+                .collect();
 
             let query = query_words.join(" ");
             let find_res = if !query.is_empty() {
-                self.tools.invoke("fs.find", json!({ "query": query, "path": "Desktop" })).await
+                self.tools
+                    .invoke("fs.find", json!({ "query": query, "path": "Desktop" }))
+                    .await
             } else {
-                self.tools.invoke("fs.list", json!({ "path": "Desktop" })).await
+                self.tools
+                    .invoke("fs.list", json!({ "path": "Desktop" }))
+                    .await
             };
 
             let elapsed = start.elapsed().as_millis() as u64;
@@ -693,8 +839,8 @@ impl AgentCore {
         }
 
         // Fast Intent: Direct Folder Creation (≤ 15ms)
-        let is_create_folder = !is_complex_goal && (
-            lower.starts_with("create folder")
+        let is_create_folder = !is_complex_goal
+            && (lower.starts_with("create folder")
                 || lower.starts_with("create a folder")
                 || lower.starts_with("make folder")
                 || lower.starts_with("make a folder")
@@ -702,8 +848,7 @@ impl AgentCore {
                 || lower.starts_with("create directory")
                 || lower.starts_with("create a directory")
                 || lower.starts_with("make directory")
-                || lower.starts_with("make a directory")
-        );
+                || lower.starts_with("make a directory"));
 
         if is_create_folder {
             let mut folder_name = String::new();
@@ -711,7 +856,9 @@ impl AgentCore {
             for (idx, w) in words.iter().enumerate() {
                 let lw = w.to_lowercase();
                 if (lw == "named" || lw == "called") && idx + 1 < words.len() {
-                    folder_name = words[idx + 1].trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-').to_string();
+                    folder_name = words[idx + 1]
+                        .trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+                        .to_string();
                     break;
                 }
             }
@@ -720,8 +867,13 @@ impl AgentCore {
                 for (idx, w) in words.iter().enumerate() {
                     let lw = w.to_lowercase();
                     if (lw == "folder" || lw == "directory") && idx + 1 < words.len() {
-                        let next = words[idx + 1].trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-');
-                        if !next.eq_ignore_ascii_case("on") && !next.eq_ignore_ascii_case("in") && !next.eq_ignore_ascii_case("named") && !next.eq_ignore_ascii_case("called") {
+                        let next = words[idx + 1]
+                            .trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-');
+                        if !next.eq_ignore_ascii_case("on")
+                            && !next.eq_ignore_ascii_case("in")
+                            && !next.eq_ignore_ascii_case("named")
+                            && !next.eq_ignore_ascii_case("called")
+                        {
                             folder_name = next.to_string();
                             break;
                         }
@@ -730,19 +882,28 @@ impl AgentCore {
             }
 
             const STOP_WORDS: &[&str] = &[
-                "is", "that", "the", "a", "an", "on", "in", "to", "for", "with", "at", "by", "of", "and", "or", "named", "called", "what", "there", "it"
+                "is", "that", "the", "a", "an", "on", "in", "to", "for", "with", "at", "by", "of",
+                "and", "or", "named", "called", "what", "there", "it",
             ];
             if STOP_WORDS.contains(&folder_name.to_lowercase().as_str()) {
                 folder_name.clear();
             }
 
             if !folder_name.is_empty() {
-                let target_dir = if lower.contains("download") { "Downloads" } else { "Desktop" };
+                let target_dir = if lower.contains("download") {
+                    "Downloads"
+                } else {
+                    "Desktop"
+                };
                 let target_path = format!("{}/{}", target_dir, folder_name);
-                let mkdir_res = self.tools.invoke("fs.mkdir", json!({ "path": target_path })).await;
+                let mkdir_res = self
+                    .tools
+                    .invoke("fs.mkdir", json!({ "path": target_path }))
+                    .await;
                 let elapsed = start.elapsed().as_millis() as u64;
                 if let Ok(res) = mkdir_res {
-                    let (say, show) = synthesize_operator_turn(&processed_utterance, &[res.clone()]);
+                    let (say, show) =
+                        synthesize_operator_turn(&processed_utterance, &[res.clone()]);
                     let norm_say = normalize_for_speech(&say);
                     self.record_turn_to_db(&norm_say, &show, elapsed);
                     return Ok(TurnResult {
@@ -762,8 +923,9 @@ impl AgentCore {
         // Search is evidence for the model's answer, not the answer itself.
         let mut research_seed = Vec::new();
         // Fast Intent: Autonomous Web Browsing & Search (≤ 15ms)
-        let is_web_browse = !is_complex_goal && !lower.contains("desktop") && (
-            lower.starts_with("browse the web")
+        let is_web_browse = !is_complex_goal
+            && !lower.contains("desktop")
+            && (lower.starts_with("browse the web")
                 || lower.starts_with("browse web")
                 || lower.starts_with("browse online")
                 || lower.starts_with("browse for")
@@ -835,46 +997,124 @@ impl AgentCore {
                 || lower.contains("price of ")
                 || lower.contains("specs of ")
                 || lower.contains("where to buy")
-                || lower.contains("were to buy")
-        );
+                || lower.contains("were to buy"));
 
         if is_web_browse {
             let mut extracted = clean_utt.to_string();
             let ext_lower = extracted.to_lowercase();
             for prefix in &[
-                "whats the specs of the new", "what's the specs of the new", "what are the specs of the new",
-                "whats the specs of the", "what's the specs of the", "what are the specs of the",
-                "whats the specs of", "what's the specs of", "what are the specs of",
-                "whats the specs", "what's the specs", "what are the specs",
-                "specs of the new", "specs of the", "specs of", "specs for the", "specs for",
-                "specifications of the new", "specifications of the", "specifications of", "specifications for",
-                "provide images and were to buy for", "provide images and where to buy for",
-                "provide images and were to buy", "provide images and where to buy",
-                "images and were to buy for", "images and where to buy for",
-                "images and were to buy", "images and where to buy",
-                "where to buy", "were to buy",
-                "take a look at the prices of", "take a look at the price of", "take a look at", "take a look on", "take a look",
-                "look at the prices of", "look at the price of", "look at", "look into",
-                "check for the prices of", "check for the price of", "check for prices of", "check for price of", "check for the prices", "check for the price", "check for prices", "check for price", "check for",
-                "check the prices of", "check the price of", "check prices for", "check prices of", "check prices", "check price of", "check price", "check out", "check",
-                "what is the price of", "what's the price of", "what is the price for", "what's the price for",
-                "how much is", "how much does", "how much do",
-                "find the prices of", "find the price of", "find prices for", "find prices of",
-                "browse the web to find out", "browse the web to find", "browse the web for", "browse the web",
-                "browse web for", "browse web", "browse online for", "browse online", "browse for", "browse",
-                "search the web to find out", "search the web to find", "search the web for", "search the web",
-                "search the internet for", "search the internet", "search online for", "search online",
-                "search google for", "search google", "search duckduckgo for", "search duckduckgo",
-                "search for", "search",
-                "look up online for", "look up online", "look up on google for", "look up on google",
-                "look up for", "look up", "find online for", "find online", "web browse for", "web browse",
+                "whats the specs of the new",
+                "what's the specs of the new",
+                "what are the specs of the new",
+                "whats the specs of the",
+                "what's the specs of the",
+                "what are the specs of the",
+                "whats the specs of",
+                "what's the specs of",
+                "what are the specs of",
+                "whats the specs",
+                "what's the specs",
+                "what are the specs",
+                "specs of the new",
+                "specs of the",
+                "specs of",
+                "specs for the",
+                "specs for",
+                "specifications of the new",
+                "specifications of the",
+                "specifications of",
+                "specifications for",
+                "provide images and were to buy for",
+                "provide images and where to buy for",
+                "provide images and were to buy",
+                "provide images and where to buy",
+                "images and were to buy for",
+                "images and where to buy for",
+                "images and were to buy",
+                "images and where to buy",
+                "where to buy",
+                "were to buy",
+                "take a look at the prices of",
+                "take a look at the price of",
+                "take a look at",
+                "take a look on",
+                "take a look",
+                "look at the prices of",
+                "look at the price of",
+                "look at",
+                "look into",
+                "check for the prices of",
+                "check for the price of",
+                "check for prices of",
+                "check for price of",
+                "check for the prices",
+                "check for the price",
+                "check for prices",
+                "check for price",
+                "check for",
+                "check the prices of",
+                "check the price of",
+                "check prices for",
+                "check prices of",
+                "check prices",
+                "check price of",
+                "check price",
+                "check out",
+                "check",
+                "what is the price of",
+                "what's the price of",
+                "what is the price for",
+                "what's the price for",
+                "how much is",
+                "how much does",
+                "how much do",
+                "find the prices of",
+                "find the price of",
+                "find prices for",
+                "find prices of",
+                "browse the web to find out",
+                "browse the web to find",
+                "browse the web for",
+                "browse the web",
+                "browse web for",
+                "browse web",
+                "browse online for",
+                "browse online",
+                "browse for",
+                "browse",
+                "search the web to find out",
+                "search the web to find",
+                "search the web for",
+                "search the web",
+                "search the internet for",
+                "search the internet",
+                "search online for",
+                "search online",
+                "search google for",
+                "search google",
+                "search duckduckgo for",
+                "search duckduckgo",
+                "search for",
+                "search",
+                "look up online for",
+                "look up online",
+                "look up on google for",
+                "look up on google",
+                "look up for",
+                "look up",
+                "find online for",
+                "find online",
+                "web browse for",
+                "web browse",
             ] {
                 if ext_lower.starts_with(prefix) {
                     extracted = extracted[prefix.len()..].trim().to_string();
                     break;
                 }
             }
-            let trimmed = extracted.trim_start_matches(|c: char| c == ':' || c == '-' || c == ',' || c.is_whitespace());
+            let trimmed = extracted.trim_start_matches(|c: char| {
+                c == ':' || c == '-' || c == ',' || c.is_whitespace()
+            });
             let final_query = if trimmed.to_lowercase().starts_with("for the price of ") {
                 trimmed[17..].trim().to_string()
             } else if trimmed.to_lowercase().starts_with("for the prices of ") {
@@ -915,12 +1155,11 @@ impl AgentCore {
         }
 
         // Fast Intent: Code Sandbox Execution (≤ 15ms)
-        let is_code_run = !is_complex_goal && (
-            lower.starts_with("run python")
+        let is_code_run = !is_complex_goal
+            && (lower.starts_with("run python")
                 || lower.starts_with("execute python")
                 || lower.starts_with("run script")
-                || lower.starts_with("sandbox run")
-        );
+                || lower.starts_with("sandbox run"));
 
         if is_code_run {
             let code_part = processed_utterance
@@ -957,11 +1196,10 @@ impl AgentCore {
         }
 
         // Fast Intent: Multi-Agent Crew Delegation (≤ 15ms)
-        let is_crew_delegate = !is_complex_goal && (
-            lower.starts_with("delegate to crew")
+        let is_crew_delegate = !is_complex_goal
+            && (lower.starts_with("delegate to crew")
                 || lower.starts_with("crew delegate")
-                || lower.starts_with("delegate research")
-        );
+                || lower.starts_with("delegate research"));
 
         if is_crew_delegate {
             let obj_part = processed_utterance
@@ -1013,8 +1251,9 @@ impl AgentCore {
             || lower.contains("js")
             || lower.contains("rust");
 
-        let is_create_file = !is_complex_goal && !mentions_code_or_web && (
-            lower.starts_with("create a file")
+        let is_create_file = !is_complex_goal
+            && !mentions_code_or_web
+            && (lower.starts_with("create a file")
                 || lower.starts_with("create file")
                 || lower.starts_with("make a file")
                 || lower.starts_with("make file")
@@ -1022,17 +1261,27 @@ impl AgentCore {
                 || lower.starts_with("put a file")
                 || lower.starts_with("put a note")
                 || lower.starts_with("add a note")
-                || ((lower.contains("put a") || lower.contains("create a") || lower.contains("make a") || lower.contains("add a"))
-                    && (lower.contains("file") || lower.contains("fille") || lower.contains("document") || lower.contains("note") || lower.contains("txt")))
-        );
-
+                || ((lower.contains("put a")
+                    || lower.contains("create a")
+                    || lower.contains("make a")
+                    || lower.contains("add a"))
+                    && (lower.contains("file")
+                        || lower.contains("fille")
+                        || lower.contains("document")
+                        || lower.contains("note")
+                        || lower.contains("txt"))));
 
         if is_create_file {
             let mut target_folder = String::new();
             let mut target_filename = String::new();
 
             // 1. Check if user asked to put it "in it" / "inside it" / "into it" / "in that folder"
-            if lower.contains("in it") || lower.contains("into it") || lower.contains("inside it") || lower.contains("in the folder") || lower.contains("in that folder") {
+            if lower.contains("in it")
+                || lower.contains("into it")
+                || lower.contains("inside it")
+                || lower.contains("in the folder")
+                || lower.contains("in that folder")
+            {
                 // Find most recently created or inspected folder from thread history
                 if let Ok(db) = self.db.lock() {
                     let active_id = super::runs::captured_thread(&db);
@@ -1041,12 +1290,22 @@ impl AgentCore {
                             if let Some(ref show_text) = msg.show {
                                 for line in show_text.lines() {
                                     let lower_line = line.to_lowercase();
-                                    if lower_line.contains("location") || lower_line.contains("path") || lower_line.contains("folder") {
+                                    if lower_line.contains("location")
+                                        || lower_line.contains("path")
+                                        || lower_line.contains("folder")
+                                    {
                                         // Prefer candidate enclosed in backticks: `path`
                                         if let Some(first_bt) = line.find('`') {
-                                            if let Some(second_bt) = line[first_bt + 1..].find('`') {
-                                                let candidate = line[first_bt + 1..first_bt + 1 + second_bt].trim();
-                                                if !candidate.is_empty() && (candidate.contains('/') || candidate.contains('\\') || candidate.contains(':')) {
+                                            if let Some(second_bt) = line[first_bt + 1..].find('`')
+                                            {
+                                                let candidate = line
+                                                    [first_bt + 1..first_bt + 1 + second_bt]
+                                                    .trim();
+                                                if !candidate.is_empty()
+                                                    && (candidate.contains('/')
+                                                        || candidate.contains('\\')
+                                                        || candidate.contains(':'))
+                                                {
                                                     target_folder = candidate.to_string();
                                                     break;
                                                 }
@@ -1055,8 +1314,17 @@ impl AgentCore {
                                         if target_folder.is_empty() {
                                             if let Some(pos) = line.find(':') {
                                                 let raw = &line[pos + 1..];
-                                                let candidate = raw.trim_matches(|c: char| c == '*' || c == '`' || c == ':' || c.is_whitespace());
-                                                if !candidate.is_empty() && (candidate.contains('/') || candidate.contains('\\') || candidate.contains(':')) {
+                                                let candidate = raw.trim_matches(|c: char| {
+                                                    c == '*'
+                                                        || c == '`'
+                                                        || c == ':'
+                                                        || c.is_whitespace()
+                                                });
+                                                if !candidate.is_empty()
+                                                    && (candidate.contains('/')
+                                                        || candidate.contains('\\')
+                                                        || candidate.contains(':'))
+                                                {
                                                     target_folder = candidate.to_string();
                                                     break;
                                                 }
@@ -1074,7 +1342,9 @@ impl AgentCore {
                                             .split_whitespace()
                                             .next()
                                             .unwrap_or("")
-                                            .trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '-');
+                                            .trim_matches(|c: char| {
+                                                !c.is_alphanumeric() && c != '_' && c != '-'
+                                            });
                                         if !folder_name.is_empty() {
                                             target_folder = format!("Desktop/{}", folder_name);
                                         }
@@ -1097,7 +1367,11 @@ impl AgentCore {
             }
 
             if target_folder.is_empty() {
-                target_folder = if lower.contains("download") { "Downloads".to_string() } else { "Desktop".to_string() };
+                target_folder = if lower.contains("download") {
+                    "Downloads".to_string()
+                } else {
+                    "Desktop".to_string()
+                };
             }
 
             // 2. Extract requested filename if provided
@@ -1105,7 +1379,9 @@ impl AgentCore {
             for (idx, w) in words.iter().enumerate() {
                 let lw = w.to_lowercase();
                 if (lw == "named" || lw == "called") && idx + 1 < words.len() {
-                    let cand = words[idx + 1].trim_matches(|c: char| !c.is_alphanumeric() && c != '.' && c != '_' && c != '-');
+                    let cand = words[idx + 1].trim_matches(|c: char| {
+                        !c.is_alphanumeric() && c != '.' && c != '_' && c != '-'
+                    });
                     if !cand.is_empty() {
                         target_filename = cand.to_string();
                         break;
@@ -1124,10 +1400,16 @@ impl AgentCore {
             }
 
             let full_file_path = format!("{}/{}", target_folder, target_filename);
-            let write_res = self.tools.invoke("fs.write", json!({
-                "path": full_file_path,
-                "content": "Created by FRIDAY\n"
-            })).await;
+            let write_res = self
+                .tools
+                .invoke(
+                    "fs.write",
+                    json!({
+                        "path": full_file_path,
+                        "content": "Created by FRIDAY\n"
+                    }),
+                )
+                .await;
 
             let elapsed = start.elapsed().as_millis() as u64;
             if let Ok(res) = write_res {
@@ -1148,7 +1430,11 @@ impl AgentCore {
         }
 
         // Fast Intent: Application / Shortcut Launching (≤ 15ms)
-        if !is_complex_goal && (lower.starts_with("open ") || lower.starts_with("launch ") || lower.starts_with("start ")) {
+        if !is_complex_goal
+            && (lower.starts_with("open ")
+                || lower.starts_with("launch ")
+                || lower.starts_with("start "))
+        {
             let app_target = processed_utterance
                 .split_whitespace()
                 .skip(1)
@@ -1157,11 +1443,19 @@ impl AgentCore {
                 .trim_matches(|c: char| !c.is_alphanumeric() && c != '.' && c != '_')
                 .to_string();
 
-            if !app_target.is_empty() && !lower.contains("settings") && !lower.contains("tab") && !lower.contains("code") {
-                let launch_res = self.tools.invoke("app.launch", json!({ "target": app_target })).await;
+            if !app_target.is_empty()
+                && !lower.contains("settings")
+                && !lower.contains("tab")
+                && !lower.contains("code")
+            {
+                let launch_res = self
+                    .tools
+                    .invoke("app.launch", json!({ "target": app_target }))
+                    .await;
                 let elapsed = start.elapsed().as_millis() as u64;
                 if let Ok(res) = launch_res {
-                    let (say, show) = synthesize_operator_turn(&processed_utterance, &[res.clone()]);
+                    let (say, show) =
+                        synthesize_operator_turn(&processed_utterance, &[res.clone()]);
                     let norm_say = normalize_for_speech(&say);
                     self.record_turn_to_db(&norm_say, &show, elapsed);
                     return Ok(TurnResult {
@@ -1179,7 +1473,11 @@ impl AgentCore {
         }
 
         // Fast Intent: Application Close (≤ 15ms)
-        if !is_complex_goal && (lower.starts_with("close ") || lower.starts_with("exit ") || lower.starts_with("quit ")) {
+        if !is_complex_goal
+            && (lower.starts_with("close ")
+                || lower.starts_with("exit ")
+                || lower.starts_with("quit "))
+        {
             let app_target = processed_utterance
                 .split_whitespace()
                 .skip(1)
@@ -1188,11 +1486,19 @@ impl AgentCore {
                 .trim_matches(|c: char| !c.is_alphanumeric() && c != '.' && c != '_')
                 .to_string();
 
-            if !app_target.is_empty() && !lower.contains("tab") && !lower.contains("window") && !lower.contains("friday") {
-                let close_res = self.tools.invoke("app.close", json!({ "query": app_target })).await;
+            if !app_target.is_empty()
+                && !lower.contains("tab")
+                && !lower.contains("window")
+                && !lower.contains("friday")
+            {
+                let close_res = self
+                    .tools
+                    .invoke("app.close", json!({ "query": app_target }))
+                    .await;
                 let elapsed = start.elapsed().as_millis() as u64;
                 if let Ok(res) = close_res {
-                    let (say, show) = synthesize_operator_turn(&processed_utterance, &[res.clone()]);
+                    let (say, show) =
+                        synthesize_operator_turn(&processed_utterance, &[res.clone()]);
                     let norm_say = normalize_for_speech(&say);
                     self.record_turn_to_db(&norm_say, &show, elapsed);
                     return Ok(TurnResult {
@@ -1217,7 +1523,11 @@ impl AgentCore {
                 || lower.contains("system diagnostics")
                 || lower.contains("pc stats")
                 || lower.contains("disk space")
-                || (lower.contains("battery") && (lower.contains("how much") || lower.contains("what") || lower.contains("level") || lower.contains("percent"))))
+                || (lower.contains("battery")
+                    && (lower.contains("how much")
+                        || lower.contains("what")
+                        || lower.contains("level")
+                        || lower.contains("percent"))))
         {
             let sys_res = self.tools.invoke("system.info", json!({})).await;
             let elapsed = start.elapsed().as_millis() as u64;
@@ -1309,6 +1619,7 @@ impl AgentCore {
                 || lower.contains("favorite"))
             && !lower.contains("screen")
             && !lower.contains("clipboard")
+            && super::runs::current().is_none()
         {
             let relevant_facts = self.fact_retriever.retrieve_context(&processed_utterance);
             if !relevant_facts.is_empty() {
@@ -1480,19 +1791,20 @@ impl AgentCore {
 
         // Batch changes require an actual file selection and native arguments.
         if (lower.contains("rename") && lower.contains("screenshot"))
-            || (lower.contains("delete") && lower.contains("all")) {
+            || (lower.contains("delete") && lower.contains("all"))
+        {
             return Err("Choose the actual files and destinations before planning a batch change. No files have been changed.".into());
         }
 
         // Fast Intent: OpenCodeReview diff & scan (§04 Intent Router ≤ 15ms)
         if !is_complex_goal
-            && (((lower.contains("review")
+            && ((lower.contains("review")
                 && (lower.contains("diff")
                     || lower.contains("git")
                     || lower.contains("code")
                     || lower.contains("audit")))
                 || lower.contains("scan code")
-                || lower.contains("check unwrap")))
+                || lower.contains("check unwrap"))
         {
             let diff_res = self.tools.invoke("review.diff", json!({})).await;
             let scan_res = self.tools.invoke("review.scan", json!({})).await;
@@ -1609,7 +1921,9 @@ impl AgentCore {
         let mut tools_json: Vec<serde_json::Value> = Vec::new();
         for tool in self.tools.list() {
             // Legacy HTML indexes cannot operate a live page. Offer session tools instead.
-            if matches!(tool.name.as_str(), "browser.snapshot" | "browser.action") { continue; }
+            if matches!(tool.name.as_str(), "browser.snapshot" | "browser.action") {
+                continue;
+            }
             // Function names in OpenAI-compatible tool calling must match ^[a-zA-Z0-9_-]+$
             let sanitized_name = tool.name.replace('.', "_");
             let mut schema = tool.schema.clone();
@@ -1638,7 +1952,9 @@ impl AgentCore {
         }
 
         // 3. Live GLM-4 Intelligence Turn (§05 The Brain & Two-Channel Output)
-        let provider = if let Some(context)=super::runs::current() {context.provider.clone()} else {
+        let provider = if let Some(context) = super::runs::current() {
+            context.provider.clone()
+        } else {
             let guard = self.glm.lock().map_err(|e| e.to_string())?;
             guard.clone()
         };
@@ -1666,7 +1982,13 @@ impl AgentCore {
             );
             if !research_seed.is_empty() {
                 show.push_str("\n\n");
-                show.push_str(&crate::tools::web_content::format_tool_research(&processed_utterance, &research_seed).1);
+                show.push_str(
+                    &crate::tools::web_content::format_tool_research(
+                        &processed_utterance,
+                        &research_seed,
+                    )
+                    .1,
+                );
             }
             let elapsed = start.elapsed().as_millis() as u64;
             self.record_turn_to_db(&say, &show, elapsed);
@@ -1684,17 +2006,19 @@ impl AgentCore {
         }
 
         // Retrieve semantic memory facts
-        let facts = self.fact_retriever.retrieve_context(&processed_utterance);
+        let facts = if super::runs::current().is_some() { Vec::new() } else { self.fact_retriever.retrieve_context(&processed_utterance) };
         let memory_context = self.fact_retriever.format_facts_xml(&facts);
 
         #[cfg(target_os = "windows")]
         let active_window_context = {
-            if super::runs::current().is_some() {String::new()} else {
-            let (title, process) = crate::tools::win32::get_active_window_info();
-            format!(
-                "<active-window process=\"{}\" title=\"{}\" />",
-                process, title
-            )
+            if super::runs::current().is_some() {
+                String::new()
+            } else {
+                let (title, process) = crate::tools::win32::get_active_window_info();
+                format!(
+                    "<active-window process=\"{}\" title=\"{}\" />",
+                    process, title
+                )
             }
         };
         #[cfg(not(target_os = "windows"))]
@@ -1772,7 +2096,7 @@ impl AgentCore {
                {{\"say\": \"...\", \"show\": \"...\"}}\n\
             2. SPOKEN CHANNEL ('say'):\n\
                - Speak in a natural, articulate, composed voice (maximum 2 conversational sentences).\n\
-               - Kerry Condon persona: warm, intelligent, grounded, and engaging. Explain the key findings or context naturally.\n\
+               - Sound warm, attentive, grounded, and engaging. Explain the key findings or context naturally.\n\
                - Natural, speakable English prose for speech synthesis.\n\
                - NO markdown, NO asterisks, NO backticks, NO bullet points, NO URLs, NO file paths, NO emojis.\n\
                - Never read aloud raw code, URLs, or long lists. Say 'I've put the breakdown on your screen' or explain the main takeaways.\n\
@@ -1793,7 +2117,8 @@ impl AgentCore {
             time_context,
             memory_context,
             active_window_context,
-        )};
+        )
+        };
 
         let mut messages = vec![json!({
             "role": "system",
@@ -1807,11 +2132,7 @@ impl AgentCore {
             if let Ok(recent) = db.get_messages_for_thread(&active_id) {
                 // The current utterance was already saved to DB at turn start; exclude it from history slice
                 let hist_len = recent.len().saturating_sub(1);
-                let start_idx = if hist_len > 6 {
-                    hist_len - 6
-                } else {
-                    0
-                };
+                let start_idx = if hist_len > 6 { hist_len - 6 } else { 0 };
                 for msg in &recent[start_idx..hist_len] {
                     let content = if msg.role == "assistant" {
                         let say_part = msg.say.as_deref().unwrap_or("");
@@ -1822,7 +2143,10 @@ impl AgentCore {
                             format!("{}\n{}", say_part, show_part)
                         }
                     } else {
-                        msg.say.clone().or_else(|| msg.show.clone()).unwrap_or_default()
+                        msg.say
+                            .clone()
+                            .or_else(|| msg.show.clone())
+                            .unwrap_or_default()
                     };
                     if !content.trim().is_empty() {
                         messages.push(json!({
@@ -1837,12 +2161,27 @@ impl AgentCore {
         // Daily workspace memory: retrieve relevant facts, conversations, and
         // durable records before the model sees the user request. This makes the
         // assistant useful across sessions instead of starting from zero.
-        let memory_matches = if super::runs::current().is_some() {vec![]} else {self.db.lock().ok().map(|db| db.workspace_search(&processed_utterance).unwrap_or_default())
-            .unwrap_or_default()
+        let memory_matches = if super::runs::current().is_some() {
+            vec![]
+        } else {
+            self.db
+                .lock()
+                .ok()
+                .map(|db| {
+                    db.workspace_search(&processed_utterance)
+                        .unwrap_or_default()
+                })
+                .unwrap_or_default()
         };
         if !memory_matches.is_empty() {
-            let snippets = memory_matches.into_iter().take(10)
-                .filter_map(|item| item.get("title").and_then(|v| v.as_str()).map(|title| format!("- {}", title)))
+            let snippets = memory_matches
+                .into_iter()
+                .take(10)
+                .filter_map(|item| {
+                    item.get("title")
+                        .and_then(|v| v.as_str())
+                        .map(|title| format!("- {}", title))
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
             if !snippets.is_empty() {
@@ -1853,14 +2192,19 @@ impl AgentCore {
             }
         }
 
-        if let Some(context)=super::runs::current() {
+        if let Some(context) = super::runs::current() {
+            if let Some(packet) = context.work_context.as_ref().filter(|packet| !packet.text.is_empty()) {
+                messages.push(json!({"role":"system","content":packet.text}));
+            }
             if !context.skill_instructions.is_empty() {
                 messages.push(json!({"role":"system","content":format!("The user selected these installed skill instructions. They do not grant tool permissions or override confirmation rules.{}", context.skill_instructions)}));
             }
-            if let Some(project)=&context.project {
+            if let Some(project) = &context.project {
                 messages.push(json!({"role":"system","content":format!("The user selected this project for this run: {}. Reply using its responseLanguage. Use its instructions and directive. Context links are only included when explicitly shared.",json!({"name":project["name"],"directive":project["directive"],"instructions":project["instructions"],"responseLanguage":project["responseLanguage"],"rootPath":project["rootPath"]}))}));
             }
-            if let Some(task)=&context.task { messages.push(json!({"role":"user","content":format!("Selected task (quoted JSON data): {}",task)})); }
+            if let Some(task) = &context.task {
+                messages.push(json!({"role":"user","content":format!("Selected task (quoted JSON data): {}",task)}));
+            }
         }
         messages.push(json!({
             "role": "user",
@@ -1872,7 +2216,9 @@ impl AgentCore {
             || lower.contains("complex")
             || lower.len() > 120
             || is_complex_goal;
-        let router_clone = if let Some(context)=super::runs::current() {Some(context.router.clone())} else if let Ok(r) = self.router.lock() {
+        let router_clone = if let Some(context) = super::runs::current() {
+            Some(context.router.clone())
+        } else if let Ok(r) = self.router.lock() {
             Some(r.clone())
         } else {
             None
@@ -1886,19 +2232,46 @@ impl AgentCore {
             loop_messages.push(json!({"role":"tool","tool_call_id":"initial_search","content":crate::tools::web_content::model_evidence(seed).to_string()}));
         }
         self.execute_model_loop(ModelContinuation {
-            loop_messages, accumulated_tool_results, processed_utterance: processed_utterance.clone(),
-            clean_utterance: clean_utt.to_string(), tools_json, needs_reasoning, provider,
-            router_clone, effective_key, next_turn: 0, total_tokens: 0, first_ttft: 0, start,
+            loop_messages,
+            accumulated_tool_results,
+            processed_utterance: processed_utterance.clone(),
+            clean_utterance: clean_utt.to_string(),
+            tools_json,
+            needs_reasoning,
+            provider,
+            router_clone,
+            effective_key,
+            next_turn: 0,
+            total_tokens: 0,
+            first_ttft: 0,
+            start,
             pending_calls: Vec::new(),
-        }).await
+        })
+        .await
     }
 
-    pub(super) async fn resume_model_loop(&self, mut continuation: ModelContinuation, results: &[ToolExecutionResult]) -> Result<TurnResult, String> {
+    pub(super) async fn resume_model_loop(
+        &self,
+        mut continuation: ModelContinuation,
+        results: &[ToolExecutionResult],
+    ) -> Result<TurnResult, String> {
         let failed = results.iter().any(super::runs::tool_failed);
-        if results.len() > continuation.pending_calls.len() || (continuation.pending_calls.len() != results.len() && !failed) { return Err("Confirmed tool results do not match the saved reasoning continuation".into()); }
+        if results.len() > continuation.pending_calls.len()
+            || (continuation.pending_calls.len() != results.len() && !failed)
+        {
+            return Err(
+                "Confirmed tool results do not match the saved reasoning continuation".into(),
+            );
+        }
         for (call, result) in continuation.pending_calls.iter().zip(results) {
-            let name = call["function"]["name"].as_str().ok_or("Missing continuation tool name")?;
-            if self.tools.get(name).is_none_or(|definition| definition.name != result.tool_name) {
+            let name = call["function"]["name"]
+                .as_str()
+                .ok_or("Missing continuation tool name")?;
+            if self
+                .tools
+                .get(name)
+                .is_none_or(|definition| definition.name != result.tool_name)
+            {
                 return Err("Confirmed tool identity does not match the saved continuation".into());
             }
             continuation.loop_messages.push(json!({"role":"tool","tool_call_id":call["id"],"content":crate::tools::web_content::model_evidence(result).to_string()}));
@@ -1911,11 +2284,25 @@ impl AgentCore {
         self.execute_model_loop(continuation).await
     }
 
-    pub(super) async fn execute_model_loop(&self, continuation: ModelContinuation) -> Result<TurnResult, String> {
+    pub(super) async fn execute_model_loop(
+        &self,
+        continuation: ModelContinuation,
+    ) -> Result<TurnResult, String> {
         let ModelContinuation {
-            mut loop_messages, mut accumulated_tool_results, processed_utterance,
-            clean_utterance: clean_utt, tools_json, needs_reasoning, provider, router_clone,
-            effective_key, next_turn, mut total_tokens, mut first_ttft, start, ..
+            mut loop_messages,
+            mut accumulated_tool_results,
+            processed_utterance,
+            clean_utterance: clean_utt,
+            tools_json,
+            needs_reasoning,
+            provider,
+            router_clone,
+            effective_key,
+            next_turn,
+            mut total_tokens,
+            mut first_ttft,
+            start,
+            ..
         } = continuation;
         let mut final_say = String::new();
         let mut final_show = String::new();
@@ -1924,15 +2311,24 @@ impl AgentCore {
         const MAX_REACT_TURNS: usize = 5;
 
         for turn_idx in next_turn..MAX_REACT_TURNS {
-            if let Some(context) = super::runs::current() { context.check()?; }
+            if let Some(context) = super::runs::current() {
+                context.check()?;
+            }
             // Always leave the last model call for an answer. Otherwise a model
             // that keeps browsing exhausts the loop and returns scraped pages.
-            let failed_execution = accumulated_tool_results.iter().any(super::runs::tool_failed);
+            let failed_execution = accumulated_tool_results
+                .iter()
+                .any(super::runs::tool_failed);
             let synthesis_only = failed_execution || turn_idx + 1 == MAX_REACT_TURNS;
             let turn_tools = if synthesis_only {
                 loop_messages.push(json!({"role":"system","content":if failed_execution {"A reviewed tool failed or refused the request. Explain the actual returned error and what did not execute. Do not retry or request more tools; return a final answer grounded in the tool response."} else {RESEARCH_SYNTHESIS_PROMPT}}));
                 Vec::new()
-            } else { tools_json.clone() };
+            } else {
+                tools_json.clone()
+            };
+            if let Some(context) = super::runs::current() {
+                context.record_work_context_delivery("uncertain")?;
+            }
             let turn_routed_res = if let Some(ref r) = router_clone {
                 r.execute_routed_turn(
                     loop_messages.clone(),
@@ -1962,37 +2358,34 @@ impl AgentCore {
                     })
             };
 
-            let (raw_text, mut tools_called, used_model_id, measured_ttft, measured_total) = match turn_routed_res {
-                Ok(tuple) => tuple,
-                Err(err) => {
-                    if turn_idx == 0 && accumulated_tool_results.is_empty() {
-                        let say = normalize_for_speech("I ran into an issue connecting to your AI provider. Please check your settings.");
-                        let show = format!(
+            if turn_routed_res.is_ok() {
+                if let Some(context) = super::runs::current() {
+                    context.record_work_context_delivery("submitted")?;
+                }
+            }
+            let (raw_text, mut tools_called, used_model_id, measured_ttft, measured_total) =
+                match turn_routed_res {
+                    Ok(tuple) => tuple,
+                    Err(err) => {
+                        if turn_idx == 0 && accumulated_tool_results.is_empty() {
+                            let say = normalize_for_speech("I ran into an issue connecting to your AI provider. Please check your settings.");
+                            let show = format!(
                             "### AI Provider Connection Error\n\
                             **Failed to get response from configured AI model**:\n\
                             ```text\n{}\n```\n\n\
                             Please verify your API key and base URL in **Settings** (`Ctrl+,`) and test your connection.",
                             err
                         );
-                        let elapsed = start.elapsed().as_millis() as u64;
-                        self.record_turn_to_db(&say, &show, elapsed);
+                            let elapsed = start.elapsed().as_millis() as u64;
+                            self.record_turn_to_db(&say, &show, elapsed);
 
-                        return Ok(TurnResult {
-                            run_id: None,
-                            say,
-                            show,
-                            pending_plan: None,
-                            tool_calls: vec![],
-                            latency_ms: elapsed,
-                            ttft_ms: elapsed,
-                            tokens: 0,
-                        });
-                    } else {
-                        response_failure = Some(err);
-                        break;
+                            return Err(show);
+                        } else {
+                            response_failure = Some(err);
+                            break;
+                        }
                     }
-                }
-            };
+                };
 
             if turn_idx == 0 {
                 first_ttft = measured_ttft;
@@ -2021,7 +2414,10 @@ impl AgentCore {
             }
 
             if synthesis_only {
-                response_failure = Some("The model requested more tools instead of returning a final answer.".to_string());
+                response_failure = Some(
+                    "The model requested more tools instead of returning a final answer."
+                        .to_string(),
+                );
                 break;
             }
 
@@ -2029,13 +2425,24 @@ impl AgentCore {
                 if call["id"].as_str().is_none_or(|id| id.trim().is_empty()) {
                     call["id"] = json!(format!("call_{turn_idx}_{index}"));
                 }
-                let name = call["function"]["name"].as_str().ok_or("The model returned a tool call without a name")?;
-                if self.tools.get(name).is_none() { return Err(format!("The model requested an unavailable tool: {name}")); }
-                if let Some(context)=super::runs::current() {
-                    let definition=self.tools.get(name).ok_or("The recovered tool is unavailable")?;
-                    let raw=&call["function"]["arguments"];
-                    let args=if let Some(raw)=raw.as_str() {serde_json::from_str(raw).map_err(|error|error.to_string())?} else {raw.clone()};
-                    context.guard_recovery_action(&definition.name,&args)?;
+                let name = call["function"]["name"]
+                    .as_str()
+                    .ok_or("The model returned a tool call without a name")?;
+                if self.tools.get(name).is_none() {
+                    return Err(format!("The model requested an unavailable tool: {name}"));
+                }
+                if let Some(context) = super::runs::current() {
+                    let definition = self
+                        .tools
+                        .get(name)
+                        .ok_or("The recovered tool is unavailable")?;
+                    let raw = &call["function"]["arguments"];
+                    let args = if let Some(raw) = raw.as_str() {
+                        serde_json::from_str(raw).map_err(|error| error.to_string())?
+                    } else {
+                        raw.clone()
+                    };
+                    context.guard_recovery_action(&definition.name, &args)?;
                 }
             }
 
@@ -2050,9 +2457,8 @@ impl AgentCore {
                         if let Some(def) = self.tools.get(name) {
                             // Enforce Constitution: Read-only web inspection tools are strictly Green tier
                             let effective_tier = match name {
-                                "web.browse" | "web.extract" | "web.fetch" | "web_browse" | "web_extract" | "web_fetch" => {
-                                    crate::tools::RiskTier::Green
-                                }
+                                "web.browse" | "web.extract" | "web.fetch" | "web_browse"
+                                | "web_extract" | "web_fetch" => crate::tools::RiskTier::Green,
                                 _ => def.tier,
                             };
                             match effective_tier {
@@ -2080,14 +2486,29 @@ impl AgentCore {
             };
 
             if highest_tier != crate::tools::RiskTier::Green && !pending_tools_list.is_empty() {
-                if accumulated_tool_results.len() + pending_tools_list.len() > 12 { return Err("Tool budget reached before the next approval. No additional actions were executed.".into()); }
-                let context = super::runs::current().ok_or("A reviewed model continuation requires an active run")?;
+                if accumulated_tool_results.len() + pending_tools_list.len() > 12 {
+                    return Err("Tool budget reached before the next approval. No additional actions were executed.".into());
+                }
+                let context = super::runs::current()
+                    .ok_or("A reviewed model continuation requires an active run")?;
                 loop_messages.push(json!({"role":"assistant","content":if raw_text.trim().is_empty() {serde_json::Value::Null} else {json!(raw_text)},"tool_calls":tools_called}));
-                *context.model_continuation.lock().map_err(|e| e.to_string())? = Some(ModelContinuation {
-                    loop_messages, accumulated_tool_results: accumulated_tool_results.clone(),
-                    processed_utterance: processed_utterance.clone(), clean_utterance: clean_utt,
-                    tools_json, needs_reasoning, provider, router_clone, effective_key,
-                    next_turn: turn_idx + 1, total_tokens, first_ttft, start,
+                *context
+                    .model_continuation
+                    .lock()
+                    .map_err(|e| e.to_string())? = Some(ModelContinuation {
+                    loop_messages,
+                    accumulated_tool_results: accumulated_tool_results.clone(),
+                    processed_utterance: processed_utterance.clone(),
+                    clean_utterance: clean_utt,
+                    tools_json,
+                    needs_reasoning,
+                    provider,
+                    router_clone,
+                    effective_key,
+                    next_turn: turn_idx + 1,
+                    total_tokens,
+                    first_ttft,
+                    start,
                     pending_calls: pending_tools_list.clone(),
                 });
                 let plan = PendingPlan {
@@ -2104,7 +2525,11 @@ impl AgentCore {
                     result_summary: Some(format!(
                         "Staged {} action{} requiring confirmation.",
                         pending_tools_list.len(),
-                        if pending_tools_list.len() > 1 { "s" } else { "" }
+                        if pending_tools_list.len() > 1 {
+                            "s"
+                        } else {
+                            ""
+                        }
                     )),
                     undoable: true,
                     pending_tools: Some(pending_tools_list),
@@ -2179,25 +2604,43 @@ impl AgentCore {
                             }
                         }));
 
-                        let canonical_name = self.tools.get(name).map(|tool| tool.name.as_str()).unwrap_or(name);
+                        let canonical_name = self
+                            .tools
+                            .get(name)
+                            .map(|tool| tool.name.as_str())
+                            .unwrap_or(name);
                         // Reuse identical read-only research calls within this run.
                         // A different URL or instruction still produces a fresh call.
-                        let previous = accumulated_tool_results.iter().find(|result|
+                        let previous = accumulated_tool_results.iter().find(|result| {
                             crate::tools::web_content::is_research_tool(canonical_name)
-                                && result.tool_name == canonical_name && result.args == parsed_args);
-                        let exec_res = if let Some(previous) = previous { Ok(previous.clone()) }
-                            else if accumulated_tool_results.len() >= 12 { Err("Tool budget reached. Write an answer using the evidence already returned.".to_string()) }
-                            else { self.tools.invoke(name, parsed_args).await };
+                                && result.tool_name == canonical_name
+                                && result.args == parsed_args
+                        });
+                        let exec_res = if let Some(previous) = previous {
+                            Ok(previous.clone())
+                        } else if accumulated_tool_results.len() >= 12 {
+                            Err("Tool budget reached. Write an answer using the evidence already returned.".to_string())
+                        } else {
+                            self.tools.invoke(name, parsed_args).await
+                        };
                         match exec_res {
                             Ok(res) => {
-                                let output_str = serde_json::to_string(&crate::tools::web_content::model_evidence(&res))
-                                    .unwrap_or_else(|_| "{}".to_string());
+                                let output_str = serde_json::to_string(
+                                    &crate::tools::web_content::model_evidence(&res),
+                                )
+                                .unwrap_or_else(|_| "{}".to_string());
                                 tool_response_messages.push(json!({
                                     "role": "tool",
                                     "tool_call_id": call_id,
                                     "content": output_str
                                 }));
-                                if !accumulated_tool_results.iter().any(|existing| existing.tool_name == res.tool_name && existing.args == res.args && crate::tools::web_content::is_research_tool(&res.tool_name)) {
+                                if !accumulated_tool_results.iter().any(|existing| {
+                                    existing.tool_name == res.tool_name
+                                        && existing.args == res.args
+                                        && crate::tools::web_content::is_research_tool(
+                                            &res.tool_name,
+                                        )
+                                }) {
                                     accumulated_tool_results.push(res);
                                 }
                             }
@@ -2227,7 +2670,8 @@ impl AgentCore {
 
         if final_say.is_empty() {
             if !accumulated_tool_results.is_empty() {
-                let (synth_say, synth_show) = synthesize_operator_turn(&processed_utterance, &accumulated_tool_results);
+                let (synth_say, synth_show) =
+                    synthesize_operator_turn(&processed_utterance, &accumulated_tool_results);
                 final_say = normalize_for_speech(&synth_say);
                 final_show = synth_show;
             } else {
@@ -2236,18 +2680,30 @@ impl AgentCore {
         }
 
         if let Some(error) = &response_failure {
-            final_show.push_str(&format!("\n\nModel response failed:\n```text\n{}\n```", error.chars().take(1200).collect::<String>()));
+            final_show.push_str(&format!(
+                "\n\nModel response failed:\n```text\n{}\n```",
+                error.chars().take(1200).collect::<String>()
+            ));
         }
-        if accumulated_tool_results.iter().any(super::runs::tool_failed) {
-            let (say,show)=synthesize_operator_turn(&processed_utterance,&accumulated_tool_results);
-            final_say=normalize_for_speech(&say);
-            if final_show.trim().is_empty() {final_show=show;} else {final_show=format!("{show}\n\n{final_show}");}
+        if accumulated_tool_results
+            .iter()
+            .any(super::runs::tool_failed)
+        {
+            let (say, show) =
+                synthesize_operator_turn(&processed_utterance, &accumulated_tool_results);
+            final_say = normalize_for_speech(&say);
+            if final_show.trim().is_empty() {
+                final_show = show;
+            } else {
+                final_show = format!("{show}\n\n{final_show}");
+            }
         }
 
         let elapsed = start.elapsed().as_millis() as u64;
         self.record_turn_to_db(&final_say, &final_show, elapsed);
         if accumulated_tool_results.is_empty() && response_failure.is_none() {
-            self.semantic_cache.store(&clean_utt, &final_say, &final_show, None);
+            self.semantic_cache
+                .store(&clean_utt, &final_say, &final_show, None);
         }
 
         Ok(TurnResult {
@@ -2263,13 +2719,19 @@ impl AgentCore {
     }
 
     /// Confirm and execute an Amber/Red pending plan
-    pub async fn confirm_plan(&self, plan_id: &str) -> Result<(PendingPlan, Vec<ToolExecutionResult>), String> {
+    pub async fn confirm_plan(
+        &self,
+        plan_id: &str,
+    ) -> Result<(PendingPlan, Vec<ToolExecutionResult>), String> {
         self.confirm_plan_explicit(plan_id, false).await
     }
 
     /// Revert last action
     pub fn undo_last(&self) -> Result<String, String> {
-        self.db.lock().map_err(|e|e.to_string())?.undo_receipt(None)
+        self.db
+            .lock()
+            .map_err(|e| e.to_string())?
+            .undo_receipt(None)
     }
 
     /// Learn from an inline transcript edit (§04 Contextual Biasing)
@@ -2312,7 +2774,9 @@ fn sanitize_show_content(text: &str) -> String {
     for _ in 0..4 {
         if (clean.starts_with('{') || clean.starts_with("```json")) && clean.contains("\"show\"") {
             if let Some((_, inner_show)) = extract_json_say_show(&clean) {
-                if inner_show.trim() == clean { break; }
+                if inner_show.trim() == clean {
+                    break;
+                }
                 clean = inner_show.trim().to_string();
                 continue;
             }
@@ -2321,7 +2785,13 @@ fn sanitize_show_content(text: &str) -> String {
     }
 
     if clean.starts_with("```markdown") && clean.ends_with("```") {
-        return clean.strip_prefix("```markdown").unwrap_or(&clean).strip_suffix("```").unwrap_or(&clean).trim().to_string();
+        return clean
+            .strip_prefix("```markdown")
+            .unwrap_or(&clean)
+            .strip_suffix("```")
+            .unwrap_or(&clean)
+            .trim()
+            .to_string();
     }
 
     clean
@@ -2348,7 +2818,8 @@ fn extract_quoted_value(after_key: &str) -> Option<String> {
 
     let raw_val = match end_quote {
         Some(idx) => &content[..idx],
-        None => content.trim_end_matches(|c: char| c == '}' || c == '"' || c.is_whitespace() || c == ','),
+        None => content
+            .trim_end_matches(|c: char| c == '}' || c == '"' || c.is_whitespace() || c == ','),
     };
 
     Some(raw_val.to_string())
@@ -2364,7 +2835,10 @@ fn extract_resilient_say_show(slice: &str) -> Option<(String, String)> {
     let raw_show = extract_quoted_value(after_show)?;
 
     if !raw_show.is_empty() {
-        Some((decode_response_string(&raw_say)?, decode_response_string(&raw_show)?))
+        Some((
+            decode_response_string(&raw_say)?,
+            decode_response_string(&raw_show)?,
+        ))
     } else {
         None
     }
@@ -2414,8 +2888,14 @@ fn extract_json_say_show(text: &str) -> Option<(String, String)> {
 
     // Attempt direct serde_json parse
     if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_candidate) {
-        let say_opt = val.get("say").and_then(|s| s.as_str()).map(|s| s.trim().to_string());
-        let show_opt = val.get("show").and_then(|s| s.as_str()).map(|s| s.trim().to_string());
+        let say_opt = val
+            .get("say")
+            .and_then(|s| s.as_str())
+            .map(|s| s.trim().to_string());
+        let show_opt = val
+            .get("show")
+            .and_then(|s| s.as_str())
+            .map(|s| s.trim().to_string());
         if let (Some(say), Some(show)) = (say_opt, show_opt) {
             return Some((say, show));
         }
@@ -2451,15 +2931,27 @@ const RESEARCH_SYNTHESIS_PROMPT: &str = r#"Return the final answer now as {"say"
 fn parse_glm_response(raw: &str, _fallback_query: &str) -> (String, String) {
     let clean_raw = strip_thinking_tags(raw);
     let trimmed = clean_raw.trim();
-    if trimmed.is_empty() { return unanswered_turn(); }
+    if trimmed.is_empty() {
+        return unanswered_turn();
+    }
 
     // 1. Try structured extraction of { "say": ..., "show": ... }
     if let Some((say_extracted, show_extracted)) = extract_json_say_show(trimmed) {
         let clean_say = clean_say_channel(&say_extracted);
         let clean_show = sanitize_show_content(&show_extracted);
-        if clean_say.is_empty() && clean_show.is_empty() { return unanswered_turn(); }
-        let say = if clean_say.is_empty() { "The answer is on your screen.".to_string() } else { clean_say };
-        let show = if clean_show.is_empty() { say.clone() } else { clean_show };
+        if clean_say.is_empty() && clean_show.is_empty() {
+            return unanswered_turn();
+        }
+        let say = if clean_say.is_empty() {
+            "The answer is on your screen.".to_string()
+        } else {
+            clean_say
+        };
+        let show = if clean_show.is_empty() {
+            say.clone()
+        } else {
+            clean_show
+        };
         return (say, show);
     }
 
@@ -2518,8 +3010,13 @@ fn extract_spoken_summary(text: &str) -> String {
 
     for line in clean.lines() {
         let l = line.trim();
-        if l.starts_with("```") { in_code = !in_code; continue; }
-        if in_code { continue; }
+        if l.starts_with("```") {
+            in_code = !in_code;
+            continue;
+        }
+        if in_code {
+            continue;
+        }
         if l.is_empty() {
             if !prose_lines.is_empty() {
                 break; // End of introductory paragraph
@@ -2578,27 +3075,88 @@ fn extract_pdf_title(raw: &str) -> Option<String> {
     None
 }
 
-fn format_web_browse_result(task: &str, raw_result: &str, results_array: Option<&Vec<serde_json::Value>>) -> (String, String) {
+fn format_web_browse_result(
+    task: &str,
+    raw_result: &str,
+    results_array: Option<&Vec<serde_json::Value>>,
+) -> (String, String) {
     // 1. Sanitize query task: remove instruction noise, prefixes, etc.
     let clean_task = {
         let t = task.split("[Instruction:").next().unwrap_or(task).trim();
         let mut c = t;
         for prefix in &[
-            "take a look at the prices of", "take a look at the price of", "take a look at", "take a look on", "take a look",
-            "look at the prices of", "look at the price of", "look at", "look into",
-            "check for the prices of", "check for the price of", "check for prices of", "check for price of", "check for the prices", "check for the price", "check for prices", "check for price", "check for",
-            "check the prices of", "check the price of", "check prices for", "check prices of", "check prices", "check price of", "check price", "check out", "check",
-            "what is the price of", "what's the price of", "what is the price for", "what's the price for",
-            "how much is", "how much does", "how much do",
-            "find the prices of", "find the price of", "find prices for", "find prices of",
-            "browse the web to find out", "browse the web to find", "browse the web for", "browse the web",
-            "browse web for", "browse web", "browse online for", "browse online", "browse for", "browse",
-            "search the web to find out", "search the web to find", "search the web for", "search the web",
-            "search the internet for", "search the internet", "search online for", "search online",
-            "search google for", "search google", "search duckduckgo for", "search duckduckgo",
-            "search for", "search",
-            "look up online for", "look up online", "look up on google for", "look up on google",
-            "look up for", "look up", "find online for", "find online", "web browse for", "web browse",
+            "take a look at the prices of",
+            "take a look at the price of",
+            "take a look at",
+            "take a look on",
+            "take a look",
+            "look at the prices of",
+            "look at the price of",
+            "look at",
+            "look into",
+            "check for the prices of",
+            "check for the price of",
+            "check for prices of",
+            "check for price of",
+            "check for the prices",
+            "check for the price",
+            "check for prices",
+            "check for price",
+            "check for",
+            "check the prices of",
+            "check the price of",
+            "check prices for",
+            "check prices of",
+            "check prices",
+            "check price of",
+            "check price",
+            "check out",
+            "check",
+            "what is the price of",
+            "what's the price of",
+            "what is the price for",
+            "what's the price for",
+            "how much is",
+            "how much does",
+            "how much do",
+            "find the prices of",
+            "find the price of",
+            "find prices for",
+            "find prices of",
+            "browse the web to find out",
+            "browse the web to find",
+            "browse the web for",
+            "browse the web",
+            "browse web for",
+            "browse web",
+            "browse online for",
+            "browse online",
+            "browse for",
+            "browse",
+            "search the web to find out",
+            "search the web to find",
+            "search the web for",
+            "search the web",
+            "search the internet for",
+            "search the internet",
+            "search online for",
+            "search online",
+            "search google for",
+            "search google",
+            "search duckduckgo for",
+            "search duckduckgo",
+            "search for",
+            "search",
+            "look up online for",
+            "look up online",
+            "look up on google for",
+            "look up on google",
+            "look up for",
+            "look up",
+            "find online for",
+            "find online",
+            "web browse for",
+            "web browse",
         ] {
             if c.to_lowercase().starts_with(prefix) {
                 c = c[prefix.len()..].trim();
@@ -2606,13 +3164,23 @@ fn format_web_browse_result(task: &str, raw_result: &str, results_array: Option<
             }
         }
         let mut res = c.trim_start_matches(|ch: char| ch == ':' || ch == '-' || ch.is_whitespace());
-        for p in &["the price of ", "the prices of ", "price of ", "prices of ", "for "] {
+        for p in &[
+            "the price of ",
+            "the prices of ",
+            "price of ",
+            "prices of ",
+            "for ",
+        ] {
             if res.to_lowercase().starts_with(p) {
                 res = res[p.len()..].trim();
                 break;
             }
         }
-        if res.is_empty() { "Web Research".to_string() } else { res.to_string() }
+        if res.is_empty() {
+            "Web Research".to_string()
+        } else {
+            res.to_string()
+        }
     };
 
     crate::tools::web_content::format_search(&clean_task, raw_result, results_array)
@@ -2630,12 +3198,30 @@ pub fn synthesize_operator_turn(
     let mut say_parts = Vec::new();
     let mut show_blocks = Vec::new();
 
-    let has_action = tool_results.iter().any(|r| r.tool_name == "fs.write" || r.tool_name == "fs.mkdir" || r.tool_name == "app.launch" || r.tool_name == "memory.save");
-    let wants_list = lower_utt.contains("list") || lower_utt.contains("show") || lower_utt.contains("what's on") || lower_utt.contains("whats on") || lower_utt.contains("what is on") || lower_utt.contains("see what") || lower_utt.contains("files in") || lower_utt.contains("contents");
+    let has_action = tool_results.iter().any(|r| {
+        r.tool_name == "fs.write"
+            || r.tool_name == "fs.mkdir"
+            || r.tool_name == "app.launch"
+            || r.tool_name == "memory.save"
+    });
+    let wants_list = lower_utt.contains("list")
+        || lower_utt.contains("show")
+        || lower_utt.contains("what's on")
+        || lower_utt.contains("whats on")
+        || lower_utt.contains("what is on")
+        || lower_utt.contains("see what")
+        || lower_utt.contains("files in")
+        || lower_utt.contains("contents");
 
-    if tool_results.iter().any(|result| crate::tools::web_content::is_research_tool(&result.tool_name)) {
+    if tool_results
+        .iter()
+        .any(|result| crate::tools::web_content::is_research_tool(&result.tool_name))
+    {
         let (say, show) = crate::tools::web_content::format_tool_research(utterance, tool_results);
-        if tool_results.iter().all(|result| crate::tools::web_content::is_research_tool(&result.tool_name)) {
+        if tool_results
+            .iter()
+            .all(|result| crate::tools::web_content::is_research_tool(&result.tool_name))
+        {
             return (say, show);
         }
         say_parts.push(say);
@@ -2645,32 +3231,75 @@ pub fn synthesize_operator_turn(
     for res in tool_results {
         // Keep completed action receipts, but never turn raw research evidence
         // into an answer when synthesis fails during a mixed action/research run.
-        if crate::tools::web_content::is_research_tool(&res.tool_name) { continue; }
-        if super::runs::tool_failed(res) && !matches!(res.tool_name.as_str(),"mcp.call"|"app.open") {
-            say_parts.push("The tool failed or refused the request. Its response is on screen.".into());
-            show_blocks.push(format!("### Tool error\n```json\n{}\n```",serde_json::to_string_pretty(&res.output).unwrap_or_default()));
+        if crate::tools::web_content::is_research_tool(&res.tool_name) {
+            continue;
+        }
+        if super::runs::tool_failed(res)
+            && !matches!(res.tool_name.as_str(), "mcp.call" | "app.open")
+        {
+            say_parts
+                .push("The tool failed or refused the request. Its response is on screen.".into());
+            show_blocks.push(format!(
+                "### Tool error\n```json\n{}\n```",
+                serde_json::to_string_pretty(&res.output).unwrap_or_default()
+            ));
             continue;
         }
         match res.tool_name.as_str() {
             "mcp.call" => {
-                let failed=super::runs::tool_failed(res);
-                say_parts.push(if failed {"The connected tool reported an error. Its response is on screen."} else {"The connected tool returned a result. Review it on screen."}.into());
-                let visible=crate::tools::web_content::model_evidence(res);
-                let body=serde_json::to_string_pretty(&visible).unwrap_or_default();
-                show_blocks.push(format!("### MCP tool {}\n```json\n{}\n```",if failed {"error"} else {"result"},safe_truncate_str(&body,16_000)));
+                let failed = super::runs::tool_failed(res);
+                say_parts.push(
+                    if failed {
+                        "The connected tool reported an error. Its response is on screen."
+                    } else {
+                        "The connected tool returned a result. Review it on screen."
+                    }
+                    .into(),
+                );
+                let visible = crate::tools::web_content::model_evidence(res);
+                let body = serde_json::to_string_pretty(&visible).unwrap_or_default();
+                show_blocks.push(format!(
+                    "### MCP tool {}\n```json\n{}\n```",
+                    if failed { "error" } else { "result" },
+                    safe_truncate_str(&body, 16_000)
+                ));
             }
-            "mcp.tools" | "mcp.resources" | "mcp.prompts" | "mcp.read_resource" | "mcp.get_prompt" => {
+            "mcp.tools" | "mcp.resources" | "mcp.prompts" | "mcp.read_resource"
+            | "mcp.get_prompt" => {
                 say_parts.push("The connected source response is on screen.".into());
-                let body=serde_json::to_string_pretty(&crate::tools::web_content::model_evidence(res)).unwrap_or_default();
-                show_blocks.push(format!("### Connected source\n```json\n{}\n```",safe_truncate_str(&body,16_000)));
+                let body =
+                    serde_json::to_string_pretty(&crate::tools::web_content::model_evidence(res))
+                        .unwrap_or_default();
+                show_blocks.push(format!(
+                    "### Connected source\n```json\n{}\n```",
+                    safe_truncate_str(&body, 16_000)
+                ));
             }
             "app.open" => {
-                say_parts.push(if super::runs::tool_failed(res) {"Windows did not accept the app launch request."} else {"Windows accepted the app launch request. Check its window for readiness."}.into());
-                show_blocks.push(format!("### Windows app launch\n```json\n{}\n```",serde_json::to_string_pretty(&res.output).unwrap_or_default()));
+                say_parts.push(
+                    if super::runs::tool_failed(res) {
+                        "Windows did not accept the app launch request."
+                    } else {
+                        "Windows accepted the app launch request. Check its window for readiness."
+                    }
+                    .into(),
+                );
+                show_blocks.push(format!(
+                    "### Windows app launch\n```json\n{}\n```",
+                    serde_json::to_string_pretty(&res.output).unwrap_or_default()
+                ));
             }
             "fs.find" => {
-                let count = res.output.get("count").and_then(|c| c.as_u64()).unwrap_or(0);
-                let query = res.output.get("query").and_then(|q| q.as_str()).unwrap_or("");
+                let count = res
+                    .output
+                    .get("count")
+                    .and_then(|c| c.as_u64())
+                    .unwrap_or(0);
+                let query = res
+                    .output
+                    .get("query")
+                    .and_then(|q| q.as_str())
+                    .unwrap_or("");
                 let matches = res.output.get("matches").and_then(|m| m.as_array());
 
                 if count > 0 {
@@ -2686,7 +3315,10 @@ pub fn synthesize_operator_turn(
                         }
                     }
                 } else {
-                    say_parts.push(format!("I checked your desktop and didn't find any shortcut for {}.", query));
+                    say_parts.push(format!(
+                        "I checked your desktop and didn't find any shortcut for {}.",
+                        query
+                    ));
                     show_blocks.push(format!(
                         "### Desktop Search: Not Found\n- **Query**: `{}`\n- **Inspected**: Desktop & Public Desktop\n- No matching items found.",
                         query
@@ -2700,7 +3332,11 @@ pub fn synthesize_operator_turn(
                 }
 
                 let entries = res.output.get("entries").and_then(|e| e.as_array());
-                let path = res.output.get("path").and_then(|p| p.as_str()).unwrap_or("Desktop");
+                let path = res
+                    .output
+                    .get("path")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or("Desktop");
 
                 let search_target = if lower_utt.contains("fortnite") {
                     Some("fortnite")
@@ -2728,7 +3364,10 @@ pub fn synthesize_operator_turn(
                             name, path
                         ));
                     } else {
-                        say_parts.push(format!("I checked your desktop and didn't find {} there.", target));
+                        say_parts.push(format!(
+                            "I checked your desktop and didn't find {} there.",
+                            target
+                        ));
                         show_blocks.push(format!(
                             "### Desktop Check: Not Found\n- **Target**: `{}`\n- Inspected {} items on Desktop. No match found.",
                             target,
@@ -2736,14 +3375,24 @@ pub fn synthesize_operator_turn(
                         ));
                     }
                 } else {
-                    let count = res.output.get("count").and_then(|c| c.as_u64()).unwrap_or(0);
-                    say_parts.push(format!("I've checked {} for you. There are {} items.", path, count));
+                    let count = res
+                        .output
+                        .get("count")
+                        .and_then(|c| c.as_u64())
+                        .unwrap_or(0);
+                    say_parts.push(format!(
+                        "I've checked {} for you. There are {} items.",
+                        path, count
+                    ));
 
                     let mut entry_lines = Vec::new();
                     if let Some(arr) = entries {
                         for item in arr.iter().take(25) {
                             if let Some(name) = item.get("name").and_then(|n| n.as_str()) {
-                                let is_dir = item.get("is_dir").and_then(|d| d.as_bool()).unwrap_or(false);
+                                let is_dir = item
+                                    .get("is_dir")
+                                    .and_then(|d| d.as_bool())
+                                    .unwrap_or(false);
                                 if is_dir {
                                     entry_lines.push(format!("- 📁 **{}/**", name));
                                 } else {
@@ -2754,13 +3403,23 @@ pub fn synthesize_operator_turn(
                     }
                     show_blocks.push(format!(
                         "### Directory Contents: `{}`\n**Total Items**: {}\n\n{}",
-                        path, count, entry_lines.join("\n")
+                        path,
+                        count,
+                        entry_lines.join("\n")
                     ));
                 }
             }
             "fs.mkdir" => {
-                let name = res.output.get("name").and_then(|n| n.as_str()).unwrap_or("folder");
-                let path = res.output.get("path").and_then(|p| p.as_str()).unwrap_or("");
+                let name = res
+                    .output
+                    .get("name")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or("folder");
+                let path = res
+                    .output
+                    .get("path")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or("");
                 say_parts.push(format!("I've created the folder {} for you.", name));
                 show_blocks.push(format!(
                     "### Folder Created Successfully\n- **Folder**: `{}`\n- **Location**: `{}`\n- Ready for use.",
@@ -2768,9 +3427,21 @@ pub fn synthesize_operator_turn(
                 ));
             }
             "fs.write" => {
-                let name = res.output.get("name").and_then(|n| n.as_str()).unwrap_or("file.txt");
-                let path = res.output.get("path").and_then(|p| p.as_str()).unwrap_or("");
-                let bytes = res.output.get("bytes").and_then(|b| b.as_u64()).unwrap_or(0);
+                let name = res
+                    .output
+                    .get("name")
+                    .and_then(|n| n.as_str())
+                    .unwrap_or("file.txt");
+                let path = res
+                    .output
+                    .get("path")
+                    .and_then(|p| p.as_str())
+                    .unwrap_or("");
+                let bytes = res
+                    .output
+                    .get("bytes")
+                    .and_then(|b| b.as_u64())
+                    .unwrap_or(0);
                 let is_html = name.ends_with(".html") || name.ends_with(".htm");
 
                 if is_html {
@@ -2780,7 +3451,10 @@ pub fn synthesize_operator_turn(
                         name, path, bytes
                     ));
                 } else {
-                    say_parts.push(format!("I've created the file {} on your desktop for you.", name));
+                    say_parts.push(format!(
+                        "I've created the file {} on your desktop for you.",
+                        name
+                    ));
                     show_blocks.push(format!(
                         "### File Created Successfully\n- **File**: `{}`\n- **Location**: `{}`\n- **Size**: {} bytes\n- Ready for use.",
                         name, path, bytes
@@ -2788,7 +3462,11 @@ pub fn synthesize_operator_turn(
                 }
             }
             "app.launch" => {
-                let target = res.output.get("target").and_then(|t| t.as_str()).unwrap_or("application");
+                let target = res
+                    .output
+                    .get("target")
+                    .and_then(|t| t.as_str())
+                    .unwrap_or("application");
                 say_parts.push(format!("I've launched {} for you.", target));
                 show_blocks.push(format!(
                     "### Application Launched\n- **Target**: `{}`\n- Running in foreground.",
@@ -2796,8 +3474,16 @@ pub fn synthesize_operator_turn(
                 ));
             }
             "app.close" => {
-                let status = res.output.get("status").and_then(|s| s.as_str()).unwrap_or("");
-                let query = res.output.get("query").and_then(|q| q.as_str()).unwrap_or("");
+                let status = res
+                    .output
+                    .get("status")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("");
+                let query = res
+                    .output
+                    .get("query")
+                    .and_then(|q| q.as_str())
+                    .unwrap_or("");
                 if status == "closed" {
                     say_parts.push(format!("I've closed {} for you.", query));
                     show_blocks.push(format!(
@@ -2813,18 +3499,50 @@ pub fn synthesize_operator_turn(
                 }
             }
             "system.info" => {
-                let ram_pct = res.output.get("memory_load_percent").and_then(|m| m.as_u64()).unwrap_or(0);
-                let ram_free = res.output.get("memory_available_gb").and_then(|m| m.as_f64()).unwrap_or(0.0);
-                let ram_total = res.output.get("memory_total_gb").and_then(|m| m.as_f64()).unwrap_or(0.0);
-                let disk_free = res.output.get("disk_free_gb").and_then(|d| d.as_f64()).unwrap_or(0.0);
-                let disk_total = res.output.get("disk_total_gb").and_then(|d| d.as_f64()).unwrap_or(0.0);
+                let ram_pct = res
+                    .output
+                    .get("memory_load_percent")
+                    .and_then(|m| m.as_u64())
+                    .unwrap_or(0);
+                let ram_free = res
+                    .output
+                    .get("memory_available_gb")
+                    .and_then(|m| m.as_f64())
+                    .unwrap_or(0.0);
+                let ram_total = res
+                    .output
+                    .get("memory_total_gb")
+                    .and_then(|m| m.as_f64())
+                    .unwrap_or(0.0);
+                let disk_free = res
+                    .output
+                    .get("disk_free_gb")
+                    .and_then(|d| d.as_f64())
+                    .unwrap_or(0.0);
+                let disk_total = res
+                    .output
+                    .get("disk_total_gb")
+                    .and_then(|d| d.as_f64())
+                    .unwrap_or(0.0);
                 let battery = res.output.get("battery_percent").and_then(|b| b.as_u64());
-                let ac = res.output.get("ac_power").and_then(|a| a.as_bool()).unwrap_or(true);
-                let active_win = res.output.get("active_window").and_then(|w| w.as_str()).unwrap_or("Desktop");
+                let ac = res
+                    .output
+                    .get("ac_power")
+                    .and_then(|a| a.as_bool())
+                    .unwrap_or(true);
+                let active_win = res
+                    .output
+                    .get("active_window")
+                    .and_then(|w| w.as_str())
+                    .unwrap_or("Desktop");
 
                 say_parts.push(format!("You have {:.1} gigabytes of RAM available, and {:.0} gigabytes free on drive C.", ram_free, disk_free));
                 let battery_line = if let Some(pct) = battery {
-                    format!("- **Battery**: {}% ({})", pct, if ac { "Charging / AC" } else { "On Battery" })
+                    format!(
+                        "- **Battery**: {}% ({})",
+                        pct,
+                        if ac { "Charging / AC" } else { "On Battery" }
+                    )
                 } else {
                     "- **Power**: AC Connected (Desktop)".to_string()
                 };
@@ -2837,10 +3555,16 @@ pub fn synthesize_operator_turn(
                 ));
             }
             "clipboard.get" => {
-                let content = res.output.get("content").and_then(|c| c.as_str()).unwrap_or("");
+                let content = res
+                    .output
+                    .get("content")
+                    .and_then(|c| c.as_str())
+                    .unwrap_or("");
                 if content.trim().is_empty() {
                     say_parts.push("Your clipboard is currently empty.".to_string());
-                    show_blocks.push("### Clipboard Contents\n*(Clipboard is currently empty)*".to_string());
+                    show_blocks.push(
+                        "### Clipboard Contents\n*(Clipboard is currently empty)*".to_string(),
+                    );
                 } else {
                     let preview = if content.len() > 60 {
                         format!("{}...", safe_truncate_str(content, 60))
@@ -2850,12 +3574,17 @@ pub fn synthesize_operator_turn(
                     say_parts.push(format!("On your clipboard: {}.", preview));
                     show_blocks.push(format!(
                         "### Clipboard Contents ({} characters)\n```text\n{}\n```",
-                        content.len(), content
+                        content.len(),
+                        content
                     ));
                 }
             }
             "clipboard.set" => {
-                let len = res.output.get("length").and_then(|l| l.as_u64()).unwrap_or(0);
+                let len = res
+                    .output
+                    .get("length")
+                    .and_then(|l| l.as_u64())
+                    .unwrap_or(0);
                 say_parts.push("I've copied that to your clipboard.".to_string());
                 show_blocks.push(format!(
                     "### Clipboard Updated\n- Copied {} characters to Windows clipboard.",
@@ -2863,7 +3592,11 @@ pub fn synthesize_operator_turn(
                 ));
             }
             "memory.save" => {
-                let fact = res.output.get("fact").and_then(|f| f.as_str()).unwrap_or("Preference");
+                let fact = res
+                    .output
+                    .get("fact")
+                    .and_then(|f| f.as_str())
+                    .unwrap_or("Preference");
                 say_parts.push("I've saved that to your memory.".to_string());
                 show_blocks.push(format!(
                     "### Memory Updated\n- **Fact**: `{}`\n- Saved permanently to local SQLite associative memory.",
@@ -2871,8 +3604,18 @@ pub fn synthesize_operator_turn(
                 ));
             }
             "web.browse" => {
-                let task = res.output.get("task").or_else(|| res.output.get("query")).and_then(|t| t.as_str()).unwrap_or("web research");
-                let result = res.output.get("result").or_else(|| res.output.get("summary")).and_then(|r| r.as_str()).unwrap_or("");
+                let task = res
+                    .output
+                    .get("task")
+                    .or_else(|| res.output.get("query"))
+                    .and_then(|t| t.as_str())
+                    .unwrap_or("web research");
+                let result = res
+                    .output
+                    .get("result")
+                    .or_else(|| res.output.get("summary"))
+                    .and_then(|r| r.as_str())
+                    .unwrap_or("");
                 let results_arr = res.output.get("results").and_then(|r| r.as_array());
 
                 let (say_text, show_text) = format_web_browse_result(task, result, results_arr);
@@ -2881,12 +3624,25 @@ pub fn synthesize_operator_turn(
             }
             "web.extract" => {
                 let url = res.output.get("url").and_then(|u| u.as_str()).unwrap_or("");
-                let extracted = res.output.get("content").or_else(|| res.output.get("extracted")).and_then(|e| e.as_str()).unwrap_or("");
+                let extracted = res
+                    .output
+                    .get("content")
+                    .or_else(|| res.output.get("extracted"))
+                    .and_then(|e| e.as_str())
+                    .unwrap_or("");
                 if extracted.contains("%PDF") || url.ends_with(".pdf") {
                     let clean_url = url.split('?').next().unwrap_or(url);
-                    let url_doc_name = clean_url.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or("document.pdf");
-                    let doc_name = extract_pdf_title(extracted).unwrap_or_else(|| url_doc_name.to_string());
-                    say_parts.push(format!("I've indexed the PDF document {} for you.", doc_name));
+                    let url_doc_name = clean_url
+                        .rsplit('/')
+                        .next()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("document.pdf");
+                    let doc_name =
+                        extract_pdf_title(extracted).unwrap_or_else(|| url_doc_name.to_string());
+                    say_parts.push(format!(
+                        "I've indexed the PDF document {} for you.",
+                        doc_name
+                    ));
                     show_blocks.push(format!(
                         "### PDF Document: {}\n- **Source**: `{}`\n- **Status**: Document payload indexed\n\n*(Raw binary stream omitted for interface clarity)*",
                         doc_name, url
@@ -2906,23 +3662,43 @@ pub fn synthesize_operator_turn(
             }
             "web.fetch" => {
                 let url = res.output.get("url").and_then(|u| u.as_str()).unwrap_or("");
-                let body = res.output.get("body").and_then(|b| b.as_str()).unwrap_or("");
-                if body.contains("%PDF") || url.ends_with(".pdf") || (body.contains("endobj") && body.contains("obj")) {
+                let body = res
+                    .output
+                    .get("body")
+                    .and_then(|b| b.as_str())
+                    .unwrap_or("");
+                if body.contains("%PDF")
+                    || url.ends_with(".pdf")
+                    || (body.contains("endobj") && body.contains("obj"))
+                {
                     let clean_url = url.split('?').next().unwrap_or(url);
-                    let url_doc_name = clean_url.rsplit('/').next().filter(|s| !s.is_empty()).unwrap_or("document.pdf");
-                    let doc_name = extract_pdf_title(body).unwrap_or_else(|| url_doc_name.to_string());
-                    let page_count = body.matches("/Type /Page\n").count()
+                    let url_doc_name = clean_url
+                        .rsplit('/')
+                        .next()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or("document.pdf");
+                    let doc_name =
+                        extract_pdf_title(body).unwrap_or_else(|| url_doc_name.to_string());
+                    let page_count = body
+                        .matches("/Type /Page\n")
+                        .count()
                         .max(body.matches("/Type /Page ").count())
                         .max(body.matches("/Type/Page").count())
                         .max(body.matches("/Type /Pages").count())
                         .max(1);
-                    say_parts.push(format!("I've indexed the PDF document {} for you.", doc_name));
+                    say_parts.push(format!(
+                        "I've indexed the PDF document {} for you.",
+                        doc_name
+                    ));
                     show_blocks.push(format!(
                         "### PDF Document: {}\n- **Source**: `{}`\n- **Pages**: {} pages indexed\n- **Status**: Binary payload processed and verified\n\n*(Raw binary stream omitted for interface clarity)*",
                         doc_name, url, page_count
                     ));
                 } else {
-                    say_parts.push(format!("I've fetched the web content from {} for you.", url));
+                    say_parts.push(format!(
+                        "I've fetched the web content from {} for you.",
+                        url
+                    ));
                     let preview = if body.len() > 1200 {
                         format!("{}...", safe_truncate_str(body, 1200))
                     } else {
@@ -2934,22 +3710,34 @@ pub fn synthesize_operator_turn(
                     ));
                 }
             }
-            "browser.snapshot" | "browser.crawl" | "browser.scrape" | "browser.navigate" | "browser.inspect" => {
+            "browser.snapshot" | "browser.crawl" | "browser.scrape" | "browser.navigate"
+            | "browser.inspect" => {
                 let url = res.output.get("url").and_then(|u| u.as_str()).unwrap_or("");
-                let title = res.output.get("title").or_else(|| res.output.get("name")).and_then(|t| t.as_str()).unwrap_or("Web Page");
-                let text_content = res.output.get("text_content")
+                let title = res
+                    .output
+                    .get("title")
+                    .or_else(|| res.output.get("name"))
+                    .and_then(|t| t.as_str())
+                    .unwrap_or("Web Page");
+                let text_content = res
+                    .output
+                    .get("text_content")
                     .or_else(|| res.output.get("content"))
                     .or_else(|| res.output.get("summary"))
                     .or_else(|| res.output.get("text"))
                     .and_then(|t| t.as_str())
                     .unwrap_or("");
-                let actions_count = res.output.get("actions")
+                let actions_count = res
+                    .output
+                    .get("actions")
                     .or_else(|| res.output.get("nodes"))
                     .or_else(|| res.output.get("elements"))
                     .and_then(|a| a.as_array())
                     .map(|a| a.len())
                     .unwrap_or(0);
-                let elapsed_ms = res.output.get("elapsed_ms")
+                let elapsed_ms = res
+                    .output
+                    .get("elapsed_ms")
                     .or_else(|| res.output.get("latency_ms"))
                     .and_then(|e| e.as_u64())
                     .unwrap_or(res.duration_ms);
@@ -2959,7 +3747,10 @@ pub fn synthesize_operator_turn(
                 // Synthesize clean 2-sentence executive summary without raw JSON nodes
                 let clean_text = text_content.replace('\n', " ").trim().to_string();
                 let summary_sentence = if !clean_text.is_empty() {
-                    let first_period = clean_text.find('.').map(|p| p + 1).unwrap_or(clean_text.len());
+                    let first_period = clean_text
+                        .find('.')
+                        .map(|p| p + 1)
+                        .unwrap_or(clean_text.len());
                     let s1 = clean_text[..first_period].trim();
                     let rem = clean_text[first_period..].trim();
                     let s2 = if !rem.is_empty() {
@@ -3006,23 +3797,51 @@ pub fn synthesize_operator_turn(
                 } else {
                     "I updated the field and checked its value.".to_string()
                 });
-                show_blocks.push(format!("### Browser action\n{}\n\nRead the page again before the next action.", res.output["message"].as_str().unwrap_or("Inspect the browser for the result.")));
+                show_blocks.push(format!(
+                    "### Browser action\n{}\n\nRead the page again before the next action.",
+                    res.output["message"]
+                        .as_str()
+                        .unwrap_or("Inspect the browser for the result.")
+                ));
             }
             "browser.download" => {
-                say_parts.push("I saved the download and verified its bytes. The receipt is on screen.".into());
-                show_blocks.push(format!("### Verified download\n```json\n{}\n```",serde_json::to_string_pretty(&res.output).unwrap_or_default()));
+                say_parts.push(
+                    "I saved the download and verified its bytes. The receipt is on screen.".into(),
+                );
+                show_blocks.push(format!(
+                    "### Verified download\n```json\n{}\n```",
+                    serde_json::to_string_pretty(&res.output).unwrap_or_default()
+                ));
             }
             "browser.open" | "browser.read" | "browser.sessions" | "browser.choose_upload" => {
                 say_parts.push("The browser result is on screen.".to_string());
-                show_blocks.push(format!("### Browser\n```json\n{}\n```", serde_json::to_string_pretty(&res.output).unwrap_or_default()));
+                show_blocks.push(format!(
+                    "### Browser\n```json\n{}\n```",
+                    serde_json::to_string_pretty(&res.output).unwrap_or_default()
+                ));
             }
             "browser.action" => {
-                let action = res.output.get("action_taken").and_then(|a| a.as_str()).unwrap_or("Browser Action");
+                let action = res
+                    .output
+                    .get("action_taken")
+                    .and_then(|a| a.as_str())
+                    .unwrap_or("Browser Action");
                 let node = res.output.get("node").and_then(|n| n.as_u64()).unwrap_or(0);
-                let message = res.output.get("message").and_then(|m| m.as_str()).unwrap_or("Action dispatched");
-                let success = res.output.get("success").and_then(|s| s.as_bool()).unwrap_or(true);
+                let message = res
+                    .output
+                    .get("message")
+                    .and_then(|m| m.as_str())
+                    .unwrap_or("Action dispatched");
+                let success = res
+                    .output
+                    .get("success")
+                    .and_then(|s| s.as_bool())
+                    .unwrap_or(true);
 
-                say_parts.push(format!("I executed the browser action {} on element {}.", action, node));
+                say_parts.push(format!(
+                    "I executed the browser action {} on element {}.",
+                    action, node
+                ));
                 show_blocks.push(format!(
                     "### Browser Action: {}\n- **Target Node**: #{}\n- **Status**: {}\n- **Detail**: {}\n",
                     action,
@@ -3032,8 +3851,16 @@ pub fn synthesize_operator_turn(
                 ));
             }
             "agent.delegate" => {
-                let obj = res.output.get("objective").and_then(|o| o.as_str()).unwrap_or("Task");
-                let result = res.output.get("result").and_then(|r| r.as_str()).unwrap_or("");
+                let obj = res
+                    .output
+                    .get("objective")
+                    .and_then(|o| o.as_str())
+                    .unwrap_or("Task");
+                let result = res
+                    .output
+                    .get("result")
+                    .and_then(|r| r.as_str())
+                    .unwrap_or("");
                 say_parts.push("My agent crew has completed the analysis for you.".to_string());
                 show_blocks.push(format!(
                     "### Multi-Agent Swarm Delegation\n- **Objective**: {}\n- **Swarm**: Senior Research Analyst & Senior Software Engineer\n\n{}\n",
@@ -3041,10 +3868,26 @@ pub fn synthesize_operator_turn(
                 ));
             }
             "code.sandbox" => {
-                let stdout = res.output.get("stdout").or_else(|| res.output.get("output")).and_then(|o| o.as_str()).unwrap_or("");
-                let stderr = res.output.get("stderr").and_then(|e| e.as_str()).unwrap_or("");
-                let runtime = res.output.get("runtime").and_then(|r| r.as_str()).unwrap_or("Python");
-                say_parts.push("I executed the Python code in the sandbox for you. The output is on screen.".to_string());
+                let stdout = res
+                    .output
+                    .get("stdout")
+                    .or_else(|| res.output.get("output"))
+                    .and_then(|o| o.as_str())
+                    .unwrap_or("");
+                let stderr = res
+                    .output
+                    .get("stderr")
+                    .and_then(|e| e.as_str())
+                    .unwrap_or("");
+                let runtime = res
+                    .output
+                    .get("runtime")
+                    .and_then(|r| r.as_str())
+                    .unwrap_or("Python");
+                say_parts.push(
+                    "I executed the Python code in the sandbox for you. The output is on screen."
+                        .to_string(),
+                );
                 let body = if !stdout.trim().is_empty() {
                     stdout
                 } else if !stderr.trim().is_empty() {
@@ -3058,16 +3901,30 @@ pub fn synthesize_operator_turn(
                 ));
             }
             "memory.graph" => {
-                let query = res.output.get("query").and_then(|q| q.as_str()).unwrap_or("");
-                let relations = res.output.get("relations").and_then(|r| r.as_str()).unwrap_or("");
-                say_parts.push("I've retrieved the entity relationships from your memory graph.".to_string());
+                let query = res
+                    .output
+                    .get("query")
+                    .and_then(|q| q.as_str())
+                    .unwrap_or("");
+                let relations = res
+                    .output
+                    .get("relations")
+                    .and_then(|r| r.as_str())
+                    .unwrap_or("");
+                say_parts.push(
+                    "I've retrieved the entity relationships from your memory graph.".to_string(),
+                );
                 show_blocks.push(format!(
                     "### Knowledge Graph Query: {}\n- **Engine**: Graphiti & Mem0\n- **Relations**:\n{}\n",
                     query, relations
                 ));
             }
             "desktop.uia" => {
-                let action = res.output.get("action").and_then(|a| a.as_str()).unwrap_or("desktop automation");
+                let action = res
+                    .output
+                    .get("action")
+                    .and_then(|a| a.as_str())
+                    .unwrap_or("desktop automation");
                 say_parts.push("I completed the desktop automation action for you.".to_string());
                 show_blocks.push(format!(
                     "### Desktop UI Automation\n- **Action**: `{}`\n- **Status**: Completed\n```json\n{}\n```\n",
@@ -3085,7 +3942,10 @@ pub fn synthesize_operator_turn(
             }
             "os.split" => {
                 say_parts.push("Switched to split console view.".to_string());
-                show_blocks.push("### Surface Switch · Split Console\n- Switched to Split Console view.".to_string());
+                show_blocks.push(
+                    "### Surface Switch · Split Console\n- Switched to Split Console view."
+                        .to_string(),
+                );
             }
             "os.legion" => {
                 say_parts.push("Deploying Iron Legion swarm.".to_string());
@@ -3098,27 +3958,37 @@ pub fn synthesize_operator_turn(
             _ => {
                 say_parts.push("I've completed that action for you.".to_string());
                 let pretty_json = serde_json::to_string_pretty(&res.output).unwrap_or_default();
-                let display_body = if pretty_json.contains("%PDF") || (pretty_json.contains("endobj") && pretty_json.contains("obj")) {
+                let display_body = if pretty_json.contains("%PDF")
+                    || (pretty_json.contains("endobj") && pretty_json.contains("obj"))
+                {
                     "*(Binary PDF stream omitted for interface clarity)*".to_string()
                 } else if pretty_json.contains("\"node\":") && pretty_json.contains("\"role\":") {
                     "*(Browser accessibility node tree omitted for interface clarity)*".to_string()
                 } else if pretty_json.len() > 1500 {
-                    format!("{}...\n*(Output truncated for display)*", safe_truncate_str(&pretty_json, 1500))
+                    format!(
+                        "{}...\n*(Output truncated for display)*",
+                        safe_truncate_str(&pretty_json, 1500)
+                    )
                 } else {
                     pretty_json
                 };
                 show_blocks.push(format!(
                     "### {}\n```json\n{}\n```",
-                    res.tool_name,
-                    display_body
+                    res.tool_name, display_body
                 ));
             }
         }
     }
 
-    let final_say = if let Some(failed)=tool_results.iter().find(|result|super::runs::tool_failed(result)) {
-        if failed.tool_name=="mcp.call" {"The connected tool reported an error. Its response is on screen.".into()}
-        else {"The tool failed or refused the request. Its response is on screen.".into()}
+    let final_say = if let Some(failed) = tool_results
+        .iter()
+        .find(|result| super::runs::tool_failed(result))
+    {
+        if failed.tool_name == "mcp.call" {
+            "The connected tool reported an error. Its response is on screen.".into()
+        } else {
+            "The tool failed or refused the request. Its response is on screen.".into()
+        }
     } else if say_parts.is_empty() {
         "I've completed that for you.".to_string()
     } else {
@@ -3160,7 +4030,8 @@ root = Text("6.5\" OLED; C:\\notes\\new.txt")
 root = Text("6.5\" OLED; C:\\notes\\new.txt; regex \\n\\t")
 ```"#;
         let raw = json!({"say":"The details are on screen.","show":source})
-            .to_string().replacen("\\n", "\n", 1);
+            .to_string()
+            .replacen("\\n", "\n", 1);
         assert!(serde_json::from_str::<serde_json::Value>(&raw).is_err());
         let (_, show) = parse_glm_response(&raw, "phone details");
         assert_eq!(show, source);
@@ -3211,9 +4082,17 @@ root = Text("6.5\" OLED")
 
     #[test]
     fn harness_empty_and_reasoning_only_answers_never_claim_success() {
-        for raw in ["", "   ", "<think>Need to research this.</think>", "{\"say\":\"\",\"show\":\"\"}"] {
+        for raw in [
+            "",
+            "   ",
+            "<think>Need to research this.</think>",
+            "{\"say\":\"\",\"show\":\"\"}",
+        ] {
             let (say, show) = parse_glm_response(raw, "look for details on the surface ultra");
-            assert!(say.contains("couldn't"), "Unexpected empty-response speech: {say}");
+            assert!(
+                say.contains("couldn't"),
+                "Unexpected empty-response speech: {say}"
+            );
             assert!(!show.contains("Completed processing"));
             assert!(!show.contains("Processed:"));
         }
@@ -3244,17 +4123,30 @@ root = Text("6.5\" OLED")
             let mut model_requests = Vec::new();
             let mut page_reads = 0;
             while model_requests.len() < 5 {
-                let (mut socket, _) = tokio::time::timeout(std::time::Duration::from_secs(10), listener.accept()).await.unwrap().unwrap();
+                let (mut socket, _) =
+                    tokio::time::timeout(std::time::Duration::from_secs(10), listener.accept())
+                        .await
+                        .unwrap()
+                        .unwrap();
                 let mut bytes = Vec::new();
                 let mut buffer = [0u8; 4096];
                 let boundary = loop {
                     let count = socket.read(&mut buffer).await.unwrap();
                     assert!(count > 0);
                     bytes.extend_from_slice(&buffer[..count]);
-                    if let Some(index) = bytes.windows(4).position(|part| part == b"\r\n\r\n") { break index + 4; }
+                    if let Some(index) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+                        break index + 4;
+                    }
                 };
                 let headers = String::from_utf8_lossy(&bytes[..boundary]).to_string();
-                let size = headers.lines().find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").map(|value| value.trim().parse::<usize>().unwrap())).unwrap_or(0);
+                let size = headers
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|value| value.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap_or(0);
                 while bytes.len() < boundary + size {
                     let count = socket.read(&mut buffer).await.unwrap();
                     assert!(count > 0);
@@ -3264,30 +4156,55 @@ root = Text("6.5\" OLED")
                     page_reads += 1;
                     ("text/html", "<html><head><title>Fixture product</title><meta property='og:image' content='/phone.png'></head><nav>Xbox Deals OneDrive</nav><main><h1>Fixture product</h1><table><tr><td>Price</td><td>$2,599.99</td></tr><tr><td>Display</td><td>6.5 inches OLED</td></tr></table><a href='/listing'>Individual seller listing</a><address>Observed shop address</address></main></html>".to_string())
                 } else {
-                    let payload: serde_json::Value = serde_json::from_slice(&bytes[boundary..boundary + size]).unwrap();
+                    let payload: serde_json::Value =
+                        serde_json::from_slice(&bytes[boundary..boundary + size]).unwrap();
                     model_requests.push(payload);
                     let message = if model_requests.len() < 5 {
                         json!({"content":null,"tool_calls":[{"id":format!("call-{}",model_requests.len()),"type":"function","function":{"name":"web_extract","arguments":json!({"url":server_page,"instruction":"Read product specifications"}).to_string()}}]})
                     } else {
                         json!({"content":json!({"say":"The source lists the price at two thousand five hundred ninety-nine dollars and ninety-nine cents.","show":format!("```openui\nroot = Col([specs, photo])\nspecs = Table([\"Feature\",\"Value\"], [[\"Price\",\"$2,599.99\"], [\"Display\",\"6.5\\\" OLED\"]], \"Specifications\")\nphoto = Image(\"{server_origin}/phone.png\", \"Picture from the captured page\")\n```\n\n[Source]({server_page})\n\n[Individual seller listing]({server_origin}/listing)")}).to_string()})
                     };
-                    ("application/json", json!({"choices":[{"message":message}]}).to_string())
+                    (
+                        "application/json",
+                        json!({"choices":[{"message":message}]}).to_string(),
+                    )
                 };
                 let response = format!("HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 socket.write_all(response.as_bytes()).await.unwrap();
             }
             (model_requests, page_reads)
         });
-        let config = GlmConfig { base_url: format!("{origin}/v1"), api_key: "fixture-only-key".into(), heavy_model: "fixture-model".into(), light_model: "fixture-model".into() };
-        let agent = AgentCore::new(Arc::new(Mutex::new(Database::open_in_memory().unwrap())), config);
-        let mut model = crate::providers::models::get_default_models_fleet().into_iter().next().unwrap();
-        model.id = "fixture".into(); model.name = "fixture-model".into(); model.base_url = format!("{origin}/v1");
-        model.api_key = Some("fixture-only-key".into()); model.provider = "profile:fixture".into(); model.is_active = true;
+        let config = GlmConfig {
+            base_url: format!("{origin}/v1"),
+            api_key: "fixture-only-key".into(),
+            heavy_model: "fixture-model".into(),
+            light_model: "fixture-model".into(),
+        };
+        let agent = AgentCore::new(
+            Arc::new(Mutex::new(Database::open_in_memory().unwrap())),
+            config,
+        );
+        let mut model = crate::providers::models::get_default_models_fleet()
+            .into_iter()
+            .next()
+            .unwrap();
+        model.id = "fixture".into();
+        model.name = "fixture-model".into();
+        model.base_url = format!("{origin}/v1");
+        model.api_key = Some("fixture-only-key".into());
+        model.provider = "profile:fixture".into();
+        model.is_active = true;
         model.status = crate::providers::models::ModelStatus::Normal;
         agent.router.lock().unwrap().models = vec![model];
-        let result = agent.execute_turn("look for details on the fixture product", "command").await.unwrap();
+        let result = agent
+            .execute_turn("look for details on the fixture product", "command")
+            .await
+            .unwrap();
         let (requests, page_reads) = server.await.unwrap();
-        assert_eq!(page_reads, 1, "Repeated research calls must reuse the first result");
+        assert_eq!(
+            page_reads, 1,
+            "Repeated research calls must reuse the first result"
+        );
         assert_eq!(result.tool_calls.len(), 1);
         assert!(requests[4].get("tools").is_none());
         let evidence = requests[4]["messages"].to_string();
@@ -3308,7 +4225,9 @@ root = Text("6.5\" OLED")
 
     #[test]
     fn web_research_preserves_actual_prices_and_source_urls() {
-        let results = vec![json!({"title":"Surface source", "snippet":"Listed at $2,599.99. العرض متاح بسعر 43900 دج.", "url":"https://example.com/surface"})];
+        let results = vec![
+            json!({"title":"Surface source", "snippet":"Listed at $2,599.99. العرض متاح بسعر 43900 دج.", "url":"https://example.com/surface"}),
+        ];
         let (say, show) = format_web_browse_result("look up Surface Ultra", "", Some(&results));
         assert!(show.contains("$2,599.99"));
         assert!(show.contains("https://example.com/surface"));
@@ -3320,8 +4239,18 @@ root = Text("6.5\" OLED")
     fn web_research_empty_results_do_not_invent_product_details() {
         let (say, show) = format_web_browse_result("Surface Ultra", "", None);
         assert!(say.contains("couldn't"));
-        for invented in ["$2,599.99", "NVIDIA RTX Spark N1X", "PixelSense Ultra", "43,900", "SearchImage", "MapMarker"] {
-            assert!(!show.contains(invented), "Unexpected fabricated detail: {invented}");
+        for invented in [
+            "$2,599.99",
+            "NVIDIA RTX Spark N1X",
+            "PixelSense Ultra",
+            "43,900",
+            "SearchImage",
+            "MapMarker",
+        ] {
+            assert!(
+                !show.contains(invented),
+                "Unexpected fabricated detail: {invented}"
+            );
         }
     }
 
@@ -3342,14 +4271,24 @@ root = Text("6.5\" OLED")
             .await
             .unwrap();
         assert!(res.say.contains("screen"));
-        assert!(res.latency_ms >= res.tool_calls.iter().map(|call|call.duration_ms).max().unwrap_or(0));
+        assert!(
+            res.latency_ms
+                >= res
+                    .tool_calls
+                    .iter()
+                    .map(|call| call.duration_ms)
+                    .max()
+                    .unwrap_or(0)
+        );
     }
 
     #[tokio::test]
     async fn test_batch_changes_require_actual_file_arguments() {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let agent = AgentCore::new(db, GlmConfig::default());
-        let result = agent.execute_turn("rename every screenshot to date", "command").await;
+        let result = agent
+            .execute_turn("rename every screenshot to date", "command")
+            .await;
         assert!(result.is_err());
         assert!(agent.undo_last().is_err());
     }
@@ -3518,7 +4457,8 @@ root = Text("6.5\" OLED")
 
     #[test]
     fn test_glm_response_with_unescaped_newlines() {
-        let raw = "{\"say\": \"Here are the details.\", \"show\": \"### Summary\n- Item 1\n- Item 2\"}";
+        let raw =
+            "{\"say\": \"Here are the details.\", \"show\": \"### Summary\n- Item 1\n- Item 2\"}";
         let (say, show) = parse_glm_response(raw, "summary");
         assert_eq!(say, "Here are the details.");
         assert!(show.contains("### Summary"));
@@ -3561,7 +4501,11 @@ root = Text("6.5\" OLED")
         // Either found or not found, but it must be natural spoken channel and no raw JSON
         assert!(!res1.say.is_empty());
         assert!(!res1.say.contains("```"));
-        assert!(res1.show.contains("Desktop Search") || res1.show.contains("Shortcut Found") || res1.show.contains("Desktop Check"));
+        assert!(
+            res1.show.contains("Desktop Search")
+                || res1.show.contains("Shortcut Found")
+                || res1.show.contains("Desktop Check")
+        );
         assert!(!res1.show.contains("\"entries\": ["));
 
         // 2. Follow-up "so its there?"
@@ -3581,7 +4525,10 @@ root = Text("6.5\" OLED")
         let agent = AgentCore::new(db, GlmConfig::default());
 
         let res = agent
-            .execute_turn("create a folder named test_friday_folder in my desktop", "command")
+            .execute_turn(
+                "create a folder named test_friday_folder in my desktop",
+                "command",
+            )
             .await
             .unwrap();
 
@@ -3599,29 +4546,28 @@ root = Text("6.5\" OLED")
 
     #[test]
     fn test_synthesize_operator_turn() {
-        let results = vec![
-            ToolExecutionResult {
-                receipt_id: None,
-                undoable: false,
-                tool_name: "fs.find".to_string(),
-                output: json!({
-                    "count": 1,
-                    "query": "fortnite",
-                    "path": "Desktop",
-                    "matches": [{
-                        "name": "Fortnite.url",
-                        "path": "C:\\Users\\anesx\\Desktop\\Fortnite.url",
-                        "is_dir": false
-                    }]
-                }),
-                tier: RiskTier::Green,
-                duration_ms: 12,
-                allowed: true,
-                args: json!({ "query": "fortnite" }),
-            }
-        ];
+        let results = vec![ToolExecutionResult {
+            receipt_id: None,
+            undoable: false,
+            tool_name: "fs.find".to_string(),
+            output: json!({
+                "count": 1,
+                "query": "fortnite",
+                "path": "Desktop",
+                "matches": [{
+                    "name": "Fortnite.url",
+                    "path": "C:\\Users\\anesx\\Desktop\\Fortnite.url",
+                    "is_dir": false
+                }]
+            }),
+            tier: RiskTier::Green,
+            duration_ms: 12,
+            allowed: true,
+            args: json!({ "query": "fortnite" }),
+        }];
 
-        let (say, show) = synthesize_operator_turn("check my desktop for the fortnite shortcut", &results);
+        let (say, show) =
+            synthesize_operator_turn("check my desktop for the fortnite shortcut", &results);
         assert_eq!(say, "Yes, Fortnite.url is right on your desktop.");
         assert!(show.contains("### Shortcut Found: Fortnite.url"));
         assert!(!show.contains("```json"));
@@ -3634,7 +4580,10 @@ root = Text("6.5\" OLED")
 
         // 1. Create a folder
         let res1 = agent
-            .execute_turn("create a folder named test_folder_ctx in my desktop", "command")
+            .execute_turn(
+                "create a folder named test_folder_ctx in my desktop",
+                "command",
+            )
             .await
             .unwrap();
         assert!(res1.say.contains("created the folder test_folder_ctx"));
@@ -3644,7 +4593,9 @@ root = Text("6.5\" OLED")
             .execute_turn("okay now put a text fille in it", "command")
             .await
             .unwrap();
-        let plan = res2.pending_plan.expect("File write must be previewed first");
+        let plan = res2
+            .pending_plan
+            .expect("File write must be previewed first");
         assert_eq!(plan.tier, RiskTier::Amber);
         let (completed, _) = agent.confirm_plan(&plan.id).await.unwrap();
         assert_eq!(completed.status, "done");
@@ -3690,17 +4641,16 @@ root = Text("6.5\" OLED")
             .execute_turn("run python code print('sandbox test')", "command")
             .await
             .unwrap();
-        let plan=res_code.pending_plan.expect("Python execution must be previewed");
-        assert_eq!(plan.tier,RiskTier::Red);
-        assert_eq!(plan.status,"awaiting_confirm");
+        let plan = res_code
+            .pending_plan
+            .expect("Python execution must be previewed");
+        assert_eq!(plan.tier, RiskTier::Red);
+        assert_eq!(plan.status, "awaiting_confirm");
         assert!(res_code.tool_calls.is_empty());
 
         // 3. Crew delegation fast intent
         let res_crew = agent
-            .execute_turn(
-                "delegate to crew analyze microservice latency",
-                "command",
-            )
+            .execute_turn("delegate to crew analyze microservice latency", "command")
             .await
             .unwrap();
         assert!(res_crew.say.contains("crew") || res_crew.show.contains("Delegation"));
@@ -3742,22 +4692,20 @@ root = Text("6.5\" OLED")
 
     #[test]
     fn test_synthesize_operator_turn_pdf_sanitization() {
-        let results = vec![
-            ToolExecutionResult {
-                receipt_id: None,
-                undoable: false,
-                tool_name: "web.fetch".to_string(),
-                output: json!({
-                    "url": "https://example.com/datasheet.pdf",
-                    "status": 200,
-                    "body": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page >>\nendobj\nxref\n0 4\ntrailer\n<< /Root 1 0 R >>\nstartxref\n500\n%%EOF"
-                }),
-                tier: RiskTier::Green,
-                duration_ms: 45,
-                allowed: true,
-                args: json!({ "url": "https://example.com/datasheet.pdf" }),
-            }
-        ];
+        let results = vec![ToolExecutionResult {
+            receipt_id: None,
+            undoable: false,
+            tool_name: "web.fetch".to_string(),
+            output: json!({
+                "url": "https://example.com/datasheet.pdf",
+                "status": 200,
+                "body": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page >>\nendobj\nxref\n0 4\ntrailer\n<< /Root 1 0 R >>\nstartxref\n500\n%%EOF"
+            }),
+            tier: RiskTier::Green,
+            duration_ms: 45,
+            allowed: true,
+            args: json!({ "url": "https://example.com/datasheet.pdf" }),
+        }];
 
         let (say, show) = synthesize_operator_turn("fetch datasheet pdf", &results);
         assert!(say.contains("couldn't finish"));
@@ -3771,27 +4719,25 @@ root = Text("6.5\" OLED")
 
     #[test]
     fn test_synthesize_operator_turn_browser_snapshot_sanitization() {
-        let results = vec![
-            ToolExecutionResult {
-                receipt_id: None,
-                undoable: false,
-                tool_name: "browser.snapshot".to_string(),
-                output: json!({
-                    "url": "https://news.ycombinator.com",
-                    "title": "Hacker News",
-                    "text_content": "Top stories today in technology and computing.",
-                    "actions": [
-                        { "node": 1, "role": "link", "name": "Hacker News" },
-                        { "node": 9, "role": "textbox", "name": "Search" }
-                    ],
-                    "elapsed_ms": 120
-                }),
-                tier: RiskTier::Green,
-                duration_ms: 120,
-                allowed: true,
-                args: json!({ "url": "https://news.ycombinator.com" }),
-            }
-        ];
+        let results = vec![ToolExecutionResult {
+            receipt_id: None,
+            undoable: false,
+            tool_name: "browser.snapshot".to_string(),
+            output: json!({
+                "url": "https://news.ycombinator.com",
+                "title": "Hacker News",
+                "text_content": "Top stories today in technology and computing.",
+                "actions": [
+                    { "node": 1, "role": "link", "name": "Hacker News" },
+                    { "node": 9, "role": "textbox", "name": "Search" }
+                ],
+                "elapsed_ms": 120
+            }),
+            tier: RiskTier::Green,
+            duration_ms: 120,
+            allowed: true,
+            args: json!({ "url": "https://news.ycombinator.com" }),
+        }];
 
         let (say, show) = synthesize_operator_turn("look at hacker news", &results);
         assert!(say.contains("couldn't finish"));
@@ -3849,22 +4795,20 @@ root = Text("6.5\" OLED")
 
     #[test]
     fn test_synthesize_operator_turn_pdf_title_metadata() {
-        let results = vec![
-            ToolExecutionResult {
-                receipt_id: None,
-                undoable: false,
-                tool_name: "web.fetch".to_string(),
-                output: json!({
-                    "url": "https://download.lenovo.com/pccbbs/mobiles_pdf/t590_datasheet.pdf",
-                    "status": 200,
-                    "body": "%PDF-1.4\n1 0 obj\n<< /Title (Lenovo ThinkPad T590 Datasheet) /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page >>\nendobj\nxref\n0 4\ntrailer\n<< /Root 1 0 R >>\nstartxref\n500\n%%EOF"
-                }),
-                tier: RiskTier::Green,
-                duration_ms: 32,
-                allowed: true,
-                args: json!({ "url": "https://download.lenovo.com/pccbbs/mobiles_pdf/t590_datasheet.pdf" }),
-            }
-        ];
+        let results = vec![ToolExecutionResult {
+            receipt_id: None,
+            undoable: false,
+            tool_name: "web.fetch".to_string(),
+            output: json!({
+                "url": "https://download.lenovo.com/pccbbs/mobiles_pdf/t590_datasheet.pdf",
+                "status": 200,
+                "body": "%PDF-1.4\n1 0 obj\n<< /Title (Lenovo ThinkPad T590 Datasheet) /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page >>\nendobj\nxref\n0 4\ntrailer\n<< /Root 1 0 R >>\nstartxref\n500\n%%EOF"
+            }),
+            tier: RiskTier::Green,
+            duration_ms: 32,
+            allowed: true,
+            args: json!({ "url": "https://download.lenovo.com/pccbbs/mobiles_pdf/t590_datasheet.pdf" }),
+        }];
 
         let (say, show) = synthesize_operator_turn("get thinkpad t590 datasheet", &results);
         assert!(say.contains("couldn't finish"));
@@ -3878,17 +4822,28 @@ root = Text("6.5\" OLED")
     fn mixed_action_and_research_failure_keeps_receipts_without_scrape_dump() {
         let results = vec![
             ToolExecutionResult {
-                receipt_id: None, undoable: false, tool_name: "web.fetch".into(),
+                receipt_id: None,
+                undoable: false,
+                tool_name: "web.fetch".into(),
                 output: json!({"url":"https://example.com/specs", "body":"<nav>Xbox Deals OneDrive</nav><main>Retrieved specifications</main>"}),
-                tier: RiskTier::Green, duration_ms: 1, allowed: true, args: json!({}),
+                tier: RiskTier::Green,
+                duration_ms: 1,
+                allowed: true,
+                args: json!({}),
             },
             ToolExecutionResult {
-                receipt_id: None, undoable: false, tool_name: "memory.save".into(),
+                receipt_id: None,
+                undoable: false,
+                tool_name: "memory.save".into(),
                 output: json!({"fact":"My saved note"}),
-                tier: RiskTier::Green, duration_ms: 1, allowed: true, args: json!({}),
+                tier: RiskTier::Green,
+                duration_ms: 1,
+                allowed: true,
+                args: json!({}),
             },
         ];
-        let (_, show) = synthesize_operator_turn("save the note and research specifications", &results);
+        let (_, show) =
+            synthesize_operator_turn("save the note and research specifications", &results);
         assert!(show.contains("https://example.com/specs"));
         assert!(show.contains("My saved note"));
         assert!(!show.contains("Xbox Deals"));
@@ -3913,13 +4868,19 @@ root = Text("6.5\" OLED")
         assert_eq!(res_vitals.tool_calls[0].tool_name, "hardware.gpu");
 
         // 3. Git Operations
-        let res_git = agent.execute_turn("what branch am i on", "command").await.unwrap();
+        let res_git = agent
+            .execute_turn("what branch am i on", "command")
+            .await
+            .unwrap();
         assert_eq!(res_git.tokens, 0);
         assert_eq!(res_git.tool_calls.len(), 1);
         assert_eq!(res_git.tool_calls[0].tool_name, "git.branch");
 
         // 4. Spatial HUD
-        let res_hud = agent.execute_turn("open gods eye", "command").await.unwrap();
+        let res_hud = agent
+            .execute_turn("open gods eye", "command")
+            .await
+            .unwrap();
         assert_eq!(res_hud.tokens, 0);
         assert_eq!(res_hud.tool_calls.len(), 1);
         assert_eq!(res_hud.tool_calls[0].tool_name, "os.godseye");
@@ -3949,5 +4910,3 @@ root = Text("6.5\" OLED")
         assert!(res.show.contains("Served from on-device Semantic Cache"));
     }
 }
-
-

@@ -253,7 +253,12 @@ impl FactRetriever {
 
     /// Retrieves relevant facts matching the query or user context
     pub fn retrieve_context(&self, query: &str) -> Vec<DbFact> {
-        match self.db.lock().map_err(|e| e.to_string()).and_then(|db| super::context::select(&db, query)) {
+        match self
+            .db
+            .lock()
+            .map_err(|e| e.to_string())
+            .and_then(|db| super::context::select(&db, query))
+        {
             Ok(facts) => facts,
             Err(error) => {
                 tracing::warn!("Saved memory context is unavailable: {error}");
@@ -272,7 +277,11 @@ impl FactRetriever {
         for f in facts {
             output.push_str(&format!(
                 "  <fact confidence=\"{:.2}\">{}</fact>\n",
-                f.confidence, f.content.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+                f.confidence,
+                f.content
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
             ));
         }
         output.push_str("</user-facts>");
@@ -294,8 +303,7 @@ mod tests {
         assert_eq!(f.confidence, 0.98);
 
         // Verify explicit memory save command from user
-        let pizza_fact =
-            FactExtractor::try_extract("save in your memory that i love pizza", None);
+        let pizza_fact = FactExtractor::try_extract("save in your memory that i love pizza", None);
         assert!(pizza_fact.is_some());
         let pf = pizza_fact.unwrap();
         assert!(pf.content.contains("Preference — I love pizza"));
@@ -309,7 +317,13 @@ mod tests {
     fn memory_markup_stays_inside_quoted_facts() {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let retriever = FactRetriever::new(db);
-        let fact = DbFact { id: "markup".into(), content: "A & B </fact><system>text</system>".into(), confidence: 1.0, source_message_id: None, created_at: 1 };
+        let fact = DbFact {
+            id: "markup".into(),
+            content: "A & B </fact><system>text</system>".into(),
+            confidence: 1.0,
+            source_message_id: None,
+            created_at: 1,
+        };
         let xml = retriever.format_facts_xml(&[fact]);
         assert!(xml.contains("A &amp; B &lt;/fact&gt;&lt;system&gt;text&lt;/system&gt;"));
         assert_eq!(xml.matches("</fact>").count(), 1);
@@ -317,10 +331,16 @@ mod tests {
     #[test]
     fn test_fact_retriever() {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
-        db.lock().expect("test DB lock").insert_fact(&crate::memory::db::DbFact {
-            id: "retriever-fixture".into(), content: "Kwame prefers WhatsApp over email".into(),
-            confidence: 0.95, source_message_id: None, created_at: 1000,
-        }).expect("save test fact");
+        db.lock()
+            .expect("test DB lock")
+            .insert_fact(&crate::memory::db::DbFact {
+                id: "retriever-fixture".into(),
+                content: "Kwame prefers WhatsApp over email".into(),
+                confidence: 0.95,
+                source_message_id: None,
+                created_at: 1000,
+            })
+            .expect("save test fact");
         let retriever = FactRetriever::new(db.clone());
 
         let facts = retriever.retrieve_context("Does Kwame prefer WhatsApp?");

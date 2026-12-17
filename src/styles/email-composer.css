@@ -110,11 +110,11 @@
   .email-refine-group { border-left: 0; border-top: 1px solid hsl(var(--line)); padding-left: 0; padding-top: 16px; }
   .email-actions button,.email-output-group>button { max-width: 100%; white-space: normal; }
 }
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) {
   .email-composer button,.email-composer input,.email-readiness-fill { transition: none; }
   .email-notice { animation: none; }
   .email-composer button:hover:not(:disabled),.email-composer button:active:not(:disabled) { transform: none; }
-}
+ } }
 .email-composer[data-reduced=true] button,.email-composer[data-reduced=true] input,.email-composer[data-reduced=true] .email-readiness-fill { transition: none; }
 .email-composer[data-reduced=true] .email-notice { animation: none; }
 .email-composer[data-reduced=true] button:hover:not(:disabled),.email-composer[data-reduced=true] button:active:not(:disabled) { transform: none; }

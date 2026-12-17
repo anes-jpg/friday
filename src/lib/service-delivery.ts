@@ -1,6 +1,8 @@
 import { strToU8, zipSync } from "fflate"
 import { getAsset, putAsset } from "./creative/storage"
 import { brandContext } from "./brand-kit"
+import { serviceProfileReadinessForProject } from "./service-readiness"
+import { assessServiceProfileReviews } from "./service-profile-review"
 import { useProjects, type ProjectItem, type WorkspaceProject } from "./projects"
 import { recordFingerprint } from "./workspace-record"
 import { readService, selectedServiceEvidence, serviceSchema, serviceFileSchema, quotationMarkdown, type ServiceDraft, type ServiceFile } from "./service-workspace"
@@ -78,22 +80,28 @@ export async function recordClientAcceptance(project:WorkspaceProject,item:Proje
   return serviceSchema.parse({...draft,acceptance:{client:client.trim(),evidence:evidence.trim(),recordedAt:new Date().toISOString(),signature}})
 }
 export async function createDeliveryPack(project:WorkspaceProject,item:ProjectItem):Promise<Blob> {
-  const draft=readService(currentItem(project,item)),sourceEvidence=selectedServiceEvidence(project.id,draft),signature=await deliverySignature(project,draft)
-  const accepted=Boolean(draft.acceptance&&draft.acceptance.signature===signature),brand=brandContext(project.id)
-  const manifest={version:1,createdAt:new Date().toISOString(),project:project.name,engagement:draft.title,revision:draft.contentRevision,signature,acceptance:accepted?draft.acceptance:null,priorAcceptanceStale:Boolean(draft.acceptance&&!accepted),files:draft.files}
+  const draft=readService(currentItem(project,item)),sourceEvidence=selectedServiceEvidence(project.id,draft),profileReadiness=serviceProfileReadinessForProject(project.id,draft.workflow),profileReviews=assessServiceProfileReviews(project,draft),brand=brandContext(project.id),signature=await deliverySignature(project,draft)
+  const accepted=Boolean(draft.acceptance&&draft.acceptance.signature===signature)
+  const currentReviews=profileReviews.filter(review=>review.current)
+  const profileReviewCounts={total:profileReviews.length,current:currentReviews.length,stale:profileReviews.length-currentReviews.length,meetsRule:currentReviews.filter(review=>review.outcome==="meets-rule").length,needsChange:currentReviews.filter(review=>review.outcome==="needs-change").length,notReviewed:currentReviews.filter(review=>review.outcome==="not-reviewed").length}
+  const manifest={version:1,createdAt:new Date().toISOString(),project:project.name,engagement:draft.title,revision:draft.contentRevision,signature,acceptance:accepted?draft.acceptance:null,priorAcceptanceStale:Boolean(draft.acceptance&&!accepted),profileReadiness:{file:"profile-readiness.json",coverage:profileReadiness.coverage,brandReviewStatus:profileReadiness.brandReviewStatus,profileSaved:profileReadiness.profileSaved},profileReviews:{file:"profile-reviews.json",method:"manual",counts:profileReviewCounts},files:draft.files}
   const files:Record<string,Uint8Array>={
     "manifest.json":strToU8(JSON.stringify(manifest,null,2)),
-    "brief.json":strToU8(JSON.stringify({workflow:draft.workflow,client:draft.client,language:draft.language,brief:draft.brief,brand,sourceIds:draft.sourceIds,sourceEvidence},null,2)),
+    "brief.json":strToU8(JSON.stringify({workflow:draft.workflow,client:draft.client,language:draft.language,brief:draft.brief,brand,profileReadiness,profileReviews,sourceIds:draft.sourceIds,sourceEvidence},null,2)),
+    "profile-readiness.json":strToU8(JSON.stringify(profileReadiness,null,2)),
+    "profile-reviews.json":strToU8(JSON.stringify(profileReviews,null,2)),
     "checks.json":strToU8(JSON.stringify(draft.checks.map(check=>({...check,current:check.revision===draft.contentRevision})),null,2)),
     "feedback.json":strToU8(JSON.stringify(draft.feedback,null,2)),
-    "README.md":strToU8([`# ${draft.title}`,accepted?"Client acceptance is recorded for this exact pack revision.":"DRAFT HANDOFF — current client acceptance is not recorded.",`Customer: ${draft.client||"To confirm"}`,`Content revision: ${draft.contentRevision}`,"", "## Run and delivery instructions",draft.instructions||"Not provided. Agree the delivery and run instructions before handoff.","", "## Review notes",`${draft.feedback.filter(value=>!value.resolved).length} open feedback items. ${draft.checks.filter(value=>value.revision!==draft.contentRevision).length} checks belong to an older content revision.`,"Browser inspection and manual tests are identified separately in checks.json. Untested behavior has no passing result.","Only explicitly attached files are included. Pack creation does not publish the work or send it to a client."].join("\n\n")),
+    "README.md":strToU8([`# ${draft.title}`,accepted?"Client acceptance is recorded for this exact pack revision.":"DRAFT HANDOFF — current client acceptance is not recorded.",`Customer: ${draft.client||"To confirm"}`,`Content revision: ${draft.contentRevision}`,"", "## Run and delivery instructions",draft.instructions||"Not provided. Agree the delivery and run instructions before handoff.","", "## Review notes",`${draft.feedback.filter(value=>!value.resolved).length} open feedback items. ${draft.checks.filter(value=>value.revision!==draft.contentRevision).length} checks belong to an older content revision.`,"Browser inspection and manual tests are identified separately in checks.json. Untested behavior has no passing result.","## Brand profile readiness","See profile-readiness.json for the workflow-specific saved profile fields that are recorded, open or unresolved. This report reads saved profile values and internal review metadata; it does not verify visual fidelity, production readiness, rights, client approval or service completion. Blank fields and explicit questions remain open.","## Manual profile review",`See profile-reviews.json for ${profileReviewCounts.total} recorded observations: ${profileReviewCounts.current} current and ${profileReviewCounts.stale} out of date. Outcome counts in manifest.json include only current observations.`,"Each manual observation captures a saved rule, deliverable or attachment, reviewer, evidence and revision. Out-of-date observations are retained with reasons and must be reviewed against the current work. Not reviewed is not a passing result. These observations are not automated visual assessments and do not establish client approval or service completion.","Only explicitly attached files are included. Pack creation does not publish the work or send it to a client."].join("\n\n")),
   }
   draft.deliverables.forEach((value,index)=>{files[`deliverables/${index+1}.md`]=strToU8(`# ${value.name}\n\n${value.text||"Draft not supplied."}`)})
   if(draft.quote.length)files["quotation.md"]=strToU8(quotationMarkdown(draft))
   const paths=new Set<string>()
   for(const file of draft.files){const path=deliveryPath(file.path);if(paths.has(path.toLowerCase()))throw new Error("The delivery pack contains duplicate file paths.");paths.add(path.toLowerCase());files[`files/${path}`]=new Uint8Array(await (await deliveryBlob(item.id,file)).arrayBuffer())}
   currentItem(project,item)
-  if(signature!==await deliverySignature(project,draft))throw new Error("The brand kit or selected source evidence changed during export. Review the current delivery revision.")
+  const finalSignature=await deliverySignature(project,draft)
+  currentItem(project,item)
+  if(signature!==finalSignature||JSON.stringify(brandContext(project.id))!==JSON.stringify(brand)||JSON.stringify(selectedServiceEvidence(project.id,draft))!==JSON.stringify(sourceEvidence)||JSON.stringify(serviceProfileReadinessForProject(project.id,draft.workflow))!==JSON.stringify(profileReadiness)||JSON.stringify(assessServiceProfileReviews(project,draft))!==JSON.stringify(profileReviews))throw new Error("The brand profile or selected source evidence changed during export. Review the current delivery revision.")
   if(Object.values(files).reduce((sum,value)=>sum+value.length,0)>66_000_000)throw new Error("This handoff pack is too large.")
   return new Blob([zipSync(files,{level:0}).slice().buffer as ArrayBuffer],{type:"application/zip"})
 }

@@ -13,8 +13,8 @@ export const TitlePrimitive: React.FC<{
   badge?: string
 }> = ({ title, subtitle, badge }) => {
   return (
-    <div className="flex items-start justify-between gap-3 w-full">
-      <div className="space-y-1">
+    <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 w-full [overflow-wrap:anywhere]">
+      <div className="min-w-0 flex-1 basis-48 space-y-1">
         <h2 className="text-base font-semibold tracking-[-0.02em] text-[hsl(var(--ink))]">
           {title}
         </h2>
@@ -23,7 +23,7 @@ export const TitlePrimitive: React.FC<{
         )}
       </div>
       {badge && (
-        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider bg-black/10 dark:bg-white/10 text-[hsl(var(--ink))] border border-black/5 dark:border-white/5 shrink-0">
+        <span className="max-w-full px-2.5 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider bg-black/10 dark:bg-white/10 text-[hsl(var(--ink))] border border-black/5 dark:border-white/5">
           {badge}
         </span>
       )}
@@ -42,7 +42,7 @@ export const TextPrimitive: React.FC<{
       ? "text-[14px] text-[hsl(var(--ink))] leading-relaxed font-normal"
       : "text-[13px] text-[hsl(var(--ink))]/90 leading-relaxed font-sans"
 
-  return <p className={cls}>{content}</p>
+  return <p className={`min-w-0 [overflow-wrap:anywhere] ${cls}`}>{content}</p>
 }
 
 export const BadgePrimitive: React.FC<{
@@ -111,7 +111,7 @@ export const ListItemPrimitive: React.FC<ListItemProps> = ({
   return (
     <div
       onClick={onToggle}
-      className={`group/item flex items-start gap-3 p-3 rounded-xl border transition-all ${
+      className={`group/item flex items-start gap-3 p-3 rounded-xl border transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isActive
           ? "border-[hsl(var(--signal))]/40 bg-[hsl(var(--signal))]/5 shadow-sm"
           : isDone

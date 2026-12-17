@@ -20,6 +20,151 @@ async function setup(saved = false) {
 }
 
 describe("captured brand generation request", () => {
+  it("captures adopted master roles without substituting a prior logo or activating them in bakery mode", async () => {
+    const state = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const asset = (name: string) => ({ id: crypto.randomUUID(), name, mime: "image/svg+xml" as const, bytes: 128, sha256: "a".repeat(64) })
+    const identityStudy = { version: 1 as const, id: crypto.randomUUID(), name: "Atelier Atlas", rationale: "Shared counters connect the symbol and lettering.", provenance: { kind: "authored" as const, source: "Local reviewed study" }, variants: { primary: { background: "#ffffff", symbol: asset("symbol.svg"), wordmark: asset("wordmark.svg"), horizontalLockup: asset("lockup.svg") } } }
+    const draft = state.brand.brandDraftSchema.parse({ ...state.draft, identityRecipe: defaultIdentityRecipe(identityStudy.name), board: { ...state.draft.board, identityStudy, logo: asset("previous.svg") } })
+    const prepared = state.captureBrandGeneration(state.project, draft)
+    const context = JSON.parse(prepared.text.split("\n\n").at(-1) || "") as { graphicSystem: { source: string }; draft: typeof draft }
+    expect(context.graphicSystem.source).toBe("authored-study")
+    expect(context.draft.board?.identityStudy).toEqual(identityStudy)
+    expect(prepared.text).toContain("active identity-kit source")
+    expect(prepared.text).toContain("importable identity-study.json")
+    expect(prepared.text).toContain("producing a manifest never implies adoption or client approval")
+    expect(() => state.captureBrandGeneration(state.project, { ...draft, identityRecipe: { ...draft.identityRecipe!, name: "Renamed" } })).toThrow(/different identity name/)
+    expect(() => state.assertBrandGenerationCurrent(prepared, { ...draft, board: { ...draft.board!, identityStudy: { ...identityStudy, rationale: "New study" } } })).toThrow(/draft changed/)
+    const bakery = state.captureBrandGeneration(state.project, { ...draft, brandStudioMode: "bakery", bakeryRecipe: { name: "Hearth", tagline: "Fresh daily", featuredBread: "Country loaf", direction: "after-dark" } })
+    expect(bakery.text).not.toContain("active identity-kit source")
+    expect(JSON.parse(bakery.text.split("\n\n").at(-1) || "")).not.toHaveProperty("graphicSystem")
+  })
+
+  it("captures only the active bakery direction while retaining the inactive identity draft as data", async () => {
+    const state = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const bakeryRecipe = { name: "Hearth & Harbor", tagline: "A slower morning", featuredBread: "Country loaf", direction: "after-dark" as const }
+    const draft = state.brand.brandDraftSchema.parse({ ...state.draft, brandStudioMode: "bakery", bakeryRecipe, identityRecipe: { ...defaultIdentityRecipe("Inactive"), name: "" } })
+    const prepared = state.captureBrandGeneration(state.project, draft)
+    const context = JSON.parse(prepared.text.split("\n\n").at(-1) || "") as { draft: typeof draft; presentation: { family: string; applications: string[] } }
+    expect(prepared.family).toBe("bakery")
+    expect(context.draft.bakeryRecipe).toEqual(bakeryRecipe)
+    expect(context.presentation.applications).toHaveLength(6)
+    expect(prepared.text).toContain("retained identityRecipe belongs to the inactive studio mode")
+    expect(prepared.text).not.toContain("Use its exact name, tagline, headline, industry, audience, ink")
+    expect(() => state.captureBrandGeneration(state.project, { ...draft, bakeryRecipe: { ...bakeryRecipe, name: " " } })).toThrow(/brand a name/)
+    expect(() => state.assertBrandGenerationCurrent(prepared, { ...draft, bakeryRecipe: { ...bakeryRecipe, featuredBread: "New bread" } })).toThrow(/draft changed/)
+    expect(() => state.assertBrandGenerationCurrent(prepared, { ...draft, brandStudioMode: "identity", identityRecipe: { ...draft.identityRecipe!, name: "Active identity" } })).toThrow(/draft changed/)
+    expect(state.captureBrandGeneration(state.project, { ...state.draft, bakeryRecipe }).family).toBe("bakery")
+  })
+
+  it("captures the displayed default selection without persisting a phantom recipe", async () => {
+    const state = await setup(), before = JSON.stringify(state.draft)
+    const identity = state.brand.brandStudioSelection(state.draft)
+    expect(identity.mode).toBe("identity")
+    if (identity.mode !== "identity") throw new Error("Expected default identity mode")
+    expect(identity.identityRecipe.name).toBe(state.draft.name)
+    const bakeryDraft = { ...state.draft, brandStudioMode: "bakery" as const }
+    const bakery = state.brand.brandStudioSelection(bakeryDraft)
+    expect(bakery.mode).toBe("bakery")
+    if (bakery.mode !== "bakery") throw new Error("Expected bakery mode")
+    const input = { ...bakeryDraft, bakeryRecipe: bakery.bakeryRecipe }
+    const prepared = state.captureBrandGeneration(state.project, input)
+    const context = JSON.parse(prepared.text.split("\n\n").at(-1) || "") as { draft: typeof input }
+    expect(context.draft.bakeryRecipe).toEqual(bakery.bakeryRecipe)
+    expect(JSON.stringify(state.draft)).toBe(before)
+    expect(bakeryDraft).not.toHaveProperty("bakeryRecipe")
+    expect(localStorage.setItem).not.toHaveBeenCalled()
+  })
+
+  it("captures the editable identity recipe and rejects stale recipe edits before review", async () => {
+    const state = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const identityRecipe = { ...defaultIdentityRecipe("MÉTIER & ورشة"), direction: "atelier" as const, tagline: "Craft & clarity", accent: "#B75B42" }
+    const draft = state.brand.brandDraftSchema.parse({ ...state.draft, identityRecipe })
+    const prepared = state.captureBrandGeneration(state.project, draft)
+    const context = JSON.parse(prepared.text.split("\n\n").at(-1) || "") as { draft: typeof draft }
+    expect(context.draft.identityRecipe).toEqual(identityRecipe)
+    expect(context.draft.name).toBe(state.draft.name)
+    expect(prepared.text).toContain("current editable identity direction")
+    expect(prepared.text).toContain("Preserve a supplied original logo")
+    expect(() => state.assertBrandGenerationCurrent(prepared, { ...draft, identityRecipe: { ...identityRecipe, headline: "New headline" } })).toThrow(/draft changed/)
+    expect(context.draft.identityRecipe?.headline).toBe(identityRecipe.headline)
+    expect(() => state.captureBrandGeneration(state.project, { ...draft, name: "" })).not.toThrow()
+    expect(() => state.captureBrandGeneration(state.project, { ...draft, identityRecipe: { ...identityRecipe, name: " " } })).toThrow(/brand a name/)
+  })
+
+  it("prioritizes recorded client profile decisions and keeps unresolved profile fields open", async () => {
+    const state = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const { emptyDesignProfile } = await import("../src/lib/brand-design-profile")
+    const designProfile = emptyDesignProfile()
+    designProfile.composition.layout = "Use a calm single-column composition."
+    designProfile.imagery.direction = "Use daylight photography and natural textures."
+    designProfile.colors = [
+      { role: "Accent", value: "#293847", usage: "Reserve for primary actions." },
+      { role: "Neutral TBD", value: "", usage: "Choose with the client." },
+    ]
+    designProfile.typography = [
+      { role: "Display", family: "Fraunces", weight: "700", usage: "Headlines." },
+      { role: "Supporting TBD", family: "", weight: "", usage: "Await client selection." },
+    ]
+    designProfile.unresolved = [{ topic: "Minimum mark size", question: "What smallest reproduction should be approved?" }]
+
+    const identityRecipe = { ...defaultIdentityRecipe("Atelier Atlas"), accent: "#B75B42" }
+    const identityDraft = state.brand.brandDraftSchema.parse({ ...state.draft, designProfile, identityRecipe })
+    const identity = state.captureBrandGeneration(state.project, identityDraft)
+    const identityContext = JSON.parse(identity.text.split("\n\n").at(-1) || "") as { draft: typeof identityDraft }
+    expect(identityContext.draft.designProfile).toEqual(designProfile)
+    expect(identity.text).toContain("nonblank recorded profile decision")
+    expect(identity.text).toContain("Where the profile records no decision for an area, retain the selected recipe direction as a suggestion")
+    expect(identity.text).toContain("Keep blank profile fields, blank color values, blank typography values")
+    expect(identity.text).toContain("What smallest reproduction should be approved?")
+    expect(identity.text).toContain("#293847")
+    expect(identity.text).toContain("#B75B42")
+    expect(() => state.assertBrandGenerationCurrent(identity, { ...identityDraft, designProfile: { ...designProfile, composition: { ...designProfile.composition, spacing: "Different rule" } } })).toThrow(/draft changed/)
+
+    const bakeryRecipe = { name: "Hearth & Harbor", tagline: "A slower morning", featuredBread: "Country loaf", direction: "after-dark" as const }
+    const bakeryDraft = state.brand.brandDraftSchema.parse({ ...state.draft, designProfile, brandStudioMode: "bakery", bakeryRecipe })
+    const bakery = state.captureBrandGeneration(state.project, bakeryDraft)
+    const bakeryContext = JSON.parse(bakery.text.split("\n\n").at(-1) || "") as { draft: typeof bakeryDraft }
+    expect(bakeryContext.draft.designProfile).toEqual(designProfile)
+    expect(bakery.text).toContain("The captured draft.designProfile is the source of truth across identity and bakery work")
+    expect(bakery.text).toContain("When draft.bakeryRecipe is present")
+    expect(bakery.text).toContain("#293847")
+    expect(bakery.text).toContain("after-dark")
+    expect(bakery.text).toContain("What smallest reproduction should be approved?")
+  })
+
+  it.each([
+    ["signal", "orbit", 2, "Interlock", "focal-crop"],
+    ["atelier", "ribbon", 3, "Soft current", "continuous-frieze"],
+    ["monument", "monogram", 1, "Counterline", "modular-grid"],
+  ] as const)("freezes the %s graphic language with the selected mark before reviewed generation", async (direction, mark, markVariation, markName, treatment) => {
+    const state = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const identityRecipe = { ...defaultIdentityRecipe("Morrow"), direction, mark, markVariation }
+    const draft = state.brand.brandDraftSchema.parse({ ...state.draft, identityRecipe })
+    const prepared = state.captureBrandGeneration(state.project, draft)
+    const context = JSON.parse(prepared.text.split("\n\n").at(-1) || "") as { graphicSystem: { source: string; markFamily: string; markVariation: number; markName: string; treatment: string } }
+    expect(context.graphicSystem).toMatchObject({ source: "generated-mark", markFamily: mark, markVariation, markName, treatment })
+    expect(prepared.text).toContain("does not supply unavailable original pixels or vector paths")
+    expect(() => state.assertBrandGenerationCurrent(prepared, { ...draft, identityRecipe: { ...identityRecipe, markVariation: 0 } })).toThrow(/draft changed/)
+    expect(context.graphicSystem.markVariation).toBe(markVariation)
+  })
+
+  it("captures supplied-logo protection instead of generated graphic instructions and omits inactive identity graphics", async () => {
+    const state = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const logo = { id: crypto.randomUUID(), name: "Original.svg", mime: "image/svg+xml" as const, bytes: 512, sha256: "a".repeat(64), width: 160, height: 160 }
+    const draft = state.brand.brandDraftSchema.parse({ ...state.draft, identityRecipe: { ...defaultIdentityRecipe("Original"), markVariation: 3 }, board: { ...state.draft.board, logo } })
+    const prepared = state.captureBrandGeneration(state.project, draft)
+    const context = JSON.parse(prepared.text.split("\n\n").at(-1) || "") as { graphicSystem: { source: string; markFamily: null; markVariation: null; treatment: string } }
+    expect(context.graphicSystem).toMatchObject({ source: "supplied-logo", markFamily: null, markVariation: null, treatment: "original-placements" })
+    const bakery = state.captureBrandGeneration(state.project, { ...draft, brandStudioMode: "bakery", bakeryRecipe: { name: "Hearth", tagline: "Fresh daily", featuredBread: "Country loaf", direction: "after-dark" } })
+    expect(JSON.parse(bakery.text.split("\n\n").at(-1) || "")).not.toHaveProperty("graphicSystem")
+  })
+
   it.each([
     ["portrait", "Identity overview", "angled handset", "material-led social cover"],
     ["landscape", "Classic overview", "landscape 4:3", "presentation cover"],

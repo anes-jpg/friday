@@ -1,0 +1,95 @@
+# FRIDAY HQ workspace plan · 14 December 2026
+
+[DESIGN.md](../../DESIGN.md) describes the shared Console and Home layout. The two screenshots with file prefixes `1fb315b4` and `9f799c87` are exclusions. They rule out the second Home sidebar, oversized prompt, suggestion strip, fixed queue board, equal workflow cards and repeated activity widgets. Use a single edge rail, a workspace browser, a contextual inspector and a compact composer.
+
+## Reference map
+
+Open the individual files in `scratch/hq-command-center-2026-12-13/references/originals/` for visual review. All 28 designs and both rejected screenshots were copied byte for byte and SHA-256 checked against the uploads on 14 December. This local, ignored directory stays outside the release. The two rejected files are `1fb315b4.png` and `9f799c87.png`. The four contact sheets are only an index.
+
+| Original filenames | Detail to carry into FRIDAY | Current destination |
+| --- | --- | --- |
+| `19f6cbc8.jpg` | A 552px two-row editor, warm light at upper left, cool light at lower right and faint characters outside the rim | Home composer with workspace, answer length, Voice and Send/Stop. Leave the last action above the light in narrow windows. |
+| `dbc28168.jpg`, `d5b69b06.jpg`, `4fc5e6be.jpg` | Sharp inserts extending above a frosted pocket, a fine inner edge and counts under names | Gallery, list, Recent, Files and Snapshots. Use the same folder artwork in the inspector. |
+| `53416f9a.jpg`, `a8ef39db.jpg`, `53a32e00.jpg` | Slim black rail with a continuous curve at the selected destination | Console rail and inset canvas, including the compact layout |
+| `23347629.jpg`, `df07e772.jpg` | Rounded silhouettes, local reflections and a small corner indicator | Folder pockets, selection check and chart light. Keep the supplied FRIDAY logo intact. |
+| `9f3d277e.jpg`, `b083fc48.jpg`, `1705cf8a.jpg`, `e3cf7a60.jpg` | Dotted canvas with controls near the selected object | Home browser, inspector, Studio stage and properties |
+| `132a3665.jpg`, `448ee616.jpg` | Single index, aligned fields and visual theme choices | Settings categories and Light/Dark preview radios |
+| `43498558.png`, `9529d578.jpg` | Glass over a landscape beside a readable dark calendar | Automations agenda with local date, next runs, timezone and month grid |
+| `1b1d59b5.jpg`, `b1b84341.jpg` | Centered folder and title, subtle dots, paired action labels and inset arrows | Selected workspace inspector with real project actions |
+| `626d0a9d.jpg`, `b4ecdb6e.jpg`, `b73a4fe3.jpg`, `fd01714f.jpg`, `405fc1db.jpg`, `1d10b9e0.jpg`, `fbb5ebaa.jpg` | Compact labeled values and swatches, dominant preview, contextual properties and grouped choices | Brand Studio modes and exports, grid/list toggle and project filters |
+| `4cfbf867.jpg` | Rounded saturation/value plane, two adjacent tracks, hex, percentages and two rows of swatches | The opaque board format supports hue and brightness tracks. Project recents change only on Apply. Cancel discards the draft. |
+| `b9394561.jpg` | Blue highlight around a point on the curve, faint grid, large centered reading and bright lower edge | Daily run volume with a keyboard selector, completion rate and median elapsed time. Failed reads hide stale readings. |
+
+## Original upload check · 15 December 2026
+
+The two follow-up batches contained 19 and 11 uploads. SHA-256 comparison matched every upload to an individual file in the original reference directory. Two images repeated across batches. The composer (`256db266` and `82cc8e28`) matches `19f6cbc8.jpg`. The calendar (`64041bda` and `136c3114`) matches `9529d578.jpg`. The 28 distinct designs include one 236×295 source (`4c774090`, saved as `1d10b9e0.jpg`). Use it for grouping only. Inspect the 735×979 picker and the 736×552 composer at their own native resolutions for fine detail.
+
+## Implementation sequence
+
+1. Establish the common frame in `reference-shell.css`, `Rail.tsx` and `WorkspaceHeader.tsx`. Subtract the frame inset from the outside radius. Keep tab strips independently scrollable when documents and a side pane compete for width.
+2. Build Home around `CommandCenter.tsx`, `HQFolder.tsx` and `FridayComposer.tsx`. Share the active workspace with the composer. Preserve each draft and route results to the original message, project item or open document. Surface pending review and recovery only when needed.
+3. Use the same selection and control hierarchy in Brand Studio and Settings. Keep edits provisional until Apply and preserve the previous hex while a percentage is invalid. One accepted edit corresponds to one Undo and restores the exact shade 500 on Redo.
+4. Bind the automation calendar to enabled records with a valid `next_run`. Group by local date and link each entry to the saved record. Keep Harness schedules separate. Bind analytic readings to recorded daily totals and expose the selected day to keyboard users.
+
+## Catalog decisions
+
+| Source reviewed | Adaptation or fallback |
+| --- | --- |
+| 21st.dev File System (Finder) 15593 and Watermelon Breadcrumb 3 | Use the grid/list behavior and short hierarchy. FRIDAY supplies the project model, ownership, counts and navigation. |
+| ReUI upload galleries, 21st.dev Icon Folder and Glassmorphism Folder Cards 37625 | Upload tiles and hover-only file trays hid the paper detail at rest. Source retrieval for 37625 was quota-limited. Local SVG inserts and a clipped glass face remain visible by default. |
+| Kokonut `ai-prompt` and the existing [21st.dev Assistant Composer](https://21st.dev/@konsstepnov/components/assistant-composer) adaptation | Keep controls together inside the composer and preserve FRIDAY’s controlled drafts, slash picker and speech actions. |
+| 21st.dev Theme Switch 37723 and Kokonut `switch-button` | Use local preview radios tied to the settings draft so selection, save and discard remain distinct. |
+| 21st.dev Area Linear Chart 47476 | Draw the observed day buckets in SVG with a keyboard-accessible range control. Keep loading, empty and unavailable states explicit. |
+| 21st.dev Glass Calendar Agenda Card 52610 and Watermelon Calendar 11 | Pair the agenda and calendar using the bundled `sky-pixel.jpg` and local date controls. Avoid sample events and extrapolated recurrences. |
+| ReUI `color-picker` and `c-color-picker-2` | Use the hue and saturation/value layout with local popover, input and button primitives. The board uses an opaque six-digit hex value and project-specific history. |
+| 21st.dev Multi-Step Setup Wizard 29518 and Watermelon Onboarding Setup | Keep the controlled MultiStepWizard, editable folder preview, inset step rail and compact footer. Carry the selected HQ tool through Basics, Context and Review. The local form preserves task drafts, validation, cancellation and save ownership. |
+| 21st.dev Send / Stop Button 46221 and Watermelon Button variants | The catalog preview adds a progress ring and the 21st source was quota-limited. Keep FRIDAY’s existing button and use a single keyed glyph. An interrupted crossfade left the active glyph at zero opacity in Chromium. A scale-only entry keeps the icon legible under rapid changes. |
+| 21st.dev Color Picker 46041, ReUI Color Picker, Watermelon input masks and Kokonut inputs | Use the existing board picker for semantic colors. Its plane, tracks and two swatch rows follow the individual 735×979 original. An editable field beside the swatch keeps incomplete values recoverable. A mask would hide which characters need correction. |
+| 21st.dev Segmented Tabs 26923 and Watermelon Tabs 1 | The first source was quota-limited and the Watermelon lookup returned no source for the tabs slug. Use the existing Radix tabs for the three property groups, with arrow-key navigation and a visible selection. |
+| [21st.dev Thumbnail image viewer](https://21st.dev/@ibrandify/components/thumbnail-image-viewer) and [Watermelon Collection Grid Disclosure](https://ui.watermelon.sh/animated-components/collection-grid-disclosure) | The viewer preview places navigation beside the artwork. Source retrieval hit the daily limit. A disclosure would hide the set from view. Keep all six local SVGs available, use the existing Button primitive and return focus to the enlarged composition after thumbnail selection. |
+| 21st.dev Image Editor Toolbar 21435 and Watermelon Extended Toolbar | Keep Identity controls beside the section rail, with a separate row when the pane gets narrow. Preserve the Board composition controls. |
+| 21st.dev Disclosure 851 and Watermelon Accordion | Use the existing native disclosure and Button for quality review. The 21st source was quota-limited and Watermelon returned no matching accordion source. Fold lengthy profile evidence and technical measurements while keeping each affected layer visible. |
+| 21st.dev Gallery Grid with Lightbox 10596, Interactive Image Selector 19003 and Media Gallery 46397; Watermelon Combobox 1 | The gallery source was retrieved. Its lightbox and animation would duplicate the existing artwork editor and conflict with local motion requirements. A toggle-to-clear combobox is unsuitable for a required current surface. Adapt filtering and selection with the existing Input, Button and native select. Keep the current photograph open when filtering hides its scene. |
+
+The 21st.dev code allowance limited source retrieval. The catalog entries above describe visual and behavioral references. Local implementations use the existing project libraries and introduce no runtime dependency.
+
+## Brand Studio review · 15 December 2026
+
+The original property panels in `626d0a9d.jpg`, `b4ecdb6e.jpg` and `b73a4fe3.jpg` place the label beside the actionable value. In Studio the live review lists the page and layer, a short remedy and **Show element** together. **Measurements and method** keeps the exact identifiers, sizes, bounds and limitations available by keyboard. The supplied files remain private and outside the application inputs.
+
+Adobe Express documents selecting individual brand-check issues to highlight affected elements. Adobe InDesign's preflight panel also links reported problems to their objects. These workflows informed the direct navigation benchmark. FRIDAY covers off-page content and text fitting across kit pages, signatures and editable mockup surfaces. These checks use renderer measurements and geometry. They establish neither visual approval nor general competitive superiority.
+
+## Photograph and print inspection · 15 December 2026
+
+Inspect the original `626d0a9d.jpg` for field alignment, `b73a4fe3.jpg` for image fitting next to the preview and `b4ecdb6e.jpg` for compact controls. The original INOVA and Premium Mockup exports at 1,200×1,800 revealed crops that small previews obscured. The new Framing field offers **Fill frame** and **Fit entire image** for each placed mockup photograph. A proportional fit may reveal the panel background. This choice leaves the editable print face unchanged. The control follows the distinction between proportional fill and fit described in [Adobe's frame guidance](https://helpx.adobe.com/indesign/using/frames-objects.html).
+
+The catalog review included 21st Flow Controls 29192, Canvas Zoom Toolbar 18775, Image Viewer 52690, Flip Gallery 50925, Thumbnail Image Viewer 37501, Interactive Image Selector 19003, Inline Edit 38181 and 47276, Outline Inspector Panel 45936 and Watermelon Inline Edit. The inspector source hit its daily allowance. Watermelon's typography results were unrelated footers. The framing search returned 21st Image Upload Crop Editor 26800, flow controls and a cover editor. Watermelon suggested a frequency selector. These handles and upload dialogs would duplicate existing canvas selection and history. The local inspector uses its controlled select, responsive properties and existing recipe updates. ReUI guidance was reviewed. No package was added.
+
+The fitted photo check compares the embedded image and all surrounding SVG markup, measures actual pixel changes, reverses and reapplies the choice, and checks the downloaded PNG, ZIP, manifest, recipe and recovered draft. Inspect full-size photos for physical occlusion as a separate step. The round sticker on the paper bag covers part of the bag artwork even when the whole image is visible. Edits to the bag and sticker use separate surfaces.
+
+## Scene and surface selection · 16 December 2026
+
+Re-opened `626d0a9d.jpg`, `b73a4fe3.jpg` and `b4ecdb6e.jpg` individually at their original resolutions. Desktop screenshots were inspected using unscaled crops; the 390px captures and a 400×400 bottle-boundary crop were also opened individually. Contact sheets remain an index.
+
+The supplied-scene browser now filters scene, category and surface names, bounds its scroll area and preserves the current artwork during an empty search. At narrow widths it precedes the photograph. Up to four surfaces retain numbered buttons. Larger sets use a numbered native select, making repeated PSD layer names distinct without changing persisted face IDs. **Export selected SVG** downloads the displayed artwork. Unfinished inline text locks surface selection and returns focus when scene navigation is attempted. Review shortcuts clear a hiding filter and restore the affected scene.
+
+**Surface outline** is a reversible preview setting. The guide follows quadrilateral corners or 64 samples around the actual curved envelope. It uses a white under-stroke and bounded violet selection. It does not describe occlusion, alpha masks or print-safe margins, and neither PNG nor SVG exports include it.
+
+Under `D:/friday-test-temp/hq-create-20261216/`, `scene-picker-stable/report.json` passed 816 checks, rendering all 40 readable supplied scenes and exporting all 12 boards. `scene-picker-canvas-aligned/report.json` passed 116 checks with five downloads. `scene-picker-fitting/report.json` passed 48 checks with three downloads and an opened offline report. `scene-picker-curved-final/report.json` passed 23 checks with seven captures and an actual curved-scene PNG. The latter compares the guide with independently calculated cubic edge midpoints and measures every point against the image at 1440px and 390px. The maximum screen-space alignment error is below 0.00003px. The curved PNG matches an independent scene render byte for byte. Injected decode failure settles the busy state, disables PNG export and recovers through scene selection with the saved recipe intact. All four reports record zero page exceptions and zero external HTTP requests. These Chromium fixtures mock native IPC. TypeScript, 2,610 frontend tests and the production frontend build passed; the final verification receipt binds the current inputs and all 109 built files.
+
+The first canvas continuation attempted to click a newly disabled surface button. The verifier now checks that disabled state while preserving its existing scene-navigation focus assertion. The initial curved check compared SVG float32 points reserialized as text; the corrected check compares the original points attribute before and after filtering. Both earlier failure directories remain preserved. Long source-derived surface names remain visible in the selected-surface caption; physical descriptions have not been invented.
+
+## Remaining review checklist
+
+The 16 December continuation reopened all 28 designs and both exclusions individually using original image detail. Contact sheets were not used to judge fine detail. Fresh staged native gates passed 158 tests with four ignored; TypeScript, 2,610 frontend tests and 34 Python tests also passed. The optimized candidate completed with 3,869 matched tested inputs; `release-20261216-scene-picker/verified.json`, `payload-report.json` and `authenticode.json` record compilation/MSI validation, extracted payload parity and unsigned outputs. Relocated synthetic speech passed. The D: tools/stage configuration passes capacity guards, correcting the earlier storage-blocker assessment.
+
+Actual native Home carried the selected Brand Studio action through project setup and saved a planning workspace without a local folder. The project and selection survived interruption. Original shutdown status is unknown; the recovered run uses the same isolated profile and verified candidate, with receipts in `native-resume-1/`. Saving the synthetic Board edit, importing the real mapped scene ZIP, remaining modes and normal shutdown remain pending while user input is active. Continue testing when idle. A confirmed provider-error success-label defect is being regression-tested separately in `docs/plans/native-provider-failure-2026-12-16.md`; any production fix requires a new candidate before distribution. No installation or publication occurred.
+
+- Open two live warnings. Navigate by keyboard to the correct page, logo and mockup face. Check that an unfinished inline edit keeps focus, one Undo still reverses the previous edit and resolving one warning leaves the other shortcut live. Compare SVG, PNG, recipe, JSON and offline HTML with their actual downloads.
+- Inspect the frame, selected notch, inspector corners and composer rim in both themes at desktop and compact widths. Include a split pane with several documents open and verify that the active tab remains reachable.
+- Switch folders from the gallery and composer. Check a selection beyond the first row, long names, saved-work search, file ownership, snapshots, slash navigation, pending review and cancellation.
+- From Personal, create a workspace through each of the four tools. Check the destination on the last button and the first view after save. Verify plain creation, canceled setup, retry after a failed write and selection changes during a pending save. During dictation and rapid replies, check that the glyph matches each action label.
+- Exercise all four Studio modes, theme previews, daily and app-wide save controls, local calendar rollover and keyboard chart selection. Check empty, unavailable and failed-load states with real UI controls.
+- For the picker, check keyboard and pointer adjustment, invalid hex, Apply, Cancel, project switching and undo before recording acceptance. Track build and native verification separately in the [handoff](../../skills/friday-continuity/references/current-state.md).
+- Check the gallery at the default inspector width and after resizing. At 1,024px the former 558px showcase squeezed in a third 180px track. At 1,440px a fresh inspector could produce four columns. Keep two complete rows of three when three 220px images fit, three rows of two in smaller panes, and compact image-and-label rows below 264px. Check the last thumbnail with the keyboard after scrolling the main artwork off-screen. Verify that browsing leaves recovery and saved assets unchanged.
+- In Design profile, delete the last digit of a saved color and reload. Expect the partial value in Tokens, the previous saved revision intact and save, review, generation and document exports disabled. Repair it with the picker, save and compare each standalone export with its ZIP entry.

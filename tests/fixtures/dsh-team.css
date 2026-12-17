@@ -1,0 +1,4 @@
+.dsh-team-fixture { max-width:1120px; margin:0 auto; padding:24px; min-height:100vh; background:hsl(var(--canvas)); }
+.dsh-team-fixture > h1 { margin:0 0 8px; font-size:20px; }
+.dsh-team-fixture > p { margin:0 0 16px; color:hsl(var(--muted)); font-size:13px; }
+@media (max-width:480px) { .dsh-team-fixture { padding:8px; } }

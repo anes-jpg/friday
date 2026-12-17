@@ -10,6 +10,8 @@ export const COMMAND_WORKFLOWS = [
   { id: "delivery", title: "Prepare a handoff", description: "Gather finished files, feedback and delivery notes.", action: "Open delivery workspace", view: "delivery" },
 ] as const
 export type CommandWorkflow = typeof COMMAND_WORKFLOWS[number]
+export const workflowNames = { brand: "Brand Studio", website: "Website builder", email: "Email composer", delivery: "Delivery" } as const
+export const folderTones = { code: "blue", research: "amber", design: "coral", general: "slate" } as const
 
 export interface CommandResult {
   id: string

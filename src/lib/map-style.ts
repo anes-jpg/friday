@@ -84,8 +84,26 @@ export const FRIDAY_SATELLITE_STYLE: StyleSpecification = {
   ],
 }
 
-/** Vector tiles keep streets crisp and avoid raster providers' API-key error images. */
-function createNeutralMapStyle(terrain: boolean): StyleSpecification {
+export type FridayMapTheme = "dark" | "bright"
+
+const mapPalettes = {
+  dark: {
+    canvas: "#1b1b1b", land: "#292929", terrain: "#333333", landuse: "#363636", terrainLanduse: "#404040",
+    water: "#101010", waterway: "#454545", building: "#484848", buildingEdge: "#666666", depth: "#777777",
+    roadMajor: "#c8c8c8", roadSecondary: "#a0a0a0", roadLocal: "#696969", boundary: "#858585",
+    label: "#ededed", poi: "#f5f5f5", streetLabel: "#c7c7c7", route: "#c8c8c8",
+  },
+  bright: {
+    canvas: "#f5f5f5", land: "#ececec", terrain: "#e5e5e5", landuse: "#e2e2e2", terrainLanduse: "#dcdcdc",
+    water: "#c9c9c9", waterway: "#adadad", building: "#d0d0d0", buildingEdge: "#a7a7a7", depth: "#b6b6b6",
+    roadMajor: "#858585", roadSecondary: "#a0a0a0", roadLocal: "#bcbcbc", boundary: "#989898",
+    label: "#383838", poi: "#292929", streetLabel: "#515151", route: "#4a4a4a",
+  },
+} satisfies Record<FridayMapTheme, Record<string, string>>
+
+/** Vector tiles keep streets crisp; the basemap itself carries no activity colors. */
+function createNeutralMapStyle(terrain: boolean, theme: FridayMapTheme = "dark"): StyleSpecification {
+  const palette = mapPalettes[theme]
   return {
     version: 8,
     name: terrain ? "FRIDAY Terrain Basemap" : "FRIDAY Carbon Basemap",
@@ -100,23 +118,23 @@ function createNeutralMapStyle(terrain: boolean): StyleSpecification {
       },
     },
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#1b2226" } },
-      { id: "landcover", type: "fill", source: "openfreemap", "source-layer": "landcover", paint: { "fill-color": terrain ? "#343c40" : "#2b3438", "fill-opacity": 0.9 } },
-      { id: "landuse", type: "fill", source: "openfreemap", "source-layer": "landuse", paint: { "fill-color": terrain ? "#424b50" : "#354045", "fill-opacity": 0.78 } },
-      { id: "water", type: "fill", source: "openfreemap", "source-layer": "water", paint: { "fill-color": "#111b22" } },
-      { id: "waterways", type: "line", source: "openfreemap", "source-layer": "waterway", paint: { "line-color": "#304854", "line-width": 1.25 } },
-      { id: "buildings", type: "fill", source: "openfreemap", "source-layer": "building", minzoom: 13, paint: { "fill-color": "#435056", "fill-outline-color": "#64737a" } },
+      { id: "background", type: "background", paint: { "background-color": palette.canvas } },
+      { id: "landcover", type: "fill", source: "openfreemap", "source-layer": "landcover", paint: { "fill-color": terrain ? palette.terrain : palette.land, "fill-opacity": 0.9 } },
+      { id: "landuse", type: "fill", source: "openfreemap", "source-layer": "landuse", paint: { "fill-color": terrain ? palette.terrainLanduse : palette.landuse, "fill-opacity": 0.78 } },
+      { id: "water", type: "fill", source: "openfreemap", "source-layer": "water", paint: { "fill-color": palette.water } },
+      { id: "waterways", type: "line", source: "openfreemap", "source-layer": "waterway", paint: { "line-color": palette.waterway, "line-width": 1.25 } },
+      { id: "buildings", type: "fill", source: "openfreemap", "source-layer": "building", minzoom: 13, paint: { "fill-color": palette.building, "fill-outline-color": palette.buildingEdge } },
       ...(terrain ? [{ id: "building-depth", type: "fill-extrusion" as const, source: "openfreemap", "source-layer": "building", minzoom: 13,
-        paint: { "fill-extrusion-color": "#777773", "fill-extrusion-height": ["coalesce", ["get", "render_height"], 0] as maplibregl.ExpressionSpecification, "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] as maplibregl.ExpressionSpecification, "fill-extrusion-opacity": 0.9 } }] : []),
+        paint: { "fill-extrusion-color": palette.depth, "fill-extrusion-height": ["coalesce", ["get", "render_height"], 0] as maplibregl.ExpressionSpecification, "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] as maplibregl.ExpressionSpecification, "fill-extrusion-opacity": 0.9 } }] : []),
       {
         id: "streets", type: "line", source: "openfreemap", "source-layer": "transportation",
         layout: { "line-cap": "round", "line-join": "round" },
         paint: {
-          "line-color": ["match", ["get", "class"], ["motorway", "trunk"], "#bac7ce", ["primary", "secondary"], "#91a1a9", "#66767e"],
+          "line-color": ["match", ["get", "class"], ["motorway", "trunk"], palette.roadMajor, ["primary", "secondary"], palette.roadSecondary, palette.roadLocal],
           "line-width": ["interpolate", ["linear"], ["zoom"], 5, 0.8, 12, 2, 16, 4.5],
         },
       },
-      { id: "boundaries", type: "line", source: "openfreemap", "source-layer": "boundary", filter: ["<=", ["get", "admin_level"], 4], paint: { "line-color": "#8a999f", "line-width": 0.9, "line-dasharray": [3, 3] } },
+      { id: "boundaries", type: "line", source: "openfreemap", "source-layer": "boundary", filter: ["<=", ["get", "admin_level"], 4], paint: { "line-color": palette.boundary, "line-width": 0.9, "line-dasharray": [3, 3] } },
       {
         id: "place-labels", type: "symbol", source: "openfreemap", "source-layer": "place",
         layout: {
@@ -125,17 +143,17 @@ function createNeutralMapStyle(terrain: boolean): StyleSpecification {
           "text-size": ["match", ["get", "class"], "country", 14, ["city", "town"], 12, 10],
           "text-max-width": 8,
         },
-        paint: { "text-color": "#e0e8eb", "text-halo-color": "#1b2226", "text-halo-width": 1.75 },
+        paint: { "text-color": palette.label, "text-halo-color": palette.canvas, "text-halo-width": 1.75 },
       },
       {
         id: "poi-labels", type: "symbol", source: "openfreemap", "source-layer": "poi", minzoom: 13,
         layout: { "text-field": ["coalesce", ["get", "name:fr"], ["get", "name"], ["get", "name:ar"]], "text-font": ["Noto Sans Regular"], "text-size": 11, "text-max-width": 10, "text-padding": 8 },
-        paint: { "text-color": "#f0f4f5", "text-halo-color": "#1b2226", "text-halo-width": 2 },
+        paint: { "text-color": palette.poi, "text-halo-color": palette.canvas, "text-halo-width": 2 },
       },
       {
         id: "street-labels", type: "symbol", source: "openfreemap", "source-layer": "transportation_name", minzoom: 13,
         layout: { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": ["Noto Sans Regular"], "text-size": 10 },
-        paint: { "text-color": "#c1cdd2", "text-halo-color": "#1b2226", "text-halo-width": 1.5 },
+        paint: { "text-color": palette.streetLabel, "text-halo-color": palette.canvas, "text-halo-width": 1.5 },
       },
     ],
   }
@@ -143,55 +161,78 @@ function createNeutralMapStyle(terrain: boolean): StyleSpecification {
 
 export const FRIDAY_CARBON_STYLE = createNeutralMapStyle(false)
 export const FRIDAY_TERRAIN_STYLE = createNeutralMapStyle(true)
+const FRIDAY_BRIGHT_CARBON_STYLE = createNeutralMapStyle(false, "bright")
+const FRIDAY_BRIGHT_TERRAIN_STYLE = createNeutralMapStyle(true, "bright")
 
-/** Standard OpenStreetMap Raster Vector Style */
-export const FRIDAY_VECTOR_STYLE: StyleSpecification = {
-  version: 8,
-  name: "FRIDAY Vector Basemap",
-  sources: {
-    openfreemap: {
-      type: "raster",
-      tiles: [
-        "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-      ],
-      tileSize: 256,
-      attribution: "&copy; OpenStreetMap contributors",
-      maxzoom: 19,
-    },
-  },
-  layers: [
-    {
-      id: "background",
-      type: "background",
-      paint: {
-        "background-color": "#08090B",
+/** OSM raster fallback stays grayscale and is legible against either app theme. */
+function createRasterMapStyle(theme: FridayMapTheme): StyleSpecification {
+  const palette = mapPalettes[theme]
+  const brightness = theme === "dark"
+    ? { "raster-brightness-min": 0.35, "raster-brightness-max": 0.7 }
+    : { "raster-brightness-min": 0.2, "raster-brightness-max": 1 }
+
+  return {
+    version: 8,
+    name: theme === "dark" ? "FRIDAY Vector Basemap" : "FRIDAY Bright Vector Basemap",
+    sources: {
+      openfreemap: {
+        type: "raster",
+        tiles: [
+          "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        ],
+        tileSize: 256,
+        attribution: "&copy; OpenStreetMap contributors",
+        maxzoom: 19,
       },
     },
-    {
-      id: "osm-layer",
-      type: "raster",
-      source: "openfreemap",
-      paint: {
-        "raster-opacity": 0.9,
-        "raster-contrast": 0.1,
-        "raster-saturation": -0.4,
+    layers: [
+      {
+        id: "background",
+        type: "background",
+        paint: {
+          "background-color": palette.canvas,
+        },
       },
-    },
-  ],
+      {
+        id: "osm-layer",
+        type: "raster",
+        source: "openfreemap",
+        paint: {
+          "raster-opacity": 0.9,
+          "raster-contrast": 0.1,
+          "raster-saturation": -1,
+          ...brightness,
+        },
+      },
+    ],
+  }
 }
+
+export const FRIDAY_VECTOR_STYLE = createRasterMapStyle("dark")
+const FRIDAY_BRIGHT_VECTOR_STYLE = createRasterMapStyle("bright")
 
 export type FridayMapPreset = "satellite" | "carbon" | "terrain" | "vector"
 
-export function getFridayMapStyle(mode: FridayMapPreset = "carbon"): StyleSpecification {
+export function getFridayMapStyle(mode: FridayMapPreset = "carbon", theme: FridayMapTheme = "dark"): StyleSpecification {
   switch (mode) {
     case "satellite":
       return FRIDAY_SATELLITE_STYLE
     case "terrain":
-      return FRIDAY_TERRAIN_STYLE
+      return theme === "bright" ? FRIDAY_BRIGHT_TERRAIN_STYLE : FRIDAY_TERRAIN_STYLE
     case "vector":
-      return FRIDAY_VECTOR_STYLE
+      return theme === "bright" ? FRIDAY_BRIGHT_VECTOR_STYLE : FRIDAY_VECTOR_STYLE
     case "carbon":
     default:
-      return FRIDAY_CARBON_STYLE
+      return theme === "bright" ? FRIDAY_BRIGHT_CARBON_STYLE : FRIDAY_CARBON_STYLE
+  }
+}
+
+export function getFridayMapRoutePaint(route: { active?: boolean; color?: string; width?: number; dashed?: boolean }, theme: FridayMapTheme = "dark") {
+  return {
+    // sRGB equivalent of --color-acid; MapLibre paints cannot consume CSS variables.
+    "line-color": route.active ? "#927fff" : mapPalettes[theme].route,
+    "line-width": route.width || 3.5,
+    "line-opacity": route.active ? 0.95 : 0.72,
+    ...(route.dashed ? { "line-dasharray": [2, 2] } : {}),
   }
 }

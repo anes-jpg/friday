@@ -77,6 +77,23 @@
 .service-answer-import summary { cursor:pointer; font-size:12px; padding:8px 0; }
 .service-answer-import :is(label,button) { margin-top:16px; }
 .service-quote,.service-delivery-section { display:flex; flex-direction:column; gap:16px; border-top:1px solid hsl(var(--line)); padding-top:24px; }
+.service-readiness-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.service-readiness-heading>div { min-width:0; }
+.service-readiness-heading h5 { margin-bottom:8px; }
+.service-readiness-heading p { margin:0; overflow-wrap:anywhere; }
+.service-readiness-heading>span { flex:none; border:1px solid hsl(var(--line)); border-radius:8px; padding:8px 12px; color:hsl(var(--ink)); font-size:11px; line-height:1.5; }
+.service-readiness-meta { display:flex; flex-wrap:wrap; gap:8px; }
+.service-readiness-meta span { border:1px solid hsl(var(--line)); border-radius:8px; padding:6px 8px; color:hsl(var(--muted)); font-size:11px; line-height:1.5; }
+.service-readiness-details { border:1px solid hsl(var(--line)); border-radius:12px; padding:12px 16px; background:hsl(var(--surface)); min-width:0; }
+.service-readiness-details>summary { cursor:pointer; padding:4px 0; font-size:12px; font-weight:600; }
+.service-readiness-list,.service-readiness-questions ul { list-style:none; display:flex; flex-direction:column; gap:8px; margin:12px 0 0; padding:0; }
+.service-readiness-list li { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-top:1px solid hsl(var(--line)); padding-top:8px; font-size:12px; line-height:1.6; }
+.service-readiness-list li>span { min-width:0; overflow-wrap:anywhere; }
+.service-readiness-list li>strong { flex:none; font-size:11px; font-weight:600; }
+.service-readiness-questions { border-top:1px solid hsl(var(--line)); margin-top:16px; padding-top:12px; font-size:12px; }
+.service-readiness-questions li { border-top:1px solid hsl(var(--line)); padding-top:8px; }
+.service-readiness-questions li>span { font-weight:600; }
+.service-readiness-questions li>p { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .service-quote-row { display:grid; grid-template-columns:minmax(0,2fr) minmax(72px,.6fr) minmax(96px,1fr); gap:12px; }
 .service-quote-row>button { grid-column:1/-1; justify-self:end; }
 .service-quote-total { display:flex; justify-content:space-between; align-items:center; gap:16px; }
@@ -102,11 +119,23 @@
 .service-check-results summary>span { font-size:10px; color:hsl(var(--muted)); }
 .service-check-results [data-result=fail] summary>span { color:hsl(var(--service-coral)); }
 .service-check-results p { margin-top:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.service-profile-review>header p { margin:0; font-size:13px; line-height:1.7; color:hsl(var(--muted)); }
+.service-profile-rule { border:1px solid hsl(var(--line)); border-radius:12px; padding:16px; background:hsl(var(--surface)); min-width:0; font-size:12px; line-height:1.7; }
+.service-profile-rule p { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; max-height:280px; overflow:auto; }
+.service-profile-review>button { align-self:flex-start; white-space:normal; min-height:40px; height:auto; }
+.service-profile-review .service-hint { font-size:12px!important; }
+.service-profile-review-history details { border-radius:12px; padding:16px; }
+.service-profile-review-history summary { align-items:flex-start; }
+.service-profile-review-history summary>strong { min-width:0; overflow-wrap:anywhere; }
+.service-profile-review-history summary>span { font-size:12px; flex:none; }
+.service-profile-review-history p,.service-profile-review-history li { font-size:12px; line-height:1.7; }
+.service-profile-review-history ul { padding-inline-start:20px; margin:12px 0 0; }
+.service-profile-review-history [data-result=needs-change] summary>span { color:hsl(var(--ink)); }
 .service-status { padding:8px 12px; border:1px solid hsl(var(--line)); border-radius:8px; font-size:11px; flex:none; }
 .service-delivery-section blockquote { margin:0; border-inline-start:2px solid hsl(var(--line-strong)); padding-inline-start:16px; font-size:12px; line-height:1.8; white-space:pre-wrap; }
 .brand-fields { max-width:1000px; }
 @container (max-width:1000px) { .service-catalog { grid-template-columns:repeat(2,minmax(0,1fr)); }.service-editor-layout { grid-template-columns:1fr; }.service-checklist ol { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px; } }
-@container (max-width:560px) { .service-heading,.service-engagement-heading { flex-direction:column; gap:16px; }.service-catalog { gap:8px; }.service-catalog>button { padding:16px; }.service-field-grid,.service-comparison,.service-quote-row { grid-template-columns:1fr; }.service-panel { padding:16px; }.service-checklist ol { grid-template-columns:1fr; }.service-file-list li { align-items:flex-start; flex-direction:column; }.service-panel-tabs button { padding:8px; }.service-quote-total { align-items:flex-start; flex-direction:column; }.service-check-results summary { align-items:flex-start; flex-direction:column; } }
+@container (max-width:560px) { .service-heading,.service-engagement-heading,.service-readiness-heading { flex-direction:column; gap:12px; }.service-catalog { gap:8px; }.service-catalog>button { padding:16px; }.service-field-grid,.service-comparison,.service-quote-row { grid-template-columns:1fr; }.service-panel { padding:16px; }.service-checklist ol { grid-template-columns:1fr; }.service-file-list li { align-items:flex-start; flex-direction:column; }.service-panel-tabs button { padding:8px; }.service-quote-total { align-items:flex-start; flex-direction:column; }.service-check-results summary { align-items:flex-start; flex-direction:column; } }
 @media(prefers-reduced-motion:reduce) { :root:not(.full-motion) .service-panel-tabs button { transition:none;transform:none!important; } }
 .reduce-motion .service-panel-tabs button { transition:none;transform:none!important; }
 @container (max-width:560px) { .service-catalog-summary { align-items:flex-start; flex-direction:column; }.service-next-step { flex-wrap:wrap; }.service-unsaved { margin-inline-start:30px; } }

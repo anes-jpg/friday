@@ -33,7 +33,7 @@ export const AiCore: React.FC<AiCoreProps> = ({
       aria-label={label}
       data-has-messages={hasMessages}
       className={cn(
-        "relative transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] select-none",
+        "relative transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] select-none",
         hasMessages
           ? "w-12 h-12 flex items-center justify-center rounded-xl bg-surface/90 border border-line shadow-sm p-0.5"
           : "w-full min-h-[320px] sm:min-h-[400px] flex flex-col items-center justify-center p-8",
@@ -43,7 +43,7 @@ export const AiCore: React.FC<AiCoreProps> = ({
       {/* Orb Element Container with smooth scale transition */}
       <div
         className={cn(
-          "transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex items-center justify-center cursor-pointer",
+          "transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] flex items-center justify-center cursor-pointer",
           hasMessages
             ? "w-12 h-12 transform scale-100"
             : "w-40 h-40 sm:w-48 sm:h-48 transform hover:scale-105 active:scale-95"

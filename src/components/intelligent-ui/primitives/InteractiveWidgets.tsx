@@ -21,20 +21,20 @@ export const FlashcardPrimitive: React.FC<{
       type="button"
       aria-expanded={isFlipped}
       onClick={() => setIsFlipped(previous => !previous)}
-      className="group/flashcard w-full h-[180px] rounded-2xl text-left [perspective:1000px] cursor-pointer select-none"
+      className="group/flashcard min-w-0 w-full min-h-[180px] rounded-2xl text-left [overflow-wrap:anywhere] [perspective:1000px] cursor-pointer select-none"
     >
       <span
-        className={`block relative w-full h-full transition-transform duration-180 ease-[var(--ease-friday)] [transform-style:preserve-3d] ${
+        className={`grid relative min-w-0 w-full min-h-[180px] transition-transform duration-180 ease-[var(--ease-friday)] [transform-style:preserve-3d] ${
           isFlipped ? "[transform:rotateY(180deg)]" : ""
         }`}
       >
         {/* FRONT SIDE (Question) */}
-        <span aria-hidden={isFlipped} className="absolute inset-0 w-full h-full rounded-2xl border border-[hsl(var(--line))] bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] flex flex-col justify-between [backface-visibility:hidden]">
-          <span className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded-lg text-[hsl(var(--muted))] border border-[hsl(var(--line))]">
+        <span aria-hidden={isFlipped} className="[grid-area:1/1] min-w-0 min-h-[180px] w-full rounded-2xl border border-[hsl(var(--line))] bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] flex flex-col justify-between gap-4 [backface-visibility:hidden]">
+          <span className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <span className="max-w-full text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded-lg text-[hsl(var(--muted))] border border-[hsl(var(--line))]">
               {category}
             </span>
-            <span className="text-[11px] font-mono text-[hsl(var(--muted))] flex items-center gap-1">
+            <span className="shrink-0 text-[11px] font-mono text-[hsl(var(--muted))] flex items-center gap-1">
               <RotateCw className="size-3" />
               <span>Flip card</span>
             </span>
@@ -52,8 +52,8 @@ export const FlashcardPrimitive: React.FC<{
         </span>
 
         {/* BACK SIDE (Answer) */}
-        <span aria-hidden={!isFlipped} className="absolute inset-0 w-full h-full rounded-2xl border border-[hsl(var(--line))] bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] flex flex-col justify-between [transform:rotateY(180deg)] [backface-visibility:hidden]">
-          <span className="flex items-center justify-between">
+        <span aria-hidden={!isFlipped} className="[grid-area:1/1] min-w-0 min-h-[180px] w-full rounded-2xl border border-[hsl(var(--line))] bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] flex flex-col justify-between gap-4 [transform:rotateY(180deg)] [backface-visibility:hidden]">
+          <span className="flex min-w-0 flex-wrap items-center justify-between gap-2">
             <span className="text-[10px] font-mono uppercase tracking-wider px-2 py-1 rounded-lg text-[hsl(var(--muted))] border border-[hsl(var(--line))]">
               Answer & Insight
             </span>

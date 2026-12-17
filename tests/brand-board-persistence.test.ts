@@ -14,6 +14,57 @@ async function setup() {
 }
 
 describe("brand board persistence and reviewed client context", () => {
+  it("defaults general brands to identity and recovers bakery-only legacy drafts without overriding an explicit mode", async () => {
+    const { brand } = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const { defaultBakeryKitInput } = await import("../src/lib/bakery-kit")
+    const identityRecipe = defaultIdentityRecipe("Atelier Atlas"), bakeryRecipe = defaultBakeryKitInput("Atlas Bakery")
+    const base = brand.emptyBrand()
+    expect(brand.brandStudioMode(base)).toBe("identity")
+    expect(brand.brandStudioMode({ ...base, identityRecipe })).toBe("identity")
+    expect(brand.brandStudioMode({ ...base, bakeryRecipe })).toBe("bakery")
+    expect(brand.brandStudioMode({ ...base, identityRecipe, bakeryRecipe })).toBe("identity")
+    expect(brand.brandStudioMode({ ...base, identityRecipe, bakeryRecipe, brandStudioMode: "bakery" })).toBe("bakery")
+    expect(brand.brandStudioMode({ ...base, bakeryRecipe, brandStudioMode: "identity" })).toBe("identity")
+  })
+
+  it("persists bakery edits and mode changes with both recipes retained and a fresh review required", async () => {
+    const { project, brand } = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const { defaultBakeryKitInput } = await import("../src/lib/bakery-kit")
+    const identityRecipe = defaultIdentityRecipe("MÉTIER & ورشة"), bakeryRecipe = defaultBakeryKitInput("Four & فرن")
+    const first = await brand.saveBrand(project.id, { ...brand.emptyBrand(), name: "Owner-confirmed business", brandStudioMode: "bakery", identityRecipe, bakeryRecipe }, undefined, true)
+    expect(brand.readBrand(first)).toMatchObject({ brandStudioMode: "bakery", identityRecipe, bakeryRecipe, revision: 1, reviewedRevision: 1 })
+    expect(brand.brandReviewIssue(project.id)).toBeNull()
+
+    const changed = { ...bakeryRecipe, tagline: 'Literal <bread> & "copy"', featuredBread: "خبز البلد", direction: "after-dark" as const }
+    const second = await brand.saveBrand(project.id, { ...brand.readBrand(first), bakeryRecipe: changed }, first)
+    expect(brand.readBrand(second)).toMatchObject({ brandStudioMode: "bakery", identityRecipe, bakeryRecipe: changed, revision: 2 })
+    expect(brand.readBrand(second).reviewedRevision).toBeUndefined()
+    expect(brand.readBrand(second).reviewedAt).toBeUndefined()
+    expect(brand.brandReviewIssue(project.id)).toMatch(/Review/)
+
+    const reviewed = await brand.saveBrand(project.id, brand.readBrand(second), second, true)
+    const switched = await brand.saveBrand(project.id, { ...brand.readBrand(reviewed), brandStudioMode: "identity" }, reviewed)
+    expect(brand.readBrand(switched)).toMatchObject({ brandStudioMode: "identity", identityRecipe, bakeryRecipe: changed, revision: 4 })
+    expect(brand.readBrand(switched).reviewedRevision).toBeUndefined()
+    expect(brand.readBrand(switched).reviewedAt).toBeUndefined()
+    expect(brand.brandReviewIssue(project.id)).toMatch(/Review/)
+  })
+
+  it("saves a complete identity recipe and invalidates review when its direction changes", async () => {
+    const { project, brand } = await setup()
+    const { defaultIdentityRecipe } = await import("../src/lib/brand-identity-kit")
+    const identityRecipe = defaultIdentityRecipe("MÉTIER & ورشة")
+    const first = await brand.saveBrand(project.id, { ...brand.emptyBrand(), name: identityRecipe.name, identityRecipe }, undefined, true)
+    expect(brand.readBrand(first).identityRecipe).toEqual(identityRecipe)
+    const changed = { ...identityRecipe, direction: "atelier" as const, typeface: "serif" as const }
+    const next = await brand.saveBrand(project.id, { ...brand.readBrand(first), identityRecipe: changed }, first)
+    expect(brand.readBrand(next).identityRecipe).toEqual(changed)
+    expect(brand.readBrand(next).reviewedRevision).toBeUndefined()
+    expect(brand.brandReviewIssue(project.id)).toMatch(/Review/)
+  })
+
   it("keeps source provenance and record metadata when editing a brand", async () => {
     const { project, brand, useProjects } = await setup()
     const first = await brand.saveBrand(project.id, { ...brand.emptyBrand(), name: "Atelier Atlas", facts: "Confirmed from supplied owner notes" })

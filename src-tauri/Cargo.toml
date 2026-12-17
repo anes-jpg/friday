@@ -36,8 +36,10 @@ windows = { version = "0.58", features = [
   "Media_Ocr", "Media_Control", "Graphics_Imaging", "Storage_Streams",
   "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging",
   "Win32_System_Com",
+  "Win32_Storage_FileSystem",
   "Win32_Security_Cryptography",
   "Win32_System_JobObjects", "Win32_System_Threading",
+  "Win32_System_Diagnostics_ToolHelp",
 ] }
 windows-capture = "1"            # Windows.Graphics.Capture screenshots
 
@@ -85,6 +87,12 @@ sentry = { version = "0.34", optional = true }
 git2 = "0.21.0"
 cap-std = "4.0.3"
 jsonschema = "0.58.5"
+# ADR 050: exact already-locked archive readers and hashes for owned Office setup.
+flate2 = "=1.1.10"
+tar = "=0.4.46"
+zip = { version = "=2.4.2", default-features = false, features = ["deflate"] }
+sha2 = "=0.10.9"
+base64 = "=0.22.1"
 uuid = { version = "1.27.0", features = ["v7"] }
 opentelemetry = "0.33.0"
 opentelemetry_sdk = "0.33.0"
@@ -109,6 +117,9 @@ lto = "thin"
 codegen-units = 1
 panic = "abort"
 strip = true
+
+[profile.release.package.friday]
+codegen-units = 64
 
 
 

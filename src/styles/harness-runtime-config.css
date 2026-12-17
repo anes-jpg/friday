@@ -1,0 +1,25 @@
+.harness-runtime-fields { container-type: inline-size; display: grid; gap: 16px; min-width: 0; }
+.harness-runtime-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.harness-runtime-field { min-width: 0; gap: 8px; }
+.harness-runtime-field [data-slot="field-label"] { color: hsl(var(--ink)); font-size: 12px; font-weight: 600; }
+.harness-runtime-field [data-slot="field-description"] { margin: 0; color: hsl(var(--muted)); font-size: 12px; line-height: 1.6; }
+.harness-runtime-range { display: block; margin-top: 4px; }
+.harness-runtime-field input { font-variant-numeric: tabular-nums; }
+.harness-runtime-field input[aria-invalid="true"] { border-color: hsl(var(--danger)); }
+.harness-runtime-field [data-slot="field-error"], .harness-runtime-issue { color: hsl(var(--danger)); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.harness-runtime-issue { margin: 0; }
+.harness-runtime-budgets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr)); gap: 8px; min-width: 0; margin: 0; padding: 12px; border: 1px solid hsl(var(--line)); border-radius: 16px; background: var(--content-plate); }
+.harness-runtime-budgets > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.harness-runtime-budgets dt { color: hsl(var(--muted)); font-size: 12px; line-height: 1.5; }
+.harness-runtime-budgets dd { margin: 0; color: hsl(var(--ink)); font-size: 12px; font-weight: 600; line-height: 1.5; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.harness-runtime-summary { min-width: 0; padding-block: 12px; border-block: 1px solid hsl(var(--line)); }
+.harness-runtime-summary > summary { color: hsl(var(--ink)); font-size: 12px; font-weight: 600; line-height: 1.6; cursor: pointer; }
+.harness-runtime-summary > summary span { margin-left: 8px; color: hsl(var(--muted)); font-weight: 400; overflow-wrap: anywhere; }
+.harness-runtime-summary > .harness-runtime-budgets { margin-top: 12px; }
+.harness-runtime-summary > p { margin: 8px 0 0; color: hsl(var(--muted)); font-size: 12px; line-height: 1.6; }
+.harness-runtime-draft-heading { display: grid; gap: 4px; margin-block: 8px; }
+.harness-runtime-draft-heading h4 { margin: 0; color: hsl(var(--ink)); font-size: 14px; font-weight: 600; }
+.harness-runtime-draft-heading p { margin: 0; color: hsl(var(--muted)); font-size: 12px; line-height: 1.6; }
+@container (max-width: 480px) {
+  .harness-runtime-grid { grid-template-columns: minmax(0, 1fr); }
+}

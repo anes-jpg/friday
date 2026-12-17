@@ -21,7 +21,7 @@ export const InputWithKbd = React.forwardRef<HTMLInputElement, CossInputProps>(
           id={id}
           ref={ref}
           className={cn(
-            "w-full h-9 pl-9 pr-14 rounded-[var(--radius-control)] bg-[var(--color-plate)] border border-[var(--color-edge)] text-[var(--text-body)] text-[var(--color-text)] placeholder:text-[var(--color-mute)] transition-all outline-none",
+            "w-full h-9 pl-9 pr-14 rounded-[var(--radius-control)] bg-[var(--color-plate)] border border-[var(--color-edge)] text-[var(--text-body)] text-[var(--color-text)] placeholder:text-[var(--color-mute)] transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none",
             "focus:border-[var(--color-acid)] focus:ring-1 focus:ring-[var(--color-acid)]",
             className
           )}

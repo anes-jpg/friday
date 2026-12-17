@@ -5,6 +5,13 @@
 mod mcp_stdio_child;
 
 fn main() {
+    if std::env::args_os().nth(1).is_some_and(|arg|arg=="--dsh-native-epoch-pulse") {
+        let code=match friday_lib::dsh_native_epoch::pulse_main(){Ok(())=>0,Err(_)=>1};std::process::exit(code);
+    }
+    if std::env::args_os().nth(1).is_some_and(|arg|arg=="--dsh-native-epoch-guardian") {
+        let code=match friday_lib::dsh_native_epoch::guardian_main(){Ok(())=>0,Err(error)=>{eprintln!("{error}");1}};
+        std::process::exit(code);
+    }
     if std::env::args_os()
         .nth(1)
         .is_some_and(|arg| arg == "--mcp-stdio-child")

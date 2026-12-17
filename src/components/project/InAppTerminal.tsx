@@ -204,7 +204,7 @@ export const InAppTerminal: React.FC<InAppTerminalProps> = ({
                 disabled={isRunning}
                 onClick={() => runCommand(sc.command)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold transition-all cursor-pointer",
+                  "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer",
                   sc.category === "dev"
                     ? "bg-[hsl(var(--signal))/0.15] text-[hsl(var(--signal))] border border-[hsl(var(--signal))/0.3] hover:bg-[hsl(var(--signal))] hover:text-black"
                     : sc.category === "build"
@@ -329,7 +329,7 @@ export const InAppTerminal: React.FC<InAppTerminalProps> = ({
           type="submit"
           disabled={!inputCommand.trim() || isRunning}
           className={cn(
-            "px-4 py-2 rounded-xl font-mono text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer",
+            "px-4 py-2 rounded-xl font-mono text-xs font-semibold flex items-center gap-1.5 transition-[transform,opacity] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer",
             inputCommand.trim() && !isRunning
               ? "bg-[hsl(var(--signal))] text-black hover:opacity-90"
               : "bg-white/5 text-white/30 border border-white/5 cursor-not-allowed"

@@ -93,12 +93,9 @@
 .friday-workspace .settings-page-title { padding-bottom:24px; border-bottom:1px solid hsl(var(--line)); }
 .friday-workspace .records-empty,.friday-workspace .monitor-empty { background:hsl(var(--canvas)); }
 .friday-workspace .wm-card { border-radius:16px; }
-.friday-workspace :is(.wb-dock,.wb-explorer,.wb-side,.wm-card,.talk-welcome-heading,.talk-welcome-actions,.work-launch-strip,.work-context-stack,[data-slot=tabs-content]) { animation:workspace-arrive 200ms cubic-bezier(0.22,1,0.36,1) both; }
-.friday-workspace .talk-welcome-actions { animation-duration:220ms; }
 .friday-workspace :is(.talk-toolbar button,.settings-index nav button,.project-list>button,.work-project-launch,.work-activity-row,.workspace-command-trigger) { transition:transform var(--workspace-motion),opacity var(--workspace-motion); }
 .friday-workspace :is(.talk-toolbar button,.settings-index nav button,.project-list>button,.work-project-launch,.work-activity-row,.workspace-command-trigger):active { transform:scale(.97); }
 .friday-workspace :is(.wm-navigation-item,.wm-action-card,.workspace-command-trigger):focus-visible { outline:2px solid var(--color-acid); outline-offset:2px; }
-@keyframes workspace-arrive { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
 @container chat-pane (max-height:640px) {
   .friday-workspace .talk-welcome { margin:0 auto; padding-block:8px; gap:16px; }
   .friday-workspace .talk-welcome h1 { font-size:36px; margin:8px 0; }

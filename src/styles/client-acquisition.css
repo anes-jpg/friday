@@ -37,5 +37,5 @@
 @container (max-width: 800px) { .client-layout { grid-template-columns: 1fr; }.client-list ul { max-height: 256px; }.client-list .client-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }.client-list .client-caption { margin: 0; } }
 @container (max-width: 460px) { .client-field-grid,.client-list .client-fields { grid-template-columns: 1fr; }.client-heading { gap: 8px; }.client-editor .wm-card-header,.client-editor .wm-card-content,.client-editor .wm-card-footer { padding-inline: 8px; } }
 @media (max-width: 640px) { .client-compare .client-field-grid { grid-template-columns: 1fr; } }
-@media (prefers-reduced-motion: reduce) { .client-acquisition [data-slot=tabs-trigger],.client-acquisition [data-slot=checkbox] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) .client-acquisition [data-slot=tabs-trigger],:root:not(.full-motion) .client-acquisition [data-slot=checkbox] { transition: none; } }
 .reduce-motion .client-acquisition [data-slot=tabs-trigger],.reduce-motion .client-acquisition [data-slot=checkbox] { transition: none; }

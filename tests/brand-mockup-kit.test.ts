@@ -77,4 +77,16 @@ describe("real mockup artwork handoff", () => {
     await expect(exportFinishedMockupSet({ ...board, applications }, "Atlas", loader, new AbortController().signal)).rejects.toThrow(/64 MB/)
     expect(loader).not.toHaveBeenCalled()
   })
+
+  it("exports sparse and reused canvas placements using their exact slot numbers", async () => {
+    const { asset, blob, board } = await original()
+    const placed = { ...board, applications: [asset], applicationSlots: [asset.id, null, null, asset.id, null, null] }
+    const kit = await exportFinishedMockupSet(placed, "Atlas", async () => blob, new AbortController().signal)
+    const files = unzipSync(new Uint8Array(await kit.arrayBuffer()))
+    expect(Object.keys(files).sort()).toEqual(["README.txt", "applications.json", "images/01-application.svg", "images/04-application.svg"])
+    const manifest = JSON.parse(strFromU8(files["applications.json"])) as { images: Array<{ slot: number }> }
+    expect(manifest.images.map(image => image.slot)).toEqual([1, 4])
+    expect(files["images/01-application.svg"]).toEqual(files["images/04-application.svg"])
+    expect(() => checkFinishedMockupFiles({ ...board, applications: [asset], applicationSlots: Array(6).fill(asset.id) }, [new File(["png"], "finished.png")])).toThrow(/six application/)
+  })
 })

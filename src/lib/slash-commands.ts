@@ -1,20 +1,21 @@
 import type { ExtensionPackage } from "./extensions"
 import type { CreativeView } from "./creative/schema"
 import { serviceCatalog, type ServiceId } from "./service-catalog"
+import { workspaceActions, type ProjectWorkspaceView } from "./workspace-actions"
 
 export type SlashCommand = { id:string; name:string; description:string; group:"Create" | "Navigate" | "Plugins"; action:
-  { kind:"editor"; view:CreativeView } | { kind:"navigate"; tab:"projects" | "skills" } | {kind:"work";view:"clients"|"knowledge"|"care"|"creator"|"services"|"brand"|"feedback"|"delivery"|"builder"} | {kind:"service";workflow:ServiceId} | { kind:"new" } | { kind:"help" } |
+  { kind:"editor"; view:CreativeView } | { kind:"navigate"; tab:"projects" | "skills" } | { kind:"workspace"; actionId:string } | {kind:"work";view:ProjectWorkspaceView} | {kind:"service";workflow:ServiceId} | {kind:"artifact";format:"markdown"|"code"|"csv"|"mermaid"|"json"|"text"} | { kind:"openmotion" } | { kind:"new" } | { kind:"help" } |
   { kind:"plugin"; extensionId:string; commandIndex:number } }
 const builtins: SlashCommand[] = [
-  {id:"services",name:"/services",description:"Seven guided client services for Algeria",group:"Create",action:{kind:"work",view:"services"}},
-  {id:"brand",name:"/brand",description:"Save and reuse reviewed client brand facts",group:"Navigate",action:{kind:"work",view:"brand"}},
-  {id:"feedback",name:"/feedback",description:"Page feedback and before / after evidence",group:"Navigate",action:{kind:"work",view:"feedback"}},
-  {id:"delivery",name:"/delivery",description:"Browser checks, client acceptance and handoff ZIP",group:"Navigate",action:{kind:"work",view:"delivery"}},
-  {id:"builder",name:"/builder",description:"Build a real website from an approved page plan",group:"Create",action:{kind:"work",view:"builder"}},
-  {id:"clients",name:"/clients",description:"Track leads, proposals and delivery",group:"Navigate",action:{kind:"work",view:"clients"}},
-  {id:"knowledge",name:"/knowledge",description:"Search project files, notes and research",group:"Navigate",action:{kind:"work",view:"knowledge"}},
-  {id:"care",name:"/care",description:"Check a saved website and review reports",group:"Navigate",action:{kind:"work",view:"care"}},
-  {id:"creator",name:"/creator",description:"Plan scripts, videos and a content calendar",group:"Create",action:{kind:"work",view:"creator"}},
+  {id:"openmotion",name:"/openmotion",description:"Make a video here with a reviewed brief and real export preview",group:"Create",action:{kind:"openmotion"}},
+  {id:"document",name:"/document",description:"Start a temporary document in this conversation",group:"Create",action:{kind:"artifact",format:"markdown"}},
+  {id:"note",name:"/note",description:"Keep a temporary note and decide where to save it",group:"Create",action:{kind:"artifact",format:"markdown"}},
+  {id:"code",name:"/code",description:"Draft a code artifact without leaving this chat",group:"Create",action:{kind:"artifact",format:"code"}},
+  {id:"table",name:"/table",description:"Draft a table to save or export as CSV",group:"Create",action:{kind:"artifact",format:"csv"}},
+  {id:"diagram",name:"/diagram",description:"Draft an editable Mermaid diagram artifact",group:"Create",action:{kind:"artifact",format:"mermaid"}},
+  {id:"json",name:"/json",description:"Draft structured JSON to inspect, save or export",group:"Create",action:{kind:"artifact",format:"json"}},
+  {id:"text",name:"/text",description:"Start a temporary plain-text file in this chat",group:"Create",action:{kind:"artifact",format:"text"}},
+  {id:"animation",name:"/animation",description:"Stage a temporary animation before opening the motion editor",group:"Create",action:{kind:"editor",view:"motion"}},
   {id:"nodes",name:"/nodes",description:"Edit a node workflow",group:"Create",action:{kind:"editor",view:"nodes"}},
   {id:"web",name:"/web",description:"Open Web Studio",group:"Create",action:{kind:"editor",view:"web"}},
   {id:"3d",name:"/3d",description:"Make and edit a 3D model",group:"Create",action:{kind:"editor",view:"scene"}},
@@ -27,7 +28,9 @@ const builtins: SlashCommand[] = [
   {id:"help",name:"/help",description:"Show available slash commands",group:"Navigate",action:{kind:"help"}},
 ]
 export function slashCommands(packages: ExtensionPackage[]): SlashCommand[] {
-  return [...builtins,...serviceCatalog.map(service=>({id:`service-${service.id}`,name:`/service/${service.id}`,description:service.title,group:"Create" as const,action:{kind:"service" as const,workflow:service.id}})),...packages.filter(p => p.enabled && p.kind === "plugin").flatMap(p => p.commands.map((c,i) => ({ id:`plugin-${p.id}-${i}`,name:`/plugin/${p.id}/${i+1}`,description:`${p.name}: ${c.name} · review before execution`,group:"Plugins" as const,action:{kind:"plugin" as const,extensionId:p.id,commandIndex:i} })))]
+  const workspaceCommands: SlashCommand[] = workspaceActions.map(action => ({ id: action.id, name: action.slash.name, description: action.slash.description || action.description, group: action.slash.group,
+    action: action.entry === "workflow" && action.scope === "project" ? { kind: "work", view: action.view } : { kind: "workspace", actionId: action.id } }))
+  return [...builtins,...workspaceCommands,...serviceCatalog.map(service=>({id:`service-${service.id}`,name:`/service/${service.id}`,description:service.title,group:"Create" as const,action:{kind:"service" as const,workflow:service.id}})),...packages.filter(p => p.enabled && p.kind === "plugin").flatMap(p => p.commands.map((c,i) => ({ id:`plugin-${p.id}-${i}`,name:`/plugin/${p.id}/${i+1}`,description:`${p.name}: ${c.name} · review before execution`,group:"Plugins" as const,action:{kind:"plugin" as const,extensionId:p.id,commandIndex:i} })))]
 }
 export function slashQuery(value:string, cursor=value.length):string | null {
   const head=value.slice(0,cursor)

@@ -3,7 +3,11 @@ import { createRoot } from "react-dom/client"
 import { mockIPC } from "@tauri-apps/api/mocks"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import "../../src/styles/theme.css"
+import "../../src/styles/brand-studio.css"
 import "../../src/styles/operator-refinement.css"
+import "../../src/styles/motion-system.css"
+import { useSettings } from "../../src/lib/settings"
+import { applyMotionPreference, type MotionPreference } from "../../src/lib/motion-preference"
 import type { ProjectItem } from "../../src/lib/projects"
 
 const read=<T,>(key:string,fallback:T):T=>{const raw=localStorage.getItem(key);return raw?JSON.parse(raw) as T:fallback}
@@ -45,7 +49,13 @@ const other={...projectFromDraft({...emptyProjectDraft,name:"Second client"}),id
 useProjects.setState({projects:[project,other],items:records,activeId:project.id,ready:true,loadError:null})
 useDailyWork.setState({ready:true,error:null,captures:[newCapture({id:"owner-facts",projectId:project.id,title:"Owner-confirmed facts · حقائق",text:"The owner supplies a local repair service. Public contact details remain to be confirmed."})]})
 useFriday.setState({threads:[],activeThreadId:null})
+function mode(motion:MotionPreference){
+  const state=useSettings.getState(),appearance={...state.saved.appearance,motion,reducedMotion:motion==="reduced"}
+  useSettings.setState({saved:{...state.saved,appearance}})
+  applyMotionPreference(appearance)
+}
 const fixture={
+  mode,
   counts(){return {...counts}},
   holdNextAssetRead(){nextAssetRead=new Promise<void>(resolve=>{releaseAssetRead=resolve})},
   isAssetReadPending(){return assetReadPending},
@@ -76,7 +86,7 @@ function Fixture(){
       <button onClick={()=>{sessionStorage.setItem("friday-work-view","today");setView("workspace")}}>Workspace fixture</button>
       <button onClick={()=>{const next=active.id===project.id?other:project;useProjects.setState({activeId:next.id});setActive(next)}}>Switch fixture project</button>
       <button onClick={()=>{failSave=!failSave;setRequest(failSave?"Save failure enabled":"Save failure disabled")}}>Toggle save failure</button>
-      <button onClick={()=>document.documentElement.classList.toggle("reduce-motion")}>Toggle reduced motion</button>
+      <button onClick={()=>mode(useSettings.getState().saved.appearance.motion==="reduced"?"full":"reduced")}>Toggle reduced motion</button>
       <button onClick={()=>useFriday.getState().toggleTheme()}>Toggle light theme</button>
     </nav>
     {request&&view!=="workspace"&&<output aria-label="Prepared service request">{request}</output>}

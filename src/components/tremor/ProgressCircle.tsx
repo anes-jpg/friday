@@ -104,7 +104,7 @@ export const ProgressCircle = React.forwardRef<SVGSVGElement, ProgressCircleProp
             strokeLinecap="round"
             className={cx(
               circle(),
-              showAnimation && "transition-all duration-300 ease-in-out"
+              showAnimation && ""
             )}
           />
         </svg>

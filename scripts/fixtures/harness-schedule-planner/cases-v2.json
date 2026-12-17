@@ -1,0 +1,2508 @@
+[
+  {
+    "id": "after_positive_seconds",
+    "group": "after",
+    "op": "create",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 90
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T08:01:30.000Z"
+    }
+  },
+  {
+    "id": "after_reject_0",
+    "group": "after",
+    "op": "createReject",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 0
+    },
+    "expected": {}
+  },
+  {
+    "id": "after_reject_-1",
+    "group": "after",
+    "op": "createReject",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": -1
+    },
+    "expected": {}
+  },
+  {
+    "id": "after_reject_1.5",
+    "group": "after",
+    "op": "createReject",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 1.5
+    },
+    "expected": {}
+  },
+  {
+    "id": "after_reject_9007199254740991",
+    "group": "after",
+    "op": "createReject",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 9007199254740991
+    },
+    "expected": {}
+  },
+  {
+    "id": "at_explicit_utc",
+    "group": "at",
+    "op": "create",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "2026-12-02T09:00:00Z"
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "at_numeric_offset_and_milliseconds",
+    "group": "at",
+    "op": "create",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "2026-12-03T09:15:12.345+05:30"
+    },
+    "expected": {
+      "scheduledAt": "2026-12-03T03:45:12.345Z"
+    }
+  },
+  {
+    "id": "at_local_calendar",
+    "group": "at",
+    "op": "create",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": {
+        "date": "2026-12-02",
+        "time": "09:30:00.123",
+        "time_zone": "Africa/Lagos"
+      }
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T08:30:00.123Z"
+    }
+  },
+  {
+    "id": "at_reject_missing_offset",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "2026-12-03T09:00:00"
+    },
+    "expected": {}
+  },
+  {
+    "id": "at_reject_invalid_date",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "2026-02-30T09:00:00Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "at_reject_leap_second",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "2026-12-03T09:00:60Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "at_reject_past",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "2026-12-01T09:00:00Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "at_reject_equal_now",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "2026-12-02T08:00:00.000Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "at_reject_invalid_zone",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": {
+        "date": "2026-12-03",
+        "time": "09:00:00",
+        "time_zone": "Mars/Olympus"
+      }
+    },
+    "expected": {}
+  },
+  {
+    "id": "at_reject_unknown_key",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": {
+        "date": "2026-12-03",
+        "time": "09:00:00",
+        "time_zone": "UTC",
+        "extra": 1
+      }
+    },
+    "expected": {}
+  },
+  {
+    "id": "every_fixed_anchor_milliseconds",
+    "group": "every",
+    "op": "create",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.123Z",
+      "seconds": 60
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T08:01:00.123Z"
+    }
+  },
+  {
+    "id": "every_reject_59",
+    "group": "every",
+    "op": "createReject",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 59
+    },
+    "expected": {}
+  },
+  {
+    "id": "every_reject_0",
+    "group": "every",
+    "op": "createReject",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 0
+    },
+    "expected": {}
+  },
+  {
+    "id": "every_reject_-60",
+    "group": "every",
+    "op": "createReject",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": -60
+    },
+    "expected": {}
+  },
+  {
+    "id": "every_reject_60.5",
+    "group": "every",
+    "op": "createReject",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60.5
+    },
+    "expected": {}
+  },
+  {
+    "id": "daily_retains_fractional_seconds",
+    "group": "daily",
+    "op": "create",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:15:12.345",
+      "zone": "Africa/Lagos"
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T08:15:12.345Z",
+      "time": "09:15:12.345",
+      "timeZone": "Africa/Lagos"
+    }
+  },
+  {
+    "id": "daily_reject_09:00",
+    "group": "daily",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "daily_reject_24:00:00",
+    "group": "daily",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "24:00:00",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "daily_reject_09:00:60",
+    "group": "daily",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:60",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "daily_reject_09:00:00.1234",
+    "group": "daily",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00.1234",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "weekly_iso_weekdays_sorted",
+    "group": "weekly",
+    "op": "create",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        7,
+        3,
+        1
+      ]
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T09:00:00.000Z",
+      "weekdays": [
+        1,
+        3,
+        7
+      ]
+    }
+  },
+  {
+    "id": "weekly_reject_[]",
+    "group": "weekly",
+    "op": "createReject",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": []
+    },
+    "expected": {}
+  },
+  {
+    "id": "weekly_reject_[0]",
+    "group": "weekly",
+    "op": "createReject",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        0
+      ]
+    },
+    "expected": {}
+  },
+  {
+    "id": "weekly_reject_[8]",
+    "group": "weekly",
+    "op": "createReject",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        8
+      ]
+    },
+    "expected": {}
+  },
+  {
+    "id": "weekly_reject_[1,1]",
+    "group": "weekly",
+    "op": "createReject",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        1
+      ]
+    },
+    "expected": {}
+  },
+  {
+    "id": "weekly_reject_[1.5]",
+    "group": "weekly",
+    "op": "createReject",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1.5
+      ]
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_numeric_lists_ranges_steps",
+    "group": "cron",
+    "op": "sequence",
+    "input": {
+      "engine": "cron",
+      "expression": "0,30 9-10/1 * * 1-5",
+      "zone": "UTC",
+      "after": "2026-12-02T08:00:00.000Z",
+      "count": 4
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-02T09:00:00.000Z",
+        "2026-12-02T09:30:00.000Z",
+        "2026-12-02T10:00:00.000Z",
+        "2026-12-02T10:30:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "cron_vixie_day_or_semantics",
+    "group": "cron",
+    "op": "sequence",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 1 * 1",
+      "zone": "UTC",
+      "after": "2026-11-30T12:00:00.000Z",
+      "count": 2
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-01T09:00:00.000Z",
+        "2026-12-07T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "cron_reject_0 0 9 * * *",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 0 9 * * *",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_reject_@daily",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "@daily",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_reject_0 9 * * MON",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * * MON",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_reject_60 9 * * *",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "60 9 * * *",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_reject_*/0 9 * * *",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "*/0 9 * * *",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_zone_refusal",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * * *",
+      "zone": "Mars/Olympus"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_minutely_interval_count",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MINUTELY;INTERVAL=15;COUNT=3",
+      "after": "2026-12-01T08:59:00.000Z",
+      "count": 4
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-01T09:00:00.000Z",
+        "2026-12-01T09:15:00.000Z",
+        "2026-12-01T09:30:00.000Z",
+        null
+      ]
+    }
+  },
+  {
+    "id": "rrule_hourly_byminute_bysecond",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=HOURLY;INTERVAL=3;BYMINUTE=5,35;BYSECOND=10",
+      "after": "2026-12-01T09:00:00.000Z",
+      "count": 3
+    },
+    "expected": {
+      "reason": "syntax"
+    }
+  },
+  {
+    "id": "rrule_daily_byhour",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYHOUR=9,17;BYMINUTE=30;BYSECOND=0",
+      "after": "2026-12-01T09:00:00.000Z",
+      "count": 2
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-01T09:30:00.000Z",
+        "2026-12-01T17:30:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_weekly_interval_wkst_byday",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=MO,WE",
+      "after": "2026-12-01T08:00:00.000Z",
+      "count": 2
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-02T09:00:00.000Z",
+        "2026-12-14T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_monthly_negative_setpos",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+      "after": "2026-12-01T08:00:00.000Z",
+      "count": 2
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-31T09:00:00.000Z",
+        "2027-01-29T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_monthly_negative_monthday",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=-1",
+      "after": "2026-12-02T08:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-31T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_monthly_ordinal_weekday",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYDAY=2MO",
+      "after": "2026-12-02T08:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-14T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_yearly_leap_day",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29",
+      "after": "2026-12-02T08:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2028-02-29T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_yearly_yearday",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;BYYEARDAY=100",
+      "after": "2026-01-01T00:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2026-04-10T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_yearly_weekno",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;BYWEEKNO=1;BYDAY=MO",
+      "after": "2026-12-02T08:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2027-01-04T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_until_is_inclusive",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;UNTIL=20261203T090000Z",
+      "after": "2026-12-02T00:00:00.000Z",
+      "count": 3
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-02T09:00:00.000Z",
+        "2026-12-03T09:00:00.000Z",
+        null
+      ]
+    }
+  },
+  {
+    "id": "rrule_explicit_tzid",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART;TZID=Europe/Paris:20261201T090000\nRRULE:FREQ=DAILY",
+      "after": "2026-12-02T07:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-02T08:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_reject_secondly",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=SECONDLY",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_count_over_bound",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=1001",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_count_zero",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=0",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_count_and_until",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=3;UNTIL=20261204T090000Z",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_interval_zero",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;INTERVAL=0",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_unsupported_part",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYEASTER=1",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_second_60",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYSECOND=60",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_year_0099",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:00990101T090000Z\nRRULE:FREQ=YEARLY",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_floating_start",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000\nRRULE:FREQ=DAILY",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_extra_rdate",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY\nRDATE:20261204T090000Z",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_invalid_zone",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART;TZID=Mars/Olympus:20261201T090000\nRRULE:FREQ=DAILY",
+      "strict": false
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_ineffective_setpos",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYSETPOS=1",
+      "strict": true
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_reject_dense_period",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=YEARLY;BYHOUR=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23;BYMINUTE=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59;BYDAY=MO,TU,WE,TH,FR,SA,SU",
+      "strict": false
+    },
+    "expected": {
+      "reason": "density"
+    }
+  },
+  {
+    "id": "dst_at_gap_rejected",
+    "group": "dst",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-03-01T00:00:00.000Z",
+      "at": {
+        "date": "2026-03-08",
+        "time": "02:30:00",
+        "time_zone": "America/New_York"
+      }
+    },
+    "expected": {}
+  },
+  {
+    "id": "dst_at_fold_earlier",
+    "group": "dst",
+    "op": "create",
+    "input": {
+      "kind": "at",
+      "now": "2026-10-01T00:00:00.000Z",
+      "at": {
+        "date": "2026-11-01",
+        "time": "01:30:00",
+        "time_zone": "America/New_York"
+      }
+    },
+    "expected": {
+      "scheduledAt": "2026-11-01T05:30:00.000Z"
+    }
+  },
+  {
+    "id": "dst_daily_gap_skipped",
+    "group": "dst",
+    "op": "create",
+    "input": {
+      "kind": "daily",
+      "now": "2026-03-07T12:00:00.000Z",
+      "time": "02:30:00",
+      "zone": "America/New_York"
+    },
+    "expected": {
+      "scheduledAt": "2026-03-09T06:30:00.000Z"
+    }
+  },
+  {
+    "id": "dst_daily_fold_no_second_copy",
+    "group": "dst",
+    "op": "create",
+    "input": {
+      "kind": "daily",
+      "now": "2026-11-01T06:00:00.000Z",
+      "time": "01:30:00",
+      "zone": "America/New_York"
+    },
+    "expected": {
+      "scheduledAt": "2026-11-02T06:30:00.000Z"
+    }
+  },
+  {
+    "id": "dst_weekly_gap_skipped",
+    "group": "dst",
+    "op": "create",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-03-07T12:00:00.000Z",
+      "time": "02:30:00",
+      "zone": "America/New_York",
+      "weekdays": [
+        7
+      ]
+    },
+    "expected": {
+      "scheduledAt": "2026-03-15T06:30:00.000Z"
+    }
+  },
+  {
+    "id": "dst_cron_fold_earlier_only",
+    "group": "dst",
+    "op": "sequence",
+    "input": {
+      "engine": "cron",
+      "expression": "30 1 * * *",
+      "zone": "America/New_York",
+      "after": "2026-10-31T12:00:00.000Z",
+      "count": 2
+    },
+    "expected": {
+      "sequence": [
+        "2026-11-01T05:30:00.000Z",
+        "2026-11-02T06:30:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "dst_rrule_gap_skipped",
+    "group": "dst",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART;TZID=America/New_York:20260307T023000\nRRULE:FREQ=DAILY",
+      "after": "2026-03-07T12:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2026-03-09T06:30:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "dst_rrule_fold_earlier_only",
+    "group": "dst",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART;TZID=America/New_York:20261031T013000\nRRULE:FREQ=DAILY",
+      "after": "2026-10-31T12:00:00.000Z",
+      "count": 2
+    },
+    "expected": {
+      "sequence": [
+        "2026-11-01T05:30:00.000Z",
+        "2026-11-02T06:30:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "coalesce_every_anchored",
+    "group": "coalescing",
+    "op": "resolve",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-01T08:59:00.123Z",
+      "seconds": 60,
+      "acceptedAt": "2026-12-02T09:03:25.000Z"
+    },
+    "expected": {
+      "occurrenceAt": "2026-12-02T09:03:00.123Z",
+      "nextScheduledAt": "2026-12-02T09:04:00.123Z"
+    }
+  },
+  {
+    "id": "coalesce_daily_latest",
+    "group": "coalescing",
+    "op": "resolve",
+    "input": {
+      "kind": "daily",
+      "now": "2026-11-30T00:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "Africa/Lagos",
+      "acceptedAt": "2026-12-02T12:00:00.000Z"
+    },
+    "expected": {
+      "occurrenceAt": "2026-12-02T08:00:00.000Z",
+      "nextScheduledAt": "2026-12-03T08:00:00.000Z"
+    }
+  },
+  {
+    "id": "coalesce_weekly_latest",
+    "group": "coalescing",
+    "op": "resolve",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-11-30T00:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "acceptedAt": "2026-12-10T12:00:00.000Z"
+    },
+    "expected": {
+      "occurrenceAt": "2026-12-09T09:00:00.000Z",
+      "nextScheduledAt": "2026-12-14T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "coalesce_cron_latest",
+    "group": "coalescing",
+    "op": "resolve",
+    "input": {
+      "kind": "cron",
+      "now": "2026-12-01T00:00:00.000Z",
+      "expression": "0 9 * * *",
+      "zone": "UTC",
+      "acceptedAt": "2026-12-07T12:00:00.000Z"
+    },
+    "expected": {
+      "occurrenceAt": "2026-12-07T09:00:00.000Z",
+      "nextScheduledAt": "2026-12-08T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "coalesce_rrule_count_exhausted",
+    "group": "coalescing",
+    "op": "resolve",
+    "input": {
+      "kind": "rrule",
+      "now": "2026-12-01T00:00:00.000Z",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=3",
+      "acceptedAt": "2026-12-10T12:00:00.000Z"
+    },
+    "expected": {
+      "occurrenceAt": "2026-12-03T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "coalesce_saved_floor_retained",
+    "group": "coalescing",
+    "op": "resolveRule",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * * *",
+      "zone": "UTC",
+      "scheduledAt": "2026-12-02T09:00:00.123Z",
+      "acceptedAt": "2026-12-02T09:00:00.123Z"
+    },
+    "expected": {
+      "occurrenceAt": "2026-12-02T09:00:00.123Z",
+      "nextScheduledAt": "2026-12-03T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "coalesce_backward_clock_refused",
+    "group": "coalescing",
+    "op": "resolveReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY",
+      "scheduledAt": "2026-12-02T09:00:00.000Z",
+      "acceptedAt": "2026-12-02T08:59:59.999Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_creation_full_mode",
+    "group": "rrule",
+    "op": "create",
+    "input": {
+      "kind": "rrule",
+      "now": "2026-12-02T08:00:00.000Z",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=3"
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "rrule_update_prompt_keeps_anchor",
+    "group": "rrule",
+    "op": "rruleUpdate",
+    "input": {
+      "kind": "rrule",
+      "now": "2026-12-01T00:00:00.000Z",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=3",
+      "editNow": "2026-12-02T12:00:00.000Z",
+      "change": {
+        "prompt": "Changed prompt"
+      },
+      "recompute": false
+    },
+    "expected": {
+      "scheduledAt": "2026-12-01T09:00:00.000Z",
+      "prompt": "Changed prompt"
+    }
+  },
+  {
+    "id": "rrule_decode_keeps_committed_past_due",
+    "group": "rrule",
+    "op": "decode",
+    "input": {
+      "record": {
+        "id": "test",
+        "kind": "rrule",
+        "title": "Test schedule",
+        "prompt": "Test prompt",
+        "rrule": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=3",
+        "scheduledAt": "2026-12-01T09:00:00.000Z"
+      }
+    },
+    "expected": {
+      "scheduledAt": "2026-12-01T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "rrule_hourly_interval_no_by",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=HOURLY;INTERVAL=3",
+      "after": "2026-12-01T08:59:00Z",
+      "count": 3
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-01T09:00:00.000Z",
+        "2026-12-01T12:00:00.000Z",
+        "2026-12-01T15:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_daily_byhour_minute_second",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYHOUR=9,17;BYMINUTE=5,35;BYSECOND=10",
+      "after": "2026-12-01T09:00:00Z",
+      "count": 3
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-01T09:05:10.000Z",
+        "2026-12-01T09:35:10.000Z",
+        "2026-12-01T17:05:10.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_yearly_timeparts_inherit_start_day",
+    "group": "rrule",
+    "op": "parseAccept",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=YEARLY;BYHOUR=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23;BYMINUTE=0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59"
+    },
+    "expected": {
+      "kind": "accepted",
+      "timeZone": "UTC"
+    }
+  },
+  {
+    "id": "rrule_accept_count_upper_bound",
+    "group": "rrule",
+    "op": "parseAccept",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=1000"
+    },
+    "expected": {
+      "kind": "accepted"
+    }
+  },
+  {
+    "id": "rrule_yearly_negative_yearday",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20260101T090000Z\nRRULE:FREQ=YEARLY;BYYEARDAY=-1",
+      "after": "2026-12-01T00:00:00Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-31T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_monthly_positive_setpos",
+    "group": "rrule",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1",
+      "after": "2026-12-01T10:00:00Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2027-01-01T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_refuse_minutely_by",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MINUTELY;BYMINUTE=0"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_multiple_seconds",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYSECOND=0,30"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_daily_monthday",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYMONTHDAY=1"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_weekly_ordinal",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=WEEKLY;BYDAY=2MO"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_nonyearly_yearday",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYYEARDAY=100"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_nonyearly_weekno",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYWEEKNO=1"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_ordinal_weekno",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=YEARLY;BYWEEKNO=1;BYDAY=2MO"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_setpos_outside_candidates",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=1;BYSETPOS=2"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_setpos_too_many",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=YEARLY;BYDAY=MO;BYSETPOS=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_duplicate_list",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYHOUR=9,9"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_duplicate_field",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;FREQ=WEEKLY"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_missing_freq",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:INTERVAL=2"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_invalid_freq",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=QUARTERLY"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_until_floating",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;UNTIL=20261204T090000"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_until_invalid_date",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;UNTIL=20260230T090000Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_invalid_wkst",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=WEEKLY;WKST=XX"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_negative_interval",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;INTERVAL=-1"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_minute_60",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYMINUTE=60"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_hour_24",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;BYHOUR=24"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_month_13",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=YEARLY;BYMONTH=13"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_monthday_zero",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYMONTHDAY=0"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_yearday_zero",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=YEARLY;BYYEARDAY=0"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_weekno_zero",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=YEARLY;BYWEEKNO=0"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_refuse_duplicate_ordinal",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=MONTHLY;BYDAY=2MO,+2MO"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_invalid_start_date",
+    "group": "rrule",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20260230T090000Z\nRRULE:FREQ=DAILY"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_start_gap_refused",
+    "group": "dst",
+    "op": "parseReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART;TZID=America/New_York:20260308T023000\nRRULE:FREQ=DAILY"
+    },
+    "expected": {}
+  },
+  {
+    "id": "roundtrip_after",
+    "group": "durable",
+    "op": "roundtrip",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *"
+    },
+    "expected": {
+      "kind": "after"
+    }
+  },
+  {
+    "id": "blank_title_after",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "title": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "blank_prompt_after",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "prompt": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "roundtrip_at",
+    "group": "durable",
+    "op": "roundtrip",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *"
+    },
+    "expected": {
+      "kind": "at"
+    }
+  },
+  {
+    "id": "blank_title_at",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "title": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "blank_prompt_at",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "prompt": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "roundtrip_every",
+    "group": "durable",
+    "op": "roundtrip",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *"
+    },
+    "expected": {
+      "kind": "every"
+    }
+  },
+  {
+    "id": "blank_title_every",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "title": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "blank_prompt_every",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "prompt": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "roundtrip_daily",
+    "group": "durable",
+    "op": "roundtrip",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *"
+    },
+    "expected": {
+      "kind": "daily"
+    }
+  },
+  {
+    "id": "blank_title_daily",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "title": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "blank_prompt_daily",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "prompt": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "roundtrip_weekly",
+    "group": "durable",
+    "op": "roundtrip",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *"
+    },
+    "expected": {
+      "kind": "weekly"
+    }
+  },
+  {
+    "id": "blank_title_weekly",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "title": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "blank_prompt_weekly",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "prompt": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "roundtrip_cron",
+    "group": "durable",
+    "op": "roundtrip",
+    "input": {
+      "kind": "cron",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *"
+    },
+    "expected": {
+      "kind": "cron"
+    }
+  },
+  {
+    "id": "blank_title_cron",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "cron",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "title": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "blank_prompt_cron",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "cron",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "0 9 * * *",
+      "prompt": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "roundtrip_rrule",
+    "group": "durable",
+    "op": "roundtrip",
+    "input": {
+      "kind": "rrule",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY"
+    },
+    "expected": {
+      "kind": "rrule"
+    }
+  },
+  {
+    "id": "blank_title_rrule",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "rrule",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY",
+      "title": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "blank_prompt_rrule",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "rrule",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "at": "2026-12-03T09:00:00Z",
+      "time": "09:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        1,
+        3
+      ],
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY",
+      "prompt": "   "
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "after_trims_title_prompt",
+    "group": "after",
+    "op": "create",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "title": "  Test schedule  ",
+      "prompt": "  Test prompt  "
+    },
+    "expected": {
+      "title": "Test schedule",
+      "prompt": "Test prompt"
+    }
+  },
+  {
+    "id": "after_title_length_bound",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "after",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 60,
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "expected": {
+      "code": "invalid_prompt"
+    }
+  },
+  {
+    "id": "after_year_boundary_refused",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "after",
+      "now": "9999-12-31T23:59:59.999Z",
+      "seconds": 1
+    },
+    "expected": {}
+  },
+  {
+    "id": "every_huge_interval_refused",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "every",
+      "now": "2026-12-02T08:00:00.000Z",
+      "seconds": 9007199254740991
+    },
+    "expected": {}
+  },
+  {
+    "id": "daily_fraction_one_normalized",
+    "group": "daily",
+    "op": "create",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00.1",
+      "zone": "UTC"
+    },
+    "expected": {
+      "time": "09:00:00.100",
+      "scheduledAt": "2026-12-02T09:00:00.100Z"
+    }
+  },
+  {
+    "id": "weekly_fraction_two_normalized",
+    "group": "weekly",
+    "op": "create",
+    "input": {
+      "kind": "weekly",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00.12",
+      "zone": "UTC",
+      "weekdays": [
+        3
+      ]
+    },
+    "expected": {
+      "time": "09:00:00.120",
+      "scheduledAt": "2026-12-02T09:00:00.120Z"
+    }
+  },
+  {
+    "id": "daily_invalid_zone_\"\"",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": ""
+    },
+    "expected": {
+      "code": "invalid_time_zone"
+    }
+  },
+  {
+    "id": "daily_invalid_zone_\" UTC\"",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": " UTC"
+    },
+    "expected": {
+      "code": "invalid_time_zone"
+    }
+  },
+  {
+    "id": "daily_invalid_zone_\"UTC \"",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC "
+    },
+    "expected": {
+      "code": "invalid_time_zone"
+    }
+  },
+  {
+    "id": "daily_invalid_zone_\"+01:00\"",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "+01:00"
+    },
+    "expected": {
+      "code": "invalid_time_zone"
+    }
+  },
+  {
+    "id": "daily_unknown_keys_refused",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "raw": {
+        "time": "09:00:00",
+        "time_zone": "UTC",
+        "extra": 1
+      }
+    },
+    "expected": {}
+  },
+  {
+    "id": "daily_exclusive_equal",
+    "group": "daily",
+    "op": "create",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T09:00:00.000Z",
+      "time": "09:00:00",
+      "zone": "UTC"
+    },
+    "expected": {
+      "scheduledAt": "2026-12-03T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "daily_date_line_east",
+    "group": "timezone",
+    "op": "create",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-01T10:00:00.000Z",
+      "time": "00:00:00",
+      "zone": "Pacific/Kiritimati"
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T10:00:00.000Z"
+    }
+  },
+  {
+    "id": "daily_date_line_west",
+    "group": "timezone",
+    "op": "create",
+    "input": {
+      "kind": "daily",
+      "now": "2026-12-02T08:00:00.000Z",
+      "time": "23:00:00",
+      "zone": "America/Adak"
+    },
+    "expected": {
+      "scheduledAt": "2026-12-02T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "daily_half_hour_gap_skipped",
+    "group": "dst",
+    "op": "create",
+    "input": {
+      "kind": "daily",
+      "now": "2026-10-03T12:00:00Z",
+      "time": "02:15:00",
+      "zone": "Australia/Lord_Howe"
+    },
+    "expected": {
+      "scheduledAt": "2026-10-04T15:15:00.000Z"
+    }
+  },
+  {
+    "id": "cron_gap_skipped",
+    "group": "dst",
+    "op": "sequence",
+    "input": {
+      "engine": "cron",
+      "expression": "30 2 * * *",
+      "zone": "America/New_York",
+      "after": "2026-03-07T12:00:00Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2026-03-09T06:30:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "rrule_count_skips_gap_without_counting_it",
+    "group": "dst",
+    "op": "sequence",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART;TZID=America/New_York:20260307T023000\nRRULE:FREQ=DAILY;COUNT=3",
+      "after": "2026-03-07T12:00:00Z",
+      "count": 3
+    },
+    "expected": {
+      "sequence": [
+        "2026-03-09T06:30:00.000Z",
+        "2026-03-10T06:30:00.000Z",
+        null
+      ]
+    }
+  },
+  {
+    "id": "at_offset_24_refused",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "2026-12-03T09:00:00+24:00"
+    },
+    "expected": {}
+  },
+  {
+    "id": "at_year_10000_refused",
+    "group": "at",
+    "op": "createReject",
+    "input": {
+      "kind": "at",
+      "now": "2026-12-02T08:00:00.000Z",
+      "at": "+010000-01-01T00:00:00Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_invalid_0 9 1 * 5-1",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 1 * 5-1",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_invalid_0 9 * * 1,",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * * 1,",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_invalid_0/2 9 * * *",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0/2 9 * * *",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_invalid_0 9 * 0 *",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * 0 *",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_invalid_0 9 0 * *",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 0 * *",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_invalid_0 9 * * -1",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * * -1",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_invalid_ 0 9 * * *",
+    "group": "cron",
+    "op": "parseReject",
+    "input": {
+      "engine": "cron",
+      "expression": " 0 9 * * *",
+      "zone": "UTC"
+    },
+    "expected": {}
+  },
+  {
+    "id": "cron_sunday_seven",
+    "group": "cron",
+    "op": "sequence",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * * 7",
+      "zone": "UTC",
+      "after": "2026-12-02T08:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        "2026-12-06T09:00:00.000Z"
+      ]
+    }
+  },
+  {
+    "id": "cron_impossible_date_exhausts",
+    "group": "cron",
+    "op": "sequence",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 30 2 *",
+      "zone": "UTC",
+      "after": "2026-12-02T08:00:00.000Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        null
+      ]
+    }
+  },
+  {
+    "id": "cron_year_upper_exhausts",
+    "group": "cron",
+    "op": "sequence",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * * *",
+      "zone": "UTC",
+      "after": "9999-12-31T23:00:00Z",
+      "count": 1
+    },
+    "expected": {
+      "sequence": [
+        null
+      ]
+    }
+  },
+  {
+    "id": "cron_next_reject_year_10000",
+    "group": "invalid",
+    "op": "ruleNextReject",
+    "input": {
+      "engine": "cron",
+      "expression": "0 9 * * *",
+      "zone": "UTC",
+      "after": "+010000-01-01T00:00:00Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_next_reject_year_10000",
+    "group": "invalid",
+    "op": "ruleNextReject",
+    "input": {
+      "engine": "rrule",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY",
+      "zone": "UTC",
+      "after": "+010000-01-01T00:00:00Z"
+    },
+    "expected": {}
+  },
+  {
+    "id": "every_upper_end_exhausts",
+    "group": "coalescing",
+    "op": "resolve",
+    "input": {
+      "kind": "every",
+      "now": "9999-12-31T23:57:00Z",
+      "seconds": 60,
+      "acceptedAt": "9999-12-31T23:59:59.999Z"
+    },
+    "expected": {
+      "occurrenceAt": "9999-12-31T23:59:00.000Z"
+    }
+  },
+  {
+    "id": "daily_upper_end_refused",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "daily",
+      "now": "9999-12-31T23:59:59.999Z",
+      "time": "00:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        7
+      ]
+    },
+    "expected": {}
+  },
+  {
+    "id": "weekly_upper_end_refused",
+    "group": "invalid",
+    "op": "createReject",
+    "input": {
+      "kind": "weekly",
+      "now": "9999-12-31T23:59:59.999Z",
+      "time": "00:00:00",
+      "zone": "UTC",
+      "weekdays": [
+        7
+      ]
+    },
+    "expected": {}
+  },
+  {
+    "id": "decode_noncanonical_instant_refused",
+    "group": "durable",
+    "op": "decodeReject",
+    "input": {
+      "record": {
+        "id": "test",
+        "kind": "at",
+        "title": "Test schedule",
+        "prompt": "Test prompt",
+        "scheduledAt": "2026-12-01T09:00:00Z"
+      }
+    },
+    "expected": {}
+  },
+  {
+    "id": "decode_unknown_key_refused",
+    "group": "durable",
+    "op": "decodeReject",
+    "input": {
+      "record": {
+        "id": "test",
+        "kind": "at",
+        "title": "Test schedule",
+        "prompt": "Test prompt",
+        "scheduledAt": "2026-12-01T09:00:00.000Z",
+        "extra": 1
+      }
+    },
+    "expected": {}
+  },
+  {
+    "id": "decode_missing_title_refused",
+    "group": "durable",
+    "op": "decodeReject",
+    "input": {
+      "record": {
+        "id": "test",
+        "kind": "at",
+        "prompt": "Test prompt",
+        "scheduledAt": "2026-12-01T09:00:00.000Z"
+      }
+    },
+    "expected": {}
+  },
+  {
+    "id": "decode_unknown_kind_refused",
+    "group": "durable",
+    "op": "decodeReject",
+    "input": {
+      "record": {
+        "id": "test",
+        "kind": "custom",
+        "title": "Test schedule",
+        "prompt": "Test prompt",
+        "scheduledAt": "2026-12-01T09:00:00.000Z"
+      }
+    },
+    "expected": {}
+  },
+  {
+    "id": "rrule_update_recomputes_when_requested",
+    "group": "rrule",
+    "op": "rruleUpdate",
+    "input": {
+      "kind": "rrule",
+      "now": "2026-12-01T00:00:00Z",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY;COUNT=3",
+      "editNow": "2026-12-02T12:00:00Z",
+      "change": {
+        "prompt": "Changed prompt"
+      },
+      "recompute": true
+    },
+    "expected": {
+      "scheduledAt": "2026-12-03T09:00:00.000Z"
+    }
+  },
+  {
+    "id": "rrule_update_invalid_rule_refused",
+    "group": "rrule",
+    "op": "rruleUpdateReject",
+    "input": {
+      "kind": "rrule",
+      "now": "2026-12-01T00:00:00Z",
+      "expression": "DTSTART:20261201T090000Z\nRRULE:FREQ=DAILY",
+      "editNow": "2026-12-02T08:00:00.000Z",
+      "change": {
+        "rrule": "DTSTART:20261201T090000Z\nRRULE:FREQ=SECONDLY"
+      },
+      "recompute": true
+    },
+    "expected": {}
+  }
+]

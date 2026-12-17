@@ -10,6 +10,8 @@ page.on("pageerror",error=>errors.push(error.message));page.setDefaultTimeout(20
 await mkdir(out,{recursive:true})
 try{
  await page.goto(`${origin}/tests/fixtures/project-workflows.html`,{waitUntil:"domcontentloaded",timeout:90000})
+ const returnToWorkspace=async()=>{const back=page.getByRole("button",{name:"Back to workspace",exact:true});if(await back.count())await back.click()}
+ const openTool=async(name,category)=>{await returnToWorkspace();await page.getByRole("button",{name:category,exact:true}).click();await page.locator(".project-tool-card").filter({hasText:name}).click()}
  await page.getByLabel("Search this project",{exact:true}).fill("keyboard")
  await page.getByRole("button",{name:"Search",exact:true}).click()
  await page.getByText("README.md:4",{exact:true}).waitFor()
@@ -24,12 +26,12 @@ try{
  await page.screenshot({path:`${out}/knowledge-narrow.png`,fullPage:true})
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
  for(const [name,selector,view] of [["Clients",".client-acquisition","clients"],["Website care",".website-caretaker","care"],["Creator",".creator-pipeline","creator"]]){
-  await page.getByRole("tab",{name,exact:true}).click()
+  await openTool(name,name==="Clients"||name==="Creator"?"Create":"Workspace tools")
   await page.locator(selector).waitFor()
   await page.waitForFunction(value=>window.projectFixture.view()===value,view)
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
  }
- await page.getByRole("tab",{name:"Knowledge",exact:true}).click()
+ await openTool("Knowledge","Workspace tools")
  await page.evaluate(()=>window.projectFixture.slow())
  await page.getByLabel("Search this project",{exact:true}).fill("keyboard")
  await page.getByRole("button",{name:"Search",exact:true}).click()

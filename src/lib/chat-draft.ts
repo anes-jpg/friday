@@ -10,6 +10,16 @@ function write(threadId: string | undefined, text: string) {
   try { if (text) localStorage.setItem(key(threadId), text); else localStorage.removeItem(key(threadId)); volatileDrafts.delete(key(threadId)) } catch { volatileDrafts.add(key(threadId)) }
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(draftEvent, { detail: { threadId, text } }))
 }
+/** A first voice turn can create a conversation while an unsent draft is open. */
+export function moveDraftToNewThread(from: string, threadId: string): void {
+  const text = read(from)
+  if (!text || from === threadId || read(threadId)) return
+  write(threadId, text)
+  write(from, "")
+}
+export function clearSubmittedDraft(threadId: string, text: string): void {
+  if (read(threadId) === text) write(threadId, "")
+}
 export function appendChatDraft(threadId: string | undefined, text: string): void {
   const current = read(threadId)
   const next = current ? `${current}\n\n${text}` : text

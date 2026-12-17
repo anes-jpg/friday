@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Download, ImagePlus, Package, X } from "lucide-react"
 import { strToU8, zipSync } from "fflate"
 import { Button } from "@/components/ui/button"
-import { brandBoardSchema, type BrandBoard } from "@/lib/brand-board"
+import { brandBoardSchema, brandBoardApplications, placeBrandApplication, removeBrandApplication, type BrandBoard } from "@/lib/brand-board"
 import { withBrandAssetImports, loadBrandAsset } from "@/lib/brand-board-assets"
 import { BRAND_MOCKUP_TEMPLATES, exportBrandMockupPng, renderBrandMockup, type MockupSourceRole, type MockupTemplateId } from "@/lib/brand-mockups"
 import type { BrandKit } from "@/lib/brand-kit"
@@ -67,20 +67,20 @@ export function BrandMockupStudio({ value, board, disabled, onChange, onBusyChan
     return `${template.name} exported at ${template.width} × ${template.height}.`
   })
   const retainOne = () => void run(async (signal, snapshot, check) => withBrandAssetImports(signal, async (importAsset, publish) => {
-    if ((snapshot.board.applications?.length || 0) >= 6) throw new Error("Remove an application image before adding this mockup, or export the PNG separately.")
+    if (brandBoardApplications(snapshot.board).filter(Boolean).length >= 6) throw new Error("Remove an application image before adding this mockup, or export the PNG separately.")
     const blob = await exportBrandMockupPng({ board: snapshot.board, name: snapshot.value.name }, selected, source, loadBrandAsset, signal)
     check()
     const asset = await importAsset(snapshot.board, "application", new File([blob], `brand-mockup-${selected}.png`, { type: "image/png" }))
     check()
-    const next = { ...snapshot.value, board: brandBoardSchema.parse({ ...snapshot.board, applications: [...(snapshot.board.applications || []), asset], assetImports: snapshot.board.assetImports + 1 }) }
+    const next = { ...snapshot.value, board: brandBoardSchema.parse({ ...placeBrandApplication(snapshot.board, asset), assetImports: snapshot.board.assetImports + 1 }) }
     publish(() => onChange(next))
     return `${template.name} added to application images. Save the brand to keep this revision.`
   }))
   const makeSet = (retain: boolean) => void run(async (signal, snapshot, check) => withBrandAssetImports(signal, async (importAsset, publish) => {
     const count = BRAND_MOCKUP_TEMPLATES.length
-    if (retain && (snapshot.board.applications?.length || 0) + count > 6) throw new Error("Keep four application slots free for a mockup set. Export the ZIP to keep a separate set.")
+    if (retain && brandBoardApplications(snapshot.board).filter(Boolean).length + count > 6) throw new Error("Keep four application slots free for a mockup set. Export the ZIP to keep a separate set.")
     if (retain && snapshot.board.assetImports + count > 128) throw new Error("This brand has reached its asset storage limit. Export the ZIP to keep these mockups.")
-    const files: Record<string, Uint8Array> = {}, applications = [...(snapshot.board.applications || [])]
+    const files: Record<string, Uint8Array> = {}
     let nextBoard = snapshot.board
     for (const item of BRAND_MOCKUP_TEMPLATES) {
       check()
@@ -90,7 +90,7 @@ export function BrandMockupStudio({ value, board, disabled, onChange, onBusyChan
       const name = `brand-mockup-${item.id}.png`
       if (retain) {
         const asset = await importAsset(nextBoard, "application", new File([blob], name, { type: "image/png" }))
-        check(); applications.push(asset); nextBoard = brandBoardSchema.parse({ ...nextBoard, applications, assetImports: nextBoard.assetImports + 1 })
+        check(); nextBoard = brandBoardSchema.parse({ ...placeBrandApplication(nextBoard, asset), assetImports: nextBoard.assetImports + 1 })
       } else files[name] = new Uint8Array(await blob.arrayBuffer())
     }
     check()
@@ -123,14 +123,14 @@ export function BrandMockupStudio({ value, board, disabled, onChange, onBusyChan
           check()
           const asset = await importAsset(nextBoard, "application", file)
           check()
-          nextBoard = brandBoardSchema.parse({ ...nextBoard, applications: [...(nextBoard.applications || []), asset], assetImports: nextBoard.assetImports + 1 })
+          nextBoard = brandBoardSchema.parse({ ...placeBrandApplication(nextBoard, asset), assetImports: nextBoard.assetImports + 1 })
         }
         check(); publish(() => onChange({ ...snapshot.value, board: nextBoard }))
         return `${files.length} finished ${files.length === 1 ? "mockup added" : "mockups added"}. Save the brand to keep this revision.`
       }))}
       onOpen={url => void run(async (_signal, _snapshot, check) => { check(); await openBrowserSession(url); return "Template source opened in the browser." })}
       onDownload={asset => void run(async (signal, snapshot, check) => { const blob = await loadBrandAsset(snapshot.board.assetNamespace, asset, signal); check(); downloadBlob(blob, asset.name); return "Original mockup image exported." })}
-      onRemove={asset => { if (!locked) onChange({ ...value, board: brandBoardSchema.parse({ ...board, applications: board.applications?.filter(item => item.id !== asset.id) }) }) }}
+      onRemove={asset => { if (!locked) onChange({ ...value, board: removeBrandApplication(board, asset.id) }) }}
     /> : <>
     <header><div><span className="service-eyebrow">Quick composition</span><h4>Try your artwork on a photo.</h4><p>Simple perspective previews on four bundled photographs.</p></div><span className="service-status">Offline scenes</span></header>
     <div className="brand-mockup-scenes" role="group" aria-label="Photographic scenes">{BRAND_MOCKUP_TEMPLATES.map(item => <button type="button" key={item.id} disabled={locked} aria-pressed={selected === item.id} onClick={() => select(item.id)}><img src={item.photoUrl} alt={item.description} loading="lazy" /><span><strong>{item.name}</strong><small>{item.width} × {item.height}</small></span></button>)}</div>
@@ -141,10 +141,10 @@ export function BrandMockupStudio({ value, board, disabled, onChange, onBusyChan
       <label>Artwork for this scene<select aria-label="Mockup artwork" value={sources.length ? source : ""} disabled={locked || !sources.length} onChange={event => setSource(event.target.value as MockupSourceRole)}>{!sources.length && <option value="">Import an original image first</option>}{sources.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <p>Devices use your screen image when available. Signs use your original logo. Choose a campaign image to fill the surface with a finished design.</p>
       <Button type="button" variant="outline" disabled={locked || preparing || !artwork || Boolean(error)} onClick={exportOne}><Download size={16} />Export this mockup</Button>
-      <Button type="button" variant="outline" disabled={locked || preparing || !artwork || (board.applications?.length || 0) >= 6} onClick={retainOne}><ImagePlus size={16} />Add this to brand kit</Button>
+      <Button type="button" variant="outline" disabled={locked || preparing || !artwork || brandBoardApplications(board).filter(Boolean).length >= 6} onClick={retainOne}><ImagePlus size={16} />Add this to brand kit</Button>
       <Button type="button" variant="outline" disabled={locked || !artwork} onClick={() => makeSet(false)}><Package size={16} />Export all four as ZIP</Button>
-      <Button type="button" variant="outline" disabled={locked || !artwork || (board.applications?.length || 0) > 2} onClick={() => makeSet(true)}><ImagePlus size={16} />Add four to brand kit</Button>
-      {(board.applications?.length || 0) > 2 && <p>Export the set as ZIP, or remove application images to free four slots.</p>}
+      <Button type="button" variant="outline" disabled={locked || !artwork || brandBoardApplications(board).filter(Boolean).length > 2} onClick={() => makeSet(true)}><ImagePlus size={16} />Add four to brand kit</Button>
+      {brandBoardApplications(board).filter(Boolean).length > 2 && <p>Export the set as ZIP, or remove application images to free four slots.</p>}
       <small>Photographic scenes are bundled for offline use. Source details accompany the ZIP export.</small>
     </div></div>
     </>}

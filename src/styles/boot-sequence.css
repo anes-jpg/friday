@@ -1,0 +1,92 @@
+.shell-startup-mark {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  animation: friday-logo-travel 180ms cubic-bezier(.22, 1, .36, 1) both,
+    friday-logo-fade 160ms cubic-bezier(.22, 1, .36, 1) 180ms forwards;
+}
+
+.shell-startup-mark-core {
+  width: 84px;
+  height: 84px;
+  transform-origin: center;
+  animation: friday-logo-shrink 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.shell-startup-mark-core img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: friday-logo-appear 120ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.shell-startup-skip {
+  position: fixed;
+  right: 16px;
+  bottom: 28px;
+  z-index: 111;
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid hsl(var(--line-strong));
+  border-radius: 8px;
+  background: var(--glass-fill, hsl(var(--surface-raised)));
+  color: hsl(var(--ink));
+  font-size: 11px;
+  pointer-events: auto;
+  animation: friday-logo-appear 120ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.shell-startup-skip:focus-visible {
+  outline: 2px solid var(--color-acid);
+  outline-offset: 3px;
+}
+
+.friday-workspace.is-starting .instrument-rail,
+.friday-workspace.is-starting .workspace-header,
+.friday-workspace.is-starting .workspace-local-nav,
+.friday-workspace.is-starting .workspace-content {
+  animation: friday-shell-reveal 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.friday-workspace.is-starting .instrument-rail { animation-delay: 0ms; }
+.friday-workspace.is-starting .workspace-header { animation-delay: 40ms; }
+.friday-workspace.is-starting .workspace-local-nav { animation-delay: 80ms; }
+.friday-workspace.is-starting .workspace-content { animation-delay: 120ms; }
+
+@keyframes friday-logo-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes friday-logo-shrink {
+  to { transform: scale(.54); }
+}
+
+@keyframes friday-logo-travel {
+  to { transform: translate3d(calc(-50vw + 40px), calc(-50vh + 40px), 0); }
+}
+
+@keyframes friday-logo-fade {
+  to { opacity: 0; }
+}
+
+@keyframes friday-shell-reveal {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) {
+  .shell-startup-mark,
+  .shell-startup-mark-core,
+  .shell-startup-mark-core img,
+  .shell-startup-skip,
+  .friday-workspace.is-starting .instrument-rail,
+  .friday-workspace.is-starting .workspace-header,
+  .friday-workspace.is-starting .workspace-local-nav,
+  .friday-workspace.is-starting .workspace-content {
+    animation: none;
+  }
+} }

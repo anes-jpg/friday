@@ -23,6 +23,7 @@ import {
   Layers,
   ChevronRight,
 } from "lucide-react"
+import { useAppMotion } from "@/components/motion/useAppMotion"
 import { cn } from "@/lib/utils"
 
 export type LegionRole = "Scout" | "Architect" | "Sentinel" | "Operator"
@@ -72,6 +73,8 @@ export const LegionSwarmOverlay: React.FC<LegionSwarmOverlayProps> = ({
   onDismiss,
   className,
 }) => {
+  const { reduced, transition } = useAppMotion()
+
   if (!plan) return null
 
   return (
@@ -85,7 +88,7 @@ export const LegionSwarmOverlay: React.FC<LegionSwarmOverlayProps> = ({
       <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
         <div className="flex items-center gap-2.5">
           <div className="p-1.5 rounded-[var(--radius-control)] bg-[hsl(var(--signal))]/15 border border-[hsl(var(--signal))]/30 text-[hsl(var(--signal))]">
-            <Layers className="size-4 animate-pulse" />
+            <Layers className="size-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -97,7 +100,7 @@ export const LegionSwarmOverlay: React.FC<LegionSwarmOverlayProps> = ({
                   "font-mono text-[9px] uppercase px-1.5 py-0.5 rounded",
                   plan.completed
                     ? "bg-white/10 text-white border border-white/20"
-                    : "bg-[hsl(var(--signal))]/20 text-[hsl(var(--signal))] border border-[hsl(var(--signal))]/30 animate-pulse"
+                    : "bg-[hsl(var(--signal))]/20 text-[hsl(var(--signal))] border border-[hsl(var(--signal))]/30"
                 )}
               >
                 {plan.completed ? "Consensus Landed" : "Active DAG"}
@@ -129,7 +132,7 @@ export const LegionSwarmOverlay: React.FC<LegionSwarmOverlayProps> = ({
       {/* DAG Worker Nodes Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 relative">
         <AnimatePresence mode="popLayout">
-          {plan.nodes.map((node, index) => {
+          {plan.nodes.map((node) => {
             const Icon = ROLE_ICONS[node.role] || Bot
             const isRunning = node.status === "Running"
             const isDone = node.status === "Completed"
@@ -138,16 +141,12 @@ export const LegionSwarmOverlay: React.FC<LegionSwarmOverlayProps> = ({
             return (
               <motion.div
                 key={node.id}
-                initial={{ opacity: 0, y: 12 }}
+                initial={reduced ? { opacity: 0 } : { opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  type: "spring",
-                  stiffness: 480,
-                  damping: 32,
-                  delay: index * 0.05,
-                }}
+                exit={reduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                transition={transition}
                 className={cn(
-                  "relative p-3.5 rounded-[var(--radius-panel)] border transition-all flex flex-col justify-between h-44",
+                  "relative p-3.5 rounded-[var(--radius-panel)] border flex flex-col justify-between h-44",
                   isRunning
                     ? "border-[hsl(var(--signal))] bg-[hsl(var(--signal))]/5 shadow-[0_0_20px_rgba(168,85,247,0.15)]"
                     : isDone

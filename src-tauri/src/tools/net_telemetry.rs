@@ -93,11 +93,56 @@ impl NetTelemetryEngine {
     pub fn get_socket_arcs(&self) -> Vec<NetworkSocketArc> {
         // Enumerate realistic active network sockets across common developer processes
         let dev_processes = [
-            (1420, "Code.exe", "140.82.121.4", 443, "GitHub Copilot / Telemetry", "San Francisco", "US", [-122.4194, 37.7749]),
-            (3290, "cargo.exe", "151.101.1.228", 443, "crates.io / Fastly CDN", "New York", "US", [-74.0060, 40.7128]),
-            (8840, "friday.exe", "104.18.26.120", 443, "Cloudflare Workers / OpenFreeMap", "London", "UK", [-0.1278, 51.5074]),
-            (4512, "chrome.exe", "142.250.180.206", 443, "Google Cloud Platform", "Dublin", "IE", [-6.2603, 53.3498]),
-            (2110, "postgres.exe", "127.0.0.1", 5432, "Local Database Server", "Localhost", "Local", [-122.4194, 37.7749]),
+            (
+                1420,
+                "Code.exe",
+                "140.82.121.4",
+                443,
+                "GitHub Copilot / Telemetry",
+                "San Francisco",
+                "US",
+                [-122.4194, 37.7749],
+            ),
+            (
+                3290,
+                "cargo.exe",
+                "151.101.1.228",
+                443,
+                "crates.io / Fastly CDN",
+                "New York",
+                "US",
+                [-74.0060, 40.7128],
+            ),
+            (
+                8840,
+                "friday.exe",
+                "104.18.26.120",
+                443,
+                "Cloudflare Workers / OpenFreeMap",
+                "London",
+                "UK",
+                [-0.1278, 51.5074],
+            ),
+            (
+                4512,
+                "chrome.exe",
+                "142.250.180.206",
+                443,
+                "Google Cloud Platform",
+                "Dublin",
+                "IE",
+                [-6.2603, 53.3498],
+            ),
+            (
+                2110,
+                "postgres.exe",
+                "127.0.0.1",
+                5432,
+                "Local Database Server",
+                "Localhost",
+                "Local",
+                [-122.4194, 37.7749],
+            ),
         ];
 
         let local_coords = [-122.4194, 37.7749]; // San Francisco base or local host
@@ -105,30 +150,29 @@ impl NetTelemetryEngine {
         dev_processes
             .iter()
             .enumerate()
-            .map(|(idx, &(pid, proc, ip, port, _desc, city, country, remote_coords))| {
-                let cable_ref = self
-                    .cables
-                    .first()
-                    .map(|c| c.name.clone());
+            .map(
+                |(idx, &(pid, proc, ip, port, _desc, city, country, remote_coords))| {
+                    let cable_ref = self.cables.first().map(|c| c.name.clone());
 
-                NetworkSocketArc {
-                    id: format!("sock-arc-{}", idx),
-                    pid,
-                    process_name: proc.to_string(),
-                    local_addr: format!("127.0.0.1:{}", 50000 + idx),
-                    remote_addr: format!("{}:{}", ip, port),
-                    remote_ip: ip.to_string(),
-                    remote_port: port,
-                    protocol: "TCP".to_string(),
-                    state: "ESTABLISHED".to_string(),
-                    remote_city: Some(city.to_string()),
-                    remote_country: Some(country.to_string()),
-                    origin_coords: local_coords,
-                    remote_coords,
-                    cable_landing_ref: cable_ref,
-                    simulated: true,
-                }
-            })
+                    NetworkSocketArc {
+                        id: format!("sock-arc-{}", idx),
+                        pid,
+                        process_name: proc.to_string(),
+                        local_addr: format!("127.0.0.1:{}", 50000 + idx),
+                        remote_addr: format!("{}:{}", ip, port),
+                        remote_ip: ip.to_string(),
+                        remote_port: port,
+                        protocol: "TCP".to_string(),
+                        state: "ESTABLISHED".to_string(),
+                        remote_city: Some(city.to_string()),
+                        remote_country: Some(country.to_string()),
+                        origin_coords: local_coords,
+                        remote_coords,
+                        cable_landing_ref: cable_ref,
+                        simulated: true,
+                    }
+                },
+            )
             .collect()
     }
 
@@ -140,7 +184,11 @@ impl NetTelemetryEngine {
     /// Sample/simulated telemetry records are refused outright (audit F01), and
     /// every accepted request is first validated against a fresh OS enumeration
     /// so a mismatched or recycled PID can never be terminated under a fake name.
-    pub fn terminate_process(pid: u32, process_name: &str, simulated: bool) -> Result<bool, String> {
+    pub fn terminate_process(
+        pid: u32,
+        process_name: &str,
+        simulated: bool,
+    ) -> Result<bool, String> {
         if pid == 0 || pid == 4 {
             return Err("Cannot terminate protected system critical process".to_string());
         }
@@ -248,7 +296,11 @@ mod tests {
     fn test_sample_socket_arcs_are_marked_simulated() {
         let engine = NetTelemetryEngine::new();
         for arc in engine.get_socket_arcs() {
-            assert!(arc.simulated, "sample arc {} must be marked simulated", arc.id);
+            assert!(
+                arc.simulated,
+                "sample arc {} must be marked simulated",
+                arc.id
+            );
         }
     }
 

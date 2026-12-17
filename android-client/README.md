@@ -4,7 +4,7 @@ The Android app sends reviewed text or locally dictated instructions to the Wind
 
 ## Install and pair
 
-1. Install **FRIDAY-Companion-1.1-android-debug.apk** from the [preview release](https://github.com/anes-jpg/friday/releases/tag/v1.0.0-preview.20261030), or build `app/build/outputs/apk/debug/app-debug.apk`. This is a debug-signed APK; allow installation from the app used to open it.
+1. The published [preview release](https://github.com/anes-jpg/friday/releases/tag/v1.0.0-preview.20261030) is still version **1.1 / code 2**. This checkout builds **1.2 / code 3** at `app/build/outputs/apk/debug/app-debug.apk`, signed with the local Android debug identity. That debug APK is not an update for the prepared preview channel; its replacement still needs the authorized preview signing identity. Do not uninstall the preview app or clear its data to work around the signer mismatch.
 2. Start the Windows app and open **Settings → Android companion**. With Python 3.11 or newer installed, choose **Repair setup** if companion packages are missing, then **Enable companion**. Repair setup downloads the existing companion requirements into a separate local environment; it does not enable the gateway automatically. The [setup guide](../docs/releases/INSTALL.md) also describes a manual Python environment for the older preview release.
 3. Connect through the laptop hotspot or local network, or connect Tailscale on both devices for remote access. Enter the displayed desktop address and six-digit pairing code in the Android app.
 4. Send a typed instruction, or use **Dictate locally**, review the transcript and tap **Send**. On-device dictation requires Android 12+ and an installed on-device recognition service/language. Android 7+ can use typed input.

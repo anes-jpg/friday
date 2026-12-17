@@ -74,6 +74,27 @@ describe("stop everything", () => {
     expect(useFriday.getState().utterance.result?.say).not.toMatch(/automations paused|everything stopped/i)
   })
 
+  it("reports confirmed Harness shutdown from the native stop owner", async () => {
+    vi.mocked(invokeCommand).mockResolvedValue({ cancelled_runs: 0, paused_automations: 0, cancelled_automations: 0, harness_stopped: true, errors: [] })
+    await useFriday.getState().killSwitch()
+    expect(useFriday.getState().utterance.result?.show).toContain("Harness runtime stopped.")
+    expect(useFriday.getState().utterance.result?.say).not.toContain("problem")
+  })
+
+  it.each([false, undefined])("does not claim Harness shutdown without native confirmation (%s)", async harnessStopped => {
+    vi.mocked(invokeCommand).mockResolvedValue({ cancelled_runs: 0, paused_automations: 0, cancelled_automations: 0, harness_stopped: harnessStopped, errors: [] })
+    await useFriday.getState().killSwitch()
+    expect(useFriday.getState().utterance.result?.show).toContain("Harness runtime stop could not be confirmed.")
+    expect(useFriday.getState().utterance.result?.say).toContain("problem")
+  })
+
+  it("retains the native Harness cleanup failure in the Stop result", async () => {
+    vi.mocked(invokeCommand).mockResolvedValue({ cancelled_runs: 1, paused_automations: 0, cancelled_automations: 0, harness_stopped: false, errors: ["Harness runtime: Could not persist cancellation"] })
+    await useFriday.getState().killSwitch()
+    expect(useFriday.getState().utterance.result?.show).toContain("Could not persist cancellation")
+    expect(useFriday.getState().utterance.result?.say).toContain("problem")
+  })
+
   it("preserves schedules created or reenabled while a stop reply is pending", async () => {
     const original = { id: "existing", name: "Existing", trigger: { type: "cron" as const, expr: "0 9 * * *" }, enabled: true, action: "system.info" }
     useFriday.setState({ automations: [original] })

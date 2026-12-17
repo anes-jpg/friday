@@ -57,7 +57,7 @@ pub struct DbAuditEntry {
     pub created_at: i64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DbAutomation {
     pub id: String,
     pub name: String,
@@ -74,9 +74,20 @@ pub struct DbAutomation {
     pub timezone: String,
     #[serde(default)]
     pub schedule: Option<serde_json::Value>,
+    #[serde(default = "initial_automation_revision")]
+    pub revision: i64,
+    /// Retained admission identity even after summary fields return to identical values.
+    #[serde(default)]
+    pub last_attempt_id: Option<String>,
 }
 
-fn utc_timezone() -> String { "UTC".into() }
+fn initial_automation_revision() -> i64 {
+    1
+}
+
+fn utc_timezone() -> String {
+    "UTC".into()
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DbSkill {
@@ -121,11 +132,15 @@ impl Database {
         db.backup_before_workspace_migration(path.as_ref())?;
         db.init_schema()?;
         db.init_workspace_schema()?;
-        db.init_run_schema()?;
-        db.init_schedule_schema()?;
-        db.init_place_cache()?;
         db.init_dsh_session_schema()?;
         db.init_dsh_message_schema()?;
+        db.init_dsh_work_link_schema()?;
+        db.init_run_schema()?;
+        db.init_schedule_schema()?;
+        db.init_harness_schedule_schema().map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        db.recover_harness_schedule_runs(&uuid::Uuid::now_v7().to_string(), chrono::Utc::now().timestamp_millis())
+            .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        db.init_place_cache()?;
         db.recover_unfinished_runs()?;
         db.migrate_model_credentials()?;
         db.seed_defaults_if_empty()?;
@@ -142,11 +157,13 @@ impl Database {
         let db = Self { conn };
         db.init_schema()?;
         db.init_workspace_schema()?;
-        db.init_run_schema()?;
-        db.init_schedule_schema()?;
-        db.init_place_cache()?;
         db.init_dsh_session_schema()?;
         db.init_dsh_message_schema()?;
+        db.init_dsh_work_link_schema()?;
+        db.init_run_schema()?;
+        db.init_schedule_schema()?;
+        db.init_harness_schedule_schema().map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
+        db.init_place_cache()?;
         db.seed_defaults_if_empty()?;
         Ok(db)
     }
@@ -160,8 +177,10 @@ impl Database {
         Self::open(path)
     }
 
-    fn get_app_db_path() -> PathBuf {
-        if let Some(directory)=std::env::var_os("FRIDAY_DATA_DIR") {return PathBuf::from(directory).join("friday.db");}
+    pub(crate) fn get_app_db_path() -> PathBuf {
+        if let Some(directory) = std::env::var_os("FRIDAY_DATA_DIR") {
+            return PathBuf::from(directory).join("friday.db");
+        }
         if let Ok(appdata) = std::env::var("APPDATA") {
             PathBuf::from(appdata).join("FRIDAY").join("friday.db")
         } else {
@@ -293,58 +312,106 @@ impl Database {
             CREATE INDEX IF NOT EXISTS idx_semantic_cache_accessed ON semantic_cache(last_accessed_at);
             "#,
         )?;
-        let _ = self
+        let _ = self.conn.execute(
+            "ALTER TABLE threads ADD COLUMN pinned INTEGER DEFAULT 0",
+            [],
+        );
+        let columns: Vec<String> = self
             .conn
-            .execute("ALTER TABLE threads ADD COLUMN pinned INTEGER DEFAULT 0", []);
-        let columns: Vec<String> = self.conn.prepare("PRAGMA table_info(automations)")?
-            .query_map([], |row| row.get(1))?.collect::<Result<Vec<_>>>()?;
+            .prepare("PRAGMA table_info(automations)")?
+            .query_map([], |row| row.get(1))?
+            .collect::<Result<Vec<_>>>()?;
         if !columns.iter().any(|column| column == "last_result") {
-            self.conn.execute("ALTER TABLE automations ADD COLUMN last_result TEXT", [])?;
+            self.conn
+                .execute("ALTER TABLE automations ADD COLUMN last_result TEXT", [])?;
         }
         Ok(())
     }
 
     fn seed_defaults_if_empty(&self) -> Result<()> {
         // Preserve configured providers and seed missing built-in model choices.
-        let existing_active: i64 = self.conn.query_row("SELECT COUNT(*) FROM ai_models WHERE is_active = 1", [], |r| r.get(0))?;
+        let existing_active: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM ai_models WHERE is_active = 1",
+            [],
+            |r| r.get(0),
+        )?;
         for mut model in crate::providers::models::get_default_models_fleet() {
             if self.get_ai_model(&model.id)?.is_none() {
                 model.is_active = existing_active == 0 && model.is_active;
                 self.save_ai_model(&model)?;
             }
         }
-        let active_count: i64 = self.conn.query_row("SELECT COUNT(*) FROM ai_models WHERE is_active = 1", [], |r| r.get(0))?;
+        let active_count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM ai_models WHERE is_active = 1",
+            [],
+            |r| r.get(0),
+        )?;
         if active_count != 1 {
-            self.conn.execute("UPDATE ai_models SET is_active = 0", [])?;
-            self.conn.execute("UPDATE ai_models SET is_active = 1 WHERE id = 'friday-1b-operator'", [])?;
+            self.conn
+                .execute("UPDATE ai_models SET is_active = 0", [])?;
+            self.conn.execute(
+                "UPDATE ai_models SET is_active = 1 WHERE id = 'friday-1b-operator'",
+                [],
+            )?;
         }
-        let defaults = crate::providers::glm::GlmConfig { base_url: "http://127.0.0.1:11434/v1".into(), heavy_model: "friday-1b-operator".into(), light_model: "friday-1b-operator".into(), api_key: String::new() };
-        for (key, value) in [("glm_heavy_model", defaults.heavy_model), ("glm_light_model", defaults.light_model), ("glm_base_url", defaults.base_url)] {
-            self.conn.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)", params![key, value])?;
+        let defaults = crate::providers::glm::GlmConfig {
+            base_url: "http://127.0.0.1:11434/v1".into(),
+            heavy_model: "friday-1b-operator".into(),
+            light_model: "friday-1b-operator".into(),
+            api_key: String::new(),
+        };
+        for (key, value) in [
+            ("glm_heavy_model", defaults.heavy_model),
+            ("glm_light_model", defaults.light_model),
+            ("glm_base_url", defaults.base_url),
+        ] {
+            self.conn.execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
+                params![key, value],
+            )?;
         }
 
         Ok(())
     }
 
     fn migrate_model_credentials(&self) -> Result<()> {
-        let keys: Vec<(String, String)> = self.conn.prepare("SELECT id, api_key FROM ai_models WHERE api_key IS NOT NULL AND api_key != ''")?
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<Vec<_>>>()?;
+        if crate::credential_policy::is_credential_access_disabled() {
+            return Ok(());
+        }
+        let keys: Vec<(String, String)> = self
+            .conn
+            .prepare(
+                "SELECT id, api_key FROM ai_models WHERE api_key IS NOT NULL AND api_key != ''",
+            )?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<Vec<_>>>()?;
         for (id, key) in keys {
-            crate::settings::credential(&id).map_err(rusqlite::Error::InvalidParameterName)?
-                .set_password(&key).map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
-            self.conn.execute("UPDATE ai_models SET api_key = NULL WHERE id = ?1", params![id])?;
+            crate::settings::credential(&id)
+                .map_err(rusqlite::Error::InvalidParameterName)?
+                .set_password(&key)
+                .map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
+            self.conn.execute(
+                "UPDATE ai_models SET api_key = NULL WHERE id = ?1",
+                params![id],
+            )?;
         }
         Ok(())
     }
     fn model_key(&self, id: &str) -> Result<Option<String>> {
+        if crate::credential_policy::is_credential_access_disabled() {
+            return Ok(None);
+        }
         crate::settings::read_key(id).map_err(rusqlite::Error::InvalidParameterName)
     }
 
     // --- AI Model Operations ---
     pub fn get_all_ai_models(&self) -> Result<Vec<crate::providers::models::AiModel>> {
-        let mut stmt = self.conn.prepare(
+        let query = if crate::credential_policy::is_credential_access_disabled() {
+            "SELECT id, name, provider, base_url, NULL AS api_key, capabilities, status, priority, is_active FROM ai_models ORDER BY priority ASC"
+        } else {
             "SELECT id, name, provider, base_url, api_key, capabilities, status, priority, is_active FROM ai_models ORDER BY priority ASC"
-        )?;
+        };
+        let mut stmt = self.conn.prepare(query)?;
 
         let model_rows = stmt.query_map([], |row| {
             let id: String = row.get(0)?;
@@ -394,6 +461,7 @@ impl Database {
                 provider,
                 base_url,
                 api_key,
+                request_headers: std::collections::BTreeMap::new(),
                 capabilities,
                 status,
                 priority,
@@ -430,8 +498,15 @@ impl Database {
     }
 
     pub fn save_ai_model(&self, model: &crate::providers::models::AiModel) -> Result<()> {
-        if let Some(key) = model.api_key.as_deref().filter(|key| !key.trim().is_empty()) {
-            crate::settings::credential(&model.id).map_err(rusqlite::Error::InvalidParameterName)?.set_password(key).map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
+        if let Some(key) = model
+            .api_key
+            .as_deref()
+            .filter(|key| !key.trim().is_empty())
+        {
+            crate::settings::credential(&model.id)
+                .map_err(rusqlite::Error::InvalidParameterName)?
+                .set_password(key)
+                .map_err(|e| rusqlite::Error::InvalidParameterName(e.to_string()))?;
         }
         let caps_json =
             serde_json::to_string(&model.capabilities).unwrap_or_else(|_| "[]".to_string());
@@ -469,9 +544,12 @@ impl Database {
     }
 
     pub fn get_ai_model(&self, id: &str) -> Result<Option<crate::providers::models::AiModel>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, name, provider, base_url, api_key, capabilities, status, priority, is_active FROM ai_models WHERE id = ?1",
-        )?;
+        let query = if crate::credential_policy::is_credential_access_disabled() {
+            "SELECT id, name, provider, base_url, NULL AS api_key, capabilities, status, priority, is_active FROM ai_models WHERE id = ?1"
+        } else {
+            "SELECT id, name, provider, base_url, api_key, capabilities, status, priority, is_active FROM ai_models WHERE id = ?1"
+        };
+        let mut stmt = self.conn.prepare(query)?;
         let mut rows = stmt.query(params![id])?;
         if let Some(row) = rows.next()? {
             let id: String = row.get(0)?;
@@ -502,6 +580,7 @@ impl Database {
                 provider,
                 base_url,
                 api_key,
+                request_headers: std::collections::BTreeMap::new(),
                 capabilities,
                 status,
                 priority,
@@ -514,13 +593,26 @@ impl Database {
     }
 
     pub fn set_active_ai_model(&self, id: &str) -> Result<()> {
-        let model = self.get_ai_model(id)?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
-        crate::providers::glm::validate_provider_config(&model.base_url, &model.name).map_err(rusqlite::Error::InvalidParameterName)?;
+        let model = self
+            .get_ai_model(id)?
+            .ok_or(rusqlite::Error::QueryReturnedNoRows)?;
+        crate::providers::glm::validate_provider_config(&model.base_url, &model.name)
+            .map_err(rusqlite::Error::InvalidParameterName)?;
         let transaction = self.conn.unchecked_transaction()?;
         transaction.execute("UPDATE ai_models SET is_active = 0", [])?;
-        transaction.execute("UPDATE ai_models SET is_active = 1 WHERE id = ?1", params![id])?;
-        for (key, value) in [("glm_heavy_model", &model.name), ("glm_light_model", &model.name), ("glm_base_url", &model.base_url)] {
-            transaction.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", params![key, value])?;
+        transaction.execute(
+            "UPDATE ai_models SET is_active = 1 WHERE id = ?1",
+            params![id],
+        )?;
+        for (key, value) in [
+            ("glm_heavy_model", &model.name),
+            ("glm_light_model", &model.name),
+            ("glm_base_url", &model.base_url),
+        ] {
+            transaction.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                params![key, value],
+            )?;
         }
         transaction.commit()?;
         Ok(())
@@ -806,7 +898,9 @@ impl Database {
     pub fn delete_fact(&self, id: &str) -> Result<bool> {
         let transaction = self.conn.unchecked_transaction()?;
         let count = transaction.execute("DELETE FROM facts WHERE id = ?1", params![id])?;
-        if count > 0 { transaction.execute("DELETE FROM semantic_cache", [])?; }
+        if count > 0 {
+            transaction.execute("DELETE FROM semantic_cache", [])?;
+        }
         transaction.commit()?;
         Ok(count > 0)
     }
@@ -856,38 +950,71 @@ impl Database {
     // --- Automations Operations ---
     pub fn get_automations(&self) -> Result<Vec<DbAutomation>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, name, trigger_type, trigger_expr, action_tool, action_args, enabled, last_run, next_run, last_result, timezone, schedule_json
+            "SELECT id, name, trigger_type, trigger_expr, action_tool, action_args, enabled, last_run, next_run, last_result, timezone, schedule_json, revision, last_attempt_id
              FROM automations ORDER BY name ASC",
         )?;
-        let rows = stmt.query_map([], |row| {
-            let enabled_int: i64 = row.get(6)?;
-            Ok(DbAutomation {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                trigger_type: row.get(2)?,
-                trigger_expr: row.get(3)?,
-                action_tool: row.get(4)?,
-                action_args: row.get(5)?,
-                enabled: enabled_int != 0,
-                last_run: row.get(7)?,
-                next_run: row.get(8)?,
-                last_result: row.get(9)?,
-                timezone: row.get(10)?,
-                schedule: row.get::<_,Option<String>>(11)?.map(|raw|serde_json::from_str(&raw).map_err(|e|rusqlite::Error::FromSqlConversionFailure(11,rusqlite::types::Type::Text,Box::new(e)))).transpose()?,
-            })
-        })?;
-
-        let mut list = Vec::new();
-        for r in rows {
-            list.push(r?);
-        }
-        Ok(list)
+        let rows = stmt.query_map([], Self::read_automation)?;
+        rows.collect()
     }
 
+    pub fn get_automation(&self, id: &str) -> Result<DbAutomation> {
+        self.conn.query_row(
+            "SELECT id, name, trigger_type, trigger_expr, action_tool, action_args, enabled, last_run, next_run, last_result, timezone, schedule_json, revision, last_attempt_id
+             FROM automations WHERE id=?1",
+            params![id],
+            Self::read_automation,
+        )
+    }
+
+    fn read_automation(row: &rusqlite::Row<'_>) -> Result<DbAutomation> {
+        let enabled_int: i64 = row.get(6)?;
+        Ok(DbAutomation {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            trigger_type: row.get(2)?,
+            trigger_expr: row.get(3)?,
+            action_tool: row.get(4)?,
+            action_args: row.get(5)?,
+            enabled: enabled_int != 0,
+            last_run: row.get(7)?,
+            next_run: row.get(8)?,
+            last_result: row.get(9)?,
+            timezone: row.get(10)?,
+            schedule: row
+                .get::<_, Option<String>>(11)?
+                .map(|raw| {
+                    serde_json::from_str(&raw).map_err(|e| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            11,
+                            rusqlite::types::Type::Text,
+                            Box::new(e),
+                        )
+                    })
+                })
+                .transpose()?,
+            revision: row.get(12)?,
+            last_attempt_id: row.get(13)?,
+        })
+    }
+
+    /// Existing definitions use their captured revision as a compare-and-set.
+    /// The persisted revision advances; callers needing a receipt read it while
+    /// retaining the same database guard. Active attempts cannot be overwritten.
     pub fn insert_automation(&self, auto: &DbAutomation) -> Result<()> {
-        self.conn.execute(
-            "INSERT OR REPLACE INTO automations (id, name, trigger_type, trigger_expr, action_tool, action_args, enabled, last_run, next_run, last_result, timezone, schedule_json)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        if auto.revision < 1 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        let changed = self.conn.execute(
+            "INSERT INTO automations (id, name, trigger_type, trigger_expr, action_tool, action_args, enabled, last_run, next_run, last_result, timezone, schedule_json, revision, last_attempt_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+             ON CONFLICT(id) DO UPDATE SET name=excluded.name,trigger_type=excluded.trigger_type,
+             trigger_expr=excluded.trigger_expr,action_tool=excluded.action_tool,action_args=excluded.action_args,
+             enabled=excluded.enabled,last_run=excluded.last_run,next_run=excluded.next_run,
+             last_result=excluded.last_result,timezone=excluded.timezone,schedule_json=excluded.schedule_json,
+             revision=automations.revision+1
+             WHERE automations.revision=excluded.revision AND automations.revision<9223372036854775807
+             AND automations.last_attempt_id IS excluded.last_attempt_id
+             AND automations.active_attempt_id IS NULL AND COALESCE(automations.last_result,'')!='Running'",
             params![
                 auto.id,
                 auto.name,
@@ -901,59 +1028,77 @@ impl Database {
                 auto.last_result,
                 auto.timezone,
                 auto.schedule.as_ref().map(serde_json::Value::to_string),
+                auto.revision,
+                auto.last_attempt_id,
             ],
         )?;
+        if changed != 1 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
         Ok(())
     }
 
-    pub fn set_automation_enabled(&self, id: &str, enabled: bool, next: Option<i64>) -> Result<bool> {
-        let count = self.conn.execute("UPDATE automations SET enabled = ?1, next_run = ?2 WHERE id = ?3", params![enabled, next, id])?;
-        if count == 0 { return Err(rusqlite::Error::QueryReturnedNoRows); }
+    pub(crate) fn restore_automation(
+        &self,
+        previous: &DbAutomation,
+        receipt: &DbAutomation,
+    ) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        if previous.id != receipt.id || self.get_automation(&receipt.id)? != *receipt {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        let mut restored = previous.clone();
+        restored.revision = receipt.revision;
+        self.insert_automation(&restored)?;
+        tx.commit()
+    }
+
+    pub(crate) fn delete_automation_if_unchanged(&self, receipt: &DbAutomation) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        if self.get_automation(&receipt.id)? != *receipt {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        let changed = tx.execute(
+            "DELETE FROM automations WHERE id=?1 AND revision=?2 AND active_attempt_id IS NULL",
+            params![receipt.id, receipt.revision],
+        )?;
+        if changed != 1 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
+        tx.commit()
+    }
+
+    pub fn set_automation_enabled(
+        &self,
+        expected: &DbAutomation,
+        enabled: bool,
+        next: Option<i64>,
+    ) -> Result<bool> {
+        let count = self.conn.execute(
+            "UPDATE automations SET enabled=?1,next_run=?2,revision=revision+1
+             WHERE id=?3 AND revision=?4 AND next_run IS ?5 AND revision<9223372036854775807",
+            params![
+                enabled,
+                next,
+                expected.id,
+                expected.revision,
+                expected.next_run
+            ],
+        )?;
+        if count == 0 {
+            return Err(rusqlite::Error::QueryReturnedNoRows);
+        }
         Ok(enabled)
     }
 
-    pub fn initialize_automation_schedule(&self, id: &str, next: i64) -> Result<()> {
-        self.conn.execute("UPDATE automations SET next_run = ?1 WHERE id = ?2 AND next_run IS NULL AND enabled = 1", params![next, id])?;
-        Ok(())
-    }
-
-    pub fn claim_automation_run(&self, id: &str, next: i64, scheduled: bool, now: i64) -> Result<bool> {
-        let count = self.conn.execute(
-            "UPDATE automations SET next_run = ?1, last_result = 'Running'
-             WHERE id = ?2 AND (?3 = 0 OR (enabled = 1 AND next_run <= ?4))",
-            params![next, id, scheduled, now],
+    pub fn initialize_automation_schedule(&self, expected: &DbAutomation, next: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE automations SET next_run=?1,revision=revision+1 WHERE id=?2 AND revision=?3
+             AND next_run IS NULL AND enabled=1 AND active_attempt_id IS NULL
+             AND COALESCE(last_result,'')!='Running' AND revision<9223372036854775807",
+            params![next, expected.id, expected.revision],
         )?;
-        Ok(count == 1)
-    }
-
-    pub fn finish_automation_run(&self, id: &str, now: i64, result: &str, audit: &DbAuditEntry) -> Result<()> {
-        let transaction = self.conn.unchecked_transaction()?;
-        transaction.execute("UPDATE automations SET last_run = ?1, last_result = ?2 WHERE id = ?3", params![now, result, id])?;
-        transaction.execute("INSERT INTO audit_log (id, tool_name, args_hash, tier, decision, duration_ms, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![audit.id, audit.tool_name, audit.args_hash, audit.tier, audit.decision, audit.duration_ms, audit.created_at])?;
-        transaction.commit()
-    }
-
-    pub fn toggle_automation(&self, id: &str) -> Result<bool> {
-        let current: Option<i64> = self
-            .conn
-            .query_row(
-                "SELECT enabled FROM automations WHERE id = ?1",
-                params![id],
-                |r| r.get(0),
-            )
-            .ok();
-
-        if let Some(en) = current {
-            let new_state = if en == 0 { 1 } else { 0 };
-            self.conn.execute(
-                "UPDATE automations SET enabled = ?1 WHERE id = ?2",
-                params![new_state, id],
-            )?;
-            Ok(new_state != 0)
-        } else {
-            Ok(false)
-        }
+        Ok(())
     }
 
     pub fn delete_automation(&self, id: &str) -> Result<bool> {
@@ -1040,7 +1185,10 @@ impl Database {
     pub fn save_settings_batch(&self, values: &[(&str, &str)], remove: &[&str]) -> Result<()> {
         let transaction = self.conn.unchecked_transaction()?;
         for (key, value) in values {
-            transaction.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", params![key, value])?;
+            transaction.execute(
+                "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
+                params![key, value],
+            )?;
         }
         for key in remove {
             transaction.execute("DELETE FROM settings WHERE key = ?1", params![key])?;
@@ -1202,7 +1350,10 @@ impl Database {
         Ok(events)
     }
 
-    pub fn get_semantic_cache_by_hash(&self, query_hash: &str) -> Result<Option<DbSemanticCacheEntry>> {
+    pub fn get_semantic_cache_by_hash(
+        &self,
+        query_hash: &str,
+    ) -> Result<Option<DbSemanticCacheEntry>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, query_hash, prompt, say, show, tool_name, hit_count, created_at, last_accessed_at
              FROM semantic_cache
@@ -1295,11 +1446,10 @@ impl Database {
     }
 
     pub fn prune_semantic_cache(&self, max_entries: usize) -> Result<usize> {
-        let count: i64 = self.conn.query_row(
-            "SELECT COUNT(*) FROM semantic_cache",
-            [],
-            |r| r.get(0),
-        ).unwrap_or(0);
+        let count: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM semantic_cache", [], |r| r.get(0))
+            .unwrap_or(0);
 
         if count > max_entries as i64 {
             let to_delete = count - max_entries as i64;
@@ -1382,7 +1532,9 @@ mod tests {
         assert_eq!(found.message_count, 0);
 
         // 2. Rename thread
-        assert!(db.rename_thread("thread-test-1", "Renamed Session").unwrap());
+        assert!(db
+            .rename_thread("thread-test-1", "Renamed Session")
+            .unwrap());
         let threads = db.get_threads().unwrap();
         let found = threads.iter().find(|t| t.id == "thread-test-1").unwrap();
         assert_eq!(found.title, "Renamed Session");
@@ -1418,9 +1570,15 @@ mod tests {
             created_at: 1050,
         };
         db.insert_message(&msg).unwrap();
-        assert_eq!(db.get_messages_for_thread("thread-test-1").unwrap().len(), 1);
+        assert_eq!(
+            db.get_messages_for_thread("thread-test-1").unwrap().len(),
+            1
+        );
         let threads_after_msg = db.get_threads().unwrap();
-        let found_after_msg = threads_after_msg.iter().find(|t| t.id == "thread-test-1").unwrap();
+        let found_after_msg = threads_after_msg
+            .iter()
+            .find(|t| t.id == "thread-test-1")
+            .unwrap();
         assert_eq!(found_after_msg.message_count, 1);
 
         // 6. Delete thread with cascading message deletion
@@ -1460,7 +1618,10 @@ mod tests {
 
         // Record hit
         assert!(db.record_semantic_cache_hit("cache-1").is_ok());
-        let updated = db.get_semantic_cache_by_hash("hash_calc_loan").unwrap().unwrap();
+        let updated = db
+            .get_semantic_cache_by_hash("hash_calc_loan")
+            .unwrap()
+            .unwrap();
         assert_eq!(updated.hit_count, 2);
 
         // Recent entries
@@ -1470,6 +1631,9 @@ mod tests {
         // Pruning when max_entries = 0
         let deleted = db.prune_semantic_cache(0).unwrap();
         assert_eq!(deleted, 1);
-        assert!(db.get_semantic_cache_by_hash("hash_calc_loan").unwrap().is_none());
+        assert!(db
+            .get_semantic_cache_by_hash("hash_calc_loan")
+            .unwrap()
+            .is_none());
     }
 }

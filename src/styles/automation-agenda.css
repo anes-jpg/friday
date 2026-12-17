@@ -1,0 +1,100 @@
+.automation-desk {
+  container: automations / inline-size;
+  overflow: auto;
+  height: 100%;
+  min-height: 0;
+  color: hsl(var(--ink));
+  font: 400 14px/1.5 var(--font-sans);
+  scroll-padding-block: 24px;
+}
+.automation-page { max-width: 1320px; margin: auto; padding: clamp(24px,4cqi,64px); }
+.automation-page :is(h1,h2,h3,p) { margin: 0; }
+.automation-desk :is(button,summary):not(:disabled) { cursor: pointer; }
+.automation-desk :is(button,summary):focus-visible, .saved-automations article:focus { outline: 2px solid var(--color-acid); outline-offset: 2px; }
+.automation-heading, .automation-tools, .saved-automations :is(header,footer), .saved-toggle,
+.run-month :is(header,footer,button), .run-agenda p, .run-agenda button { display: flex; align-items: center; gap: 8px; }
+.automation-heading, .saved-automations header, .run-month footer { justify-content: space-between; }
+.automation-heading, .automation-tools, .saved-automations :is(header,footer) { flex-wrap: wrap; }
+.automation-heading { gap: 16px; margin-bottom: 32px; }
+.automation-heading h1 { font: 600 30px/1.3 var(--font-sans); letter-spacing: -.04em; margin-bottom: 4px; }
+.automation-heading p, .automation-planner > p, .saved-automations :is(p,span,summary) { color: hsl(var(--muted)); font-size: 13px; }
+.automation-tools .quiet-action { padding: 10px; }
+.automation-layout { display: grid; grid-template-columns: minmax(504px, 1.15fr) minmax(0, 1fr); gap: clamp(24px, 4cqi, 64px); align-items: start; }
+.automation-planner { position: sticky; top: 24px; min-width: 0; }
+.automation-planner > p { margin: 16px 8px 0; max-width: 60ch; }
+.run-calendar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(256px, 1fr);
+  padding: 8px;
+  background: linear-gradient(90deg, rgb(35 20 10 / .26), #08080a 55%), url('../assets/images/sky-pixel.jpg') 30% center/cover #08080a;
+  border-radius: 24px;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13), 0 12px 32px -18px rgb(0 0 0 / .45);
+  color: #fff;
+  color-scheme: dark;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.run-calendar button { color: inherit; border-radius: 8px; min-height: 32px; }
+.run-calendar button:hover { background: rgb(255 255 255 / .11); }
+.run-agenda { display: flex; flex-direction: column; min-width: 0; gap: 16px; padding: 24px; border-radius: 16px; background: linear-gradient(145deg, #473b3057, #10121880), rgb(12 13 17 / .38); box-shadow: inset 0 0 0 1px #ffffff30; backdrop-filter: blur(6px); }
+.run-agenda h2 { font-weight: 600; font-size: 26px; line-height: 1.24; text-transform: uppercase; letter-spacing: -.025em; }
+.run-agenda h2 span { display: block; font-size: 14px; font-weight: 500; letter-spacing: normal; text-transform: none; margin-top: 4px; }
+.run-agenda small { margin-top: auto; font-size: 12px; color: #eeeef3; overflow-wrap: anywhere; }
+.run-agenda ul { max-height: 184px; margin: 0 -8px; padding: 0; list-style: none; overflow: auto; scrollbar-width: thin; }
+.run-agenda button { width: 100%; padding: 8px; text-align: start; }
+.run-agenda button:focus-visible { outline-offset: -2px; }
+.run-agenda button svg, .run-agenda p svg { flex: none; }
+.run-agenda button span { flex: 1; min-width: 0; }
+.run-agenda button strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.run-agenda button time { font-size: 12px; color: #eeeef3; }
+.run-month { padding: 8px 16px 8px 24px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.run-month header { gap: 0; }
+.run-month h3 { font-size: 14px; font-weight: 600; margin-right: auto; }
+.run-month button { justify-content: center; }
+.run-month header button { width: 32px; flex-shrink: 0; }
+.run-month table { table-layout: fixed; width: 100%; border-collapse: collapse; }
+.run-month th { height: 32px; color: #bcbcc4; font-size: 12px; font-weight: 500; }
+.run-month td { padding: 2px 0; text-align: center; }
+.run-month td button { position: relative; margin: auto; width: min(32px, 100%); border-radius: 50%; }
+.run-month td button[data-outside=true] { color: #a1a1a9; }
+.run-month td button[data-scheduled=true]::after { content: ''; position: absolute; bottom: 2px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+.run-month td button[aria-current=date] { box-shadow: inset 0 0 0 1px #ffffff80; }
+.run-month td[aria-selected=true] button { color: #0b0b10; background: var(--color-acid); box-shadow: none; font-weight: 650; }
+.run-month footer { border-top: 1px solid #ffffff24; padding-top: 8px; margin-top: auto; flex-wrap: wrap; }
+.run-month footer button { padding: 0 8px; gap: 4px; }
+.saved-automations { min-width: 0; overflow-wrap: anywhere; }
+.saved-automations > header { padding: 0 0 16px; }
+.saved-automations h2 { font-size: 20px; font-weight: 600; letter-spacing: -.025em; }
+.saved-automations > p, .saved-automations article { padding: 16px 0; border-top: 1px solid hsl(var(--line)); }
+.saved-automations article { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.saved-automations article:focus { outline-offset: 4px; border-radius: 8px; }
+.saved-automations h3 { font-size: 15px; font-weight: 600; }
+.saved-automations header > div:first-child { min-width: 0; flex: 1 1 136px; }
+.saved-automations summary { width: fit-content; }
+.saved-automations details p { margin: 8px 0; }
+.saved-automations pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 200px; overflow: auto; }
+.saved-automations footer { margin-top: 4px; }
+.saved-automations footer button { padding: 8px 12px; color: hsl(var(--ink)); }
+.saved-automations footer button:last-child { margin-left: auto; color: hsl(var(--muted)); background: transparent; border: 0; }
+@container automations (max-width: 940px) {
+  .automation-page { max-width: 704px; }
+  .automation-layout { grid-template-columns: minmax(0,1fr); }
+  .automation-planner { position: static; }
+}
+@media (max-height: 660px) { .automation-planner { position: static; } }
+@container automations (max-width: 550px) {
+  .automation-page { padding: 16px; }
+  .automation-heading { margin-bottom: 24px; }
+  .run-calendar { grid-template-columns: minmax(0,1fr); background: linear-gradient(180deg, #21170e40, #08080a 46%), url('../assets/images/sky-pixel.jpg') top center/auto 300px no-repeat #08080a; }
+  .run-agenda { padding: 16px; gap: 8px; }
+  .run-month { padding: 8px; }
+  .run-month table { max-width: 336px; align-self: center; }
+  .run-month td button { min-height: 0; aspect-ratio: 1; }
+  .run-agenda ul { max-height: 112px; }
+  .automation-desk .harness-schedule-actions button { white-space: normal; }
+}
+@container automations (max-width: 305px) {
+  .automation-page { padding-inline: 8px; }
+  .run-month { padding-inline: 0; }
+  .saved-automations footer button { padding-inline: 8px; }
+}

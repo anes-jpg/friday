@@ -1,4 +1,5 @@
 import type { UtteranceOwner } from "./store"
+import type { DshGoalInputMode } from "./dsh-goal-inputs"
 
 export type VoiceDestination =
   | { readonly kind: "chat" }
@@ -10,6 +11,9 @@ export type VoiceDestination =
       readonly projectId: string | null
       readonly root: string | null
       readonly runtimeId: string
+      readonly runtimeGeneration: string
+      readonly sessionKey: string
+      readonly goalInput?: Readonly<{ runId: string; mode: DshGoalInputMode }>
       readonly providerProfileId: string
       readonly model: string
     }
@@ -19,6 +23,7 @@ export interface VoiceRecording {
   readonly owner: Readonly<UtteranceOwner>
   readonly destination: VoiceDestination
   readonly phase: "starting" | "ready" | "finishing" | "finished" | "failed"
+  readonly commandDispatched?: boolean
 }
 
 export interface VoiceTranscriptEvent {

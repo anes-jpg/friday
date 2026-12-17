@@ -1,0 +1,22 @@
+# INOVA contextual vector applications — 11 December 2026
+
+Goal: improve the three generic card, signage and mobile panels in the user's editable INOVA composition, without changing any existing layout artwork or edits.
+
+1. Preserve source-bound SVG baselines for all existing reference layouts and the ordinary kit scenes.
+2. Add explicit INOVA v3 using the same fifteen-panel arrangement. Replace only the business-card, exterior-sign and mobile concepts with contextual, separately editable vector elements. Keep the palette, symbol-field, packaging and garment work outside this increment.
+3. Verify exact v1/v2 preservation, independent v1/v2/v3 edits and recovery, actual SVG/PNG/ZIP exports, supplied application-image precedence and authored/original source fidelity. Inspect the three panels at useful size with Latin, long and Arabic names.
+4. Run focused tests, TypeScript and the production build after source is stable. Record fresh evidence and the remaining creative/native-release limits in the handoff.
+
+Design evidence: the original INOVA board has a front/back card pair, dimensional exterior signage and a close app-icon device application. The previous vector export represents the first two with near-identical rounded logo slabs and the third with an unexplained accent bar. The next layout will use static vector depth and real recipe copy, without invented contacts, product data or photographs. Original authored marks stay complete, correctly proportioned and on their declared variant grounds.
+
+Catalog searches: Watermelon `editable business card stationery mockup` returned sign-in, tab and social-post UI cards, unsuitable for an editable printed application. 21st.dev `brand business card stationery mockup SVG` returned a giant-wordmark footer, iPad frame and an interactive metallic card. The metallic material/interaction is inappropriate for the supplied printed-stock reference; the other two do not provide these application scenes. Reuse FRIDAY's existing SVG/canvas primitives without a dependency or shell redesign. No catalog source is copied.
+
+Risks: parent transforms can misalign canvas handles, so generated application elements use real board coordinates; depth is static vector geometry. New typography must fit each actual face, with complete source roles and exact supplied application bytes taking precedence. A new revision is mandatory because geometry-derived canvas element IDs would otherwise move saved edit targets. No claim of photographic fidelity, practical print approval, subjective 10/10, or current Windows release readiness follows from this change.
+
+## 12 December implementation and review
+
+Implemented explicit INOVA v3 with seventeen separate material planes in three contexts. V1/v2 and all twelve other unchanged v3 panels retain their exact drawing. The independent art pass caught a normal long-name legibility issue (10.82px on the reverse card); generated names can now wrap on whole words to 18.28px in that fixture. Supplied original logos and authored lockups remain intact. No dependency, palette auto-adoption or shell change was introduced.
+
+Final verification: focused renderer/UI/catalog suite **104/104**, typecheck exit 0; exact baseline comparison preserves all **22** existing SVG scenes. Actual editor gate **165 checks / 12 templates / 29 screenshots / 31 exports**, eight current selected hashes and five matching served module originals, zero errors/drift/external/failed requests. Independent final art/source review renders six boards and contains **40/40** labels, preserving six authored placements, six original-logo placements and three supplied-image overrides. Production build passes, 651 inputs unchanged; final evidence is under `scratch/brand-reference-context-applications-2026-12-12/`. Full serial Vitest passes **2,355/2,355 across 190 files**, 285.90s; the source-bound frontend receipt under `scratch/credible-release-2026-12-07/frontend-reference-context-v3/` also passes typecheck and records no source/resource/test drift (1,173 / 2,656 / 379 inputs respectively). The 21st helper review reports no findings.
+
+Earlier first-navigation timeouts and the pre-restart art attempt remain preserved. The final art capture follows a fresh no-watch Vite restart; the main browser gate verifies served source contents against disk. Material realism, perspective, original lettering/mark design, additional swatches/variants and native release gates remain open.

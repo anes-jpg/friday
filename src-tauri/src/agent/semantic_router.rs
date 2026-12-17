@@ -4,12 +4,12 @@ use serde::{Deserialize, Serialize};
 pub enum LocalIntent {
     Timer(u64, String),
     TimerControl(String),
-    Media(String),        // "mute", "volume_up", "volume_down", "play_pause", "next", "prev"
+    Media(String), // "mute", "volume_up", "volume_down", "play_pause", "next", "prev"
     SystemVitals(String), // "gpu", "ram", "all"
-    Git(String),          // "branch", "status"
-    WindowFocus(String),  // process name or title snippet e.g. "chrome", "code", "spotify"
-    Clipboard(String),    // "read", "clear"
-    SpatialHud(String),   // "fullscreen", "godseye", "split", "legion", "grid"
+    Git(String),   // "branch", "status"
+    WindowFocus(String), // process name or title snippet e.g. "chrome", "code", "spotify"
+    Clipboard(String), // "read", "clear"
+    SpatialHud(String), // "fullscreen", "godseye", "split", "legion", "grid"
 }
 
 pub struct SemanticRouter;
@@ -23,7 +23,9 @@ impl SemanticRouter {
         }
 
         let lower = clean.to_lowercase();
-        let trimmed_punct = lower.trim_end_matches(['.', '!', '?', ',', ';', ':']).trim();
+        let trimmed_punct = lower
+            .trim_end_matches(['.', '!', '?', ',', ';', ':'])
+            .trim();
         let trimmed_please = trimmed_punct
             .strip_suffix("please")
             .map(|s| s.trim_end_matches([',', ' ']).trim())
@@ -81,15 +83,33 @@ impl SemanticRouter {
     pub fn strip_conversational_prefix(input: &str) -> &str {
         let mut s = input.trim();
         let prefixes = [
-            "hey friday,", "hey friday:", "hey friday",
-            "hi friday,", "hi friday:", "hi friday",
-            "ok friday,", "ok friday:", "ok friday",
-            "okay friday,", "okay friday:", "okay friday",
-            "friday,", "friday:", "friday",
-            "yo friday,", "yo friday:", "yo friday",
-            "hey,", "hey:", "hey",
-            "hi,", "hi:", "hi",
-            "yo,", "yo:", "yo",
+            "hey friday,",
+            "hey friday:",
+            "hey friday",
+            "hi friday,",
+            "hi friday:",
+            "hi friday",
+            "ok friday,",
+            "ok friday:",
+            "ok friday",
+            "okay friday,",
+            "okay friday:",
+            "okay friday",
+            "friday,",
+            "friday:",
+            "friday",
+            "yo friday,",
+            "yo friday:",
+            "yo friday",
+            "hey,",
+            "hey:",
+            "hey",
+            "hi,",
+            "hi:",
+            "hi",
+            "yo,",
+            "yo:",
+            "yo",
             "please",
             "can you please",
             "could you please",
@@ -106,7 +126,9 @@ impl SemanticRouter {
             changed = false;
             for prefix in &prefixes {
                 if s.starts_with(prefix) {
-                    let next = s[prefix.len()..].trim_start_matches([',', ':', ';', ' ']).trim();
+                    let next = s[prefix.len()..]
+                        .trim_start_matches([',', ':', ';', ' '])
+                        .trim();
                     if !next.is_empty() {
                         s = next;
                         changed = true;
@@ -120,10 +142,27 @@ impl SemanticRouter {
 
     fn is_guarded_query(s: &str) -> bool {
         let guarded_prefixes = [
-            "how to", "how do", "how can", "why is", "why does", "explain",
-            "write a", "write me", "create a", "build a", "make a", "generate",
-            "code a", "implement", "script a", "tell me about", "what is the difference",
-            "difference between", "teach me", "guide me", "give me an example",
+            "how to",
+            "how do",
+            "how can",
+            "why is",
+            "why does",
+            "explain",
+            "write a",
+            "write me",
+            "create a",
+            "build a",
+            "make a",
+            "generate",
+            "code a",
+            "implement",
+            "script a",
+            "tell me about",
+            "what is the difference",
+            "difference between",
+            "teach me",
+            "guide me",
+            "give me an example",
         ];
 
         for prefix in &guarded_prefixes {
@@ -133,12 +172,24 @@ impl SemanticRouter {
         }
 
         // Check if query is explicitly asking for programming or OpenUI UI generation
-        if (s.contains("python") || s.contains("rust") || s.contains("javascript") || s.contains("typescript") || s.contains("html"))
-            && (s.contains("code") || s.contains("function") || s.contains("script") || s.contains("file")) {
+        if (s.contains("python")
+            || s.contains("rust")
+            || s.contains("javascript")
+            || s.contains("typescript")
+            || s.contains("html"))
+            && (s.contains("code")
+                || s.contains("function")
+                || s.contains("script")
+                || s.contains("file"))
+        {
             return true;
         }
 
-        if s.contains("calculator") || s.contains("dashboard") || s.contains("mockup") || s.contains("prototype") {
+        if s.contains("calculator")
+            || s.contains("dashboard")
+            || s.contains("mockup")
+            || s.contains("prototype")
+        {
             return true;
         }
 
@@ -148,26 +199,28 @@ impl SemanticRouter {
     fn route_media(s: &str) -> Option<String> {
         match s {
             "mute" | "unmute" | "mute audio" | "mute sound" | "toggle mute" | "silence audio"
-            | "silence" | "unmute audio" | "be quiet" | "mute volume" => {
-                Some("mute".to_string())
-            }
+            | "silence" | "unmute audio" | "be quiet" | "mute volume" => Some("mute".to_string()),
             "volume up" | "turn it up" | "turn up the volume" | "louder" | "increase volume"
-            | "raise volume" | "boost volume" | "turn volume up" | "crank it up" | "higher volume" => {
-                Some("volume_up".to_string())
-            }
-            "volume down" | "turn it down" | "turn down the volume" | "quieter" | "decrease volume"
-            | "lower volume" | "turn volume down" | "soften sound" | "lower the volume" => {
-                Some("volume_down".to_string())
-            }
-            "play" | "resume" | "play music" | "resume music" | "resume playback" | "resume audio" => Some("play".into()),
-            "pause" | "stop music" | "pause music" | "pause playback" | "stop audio" | "pause audio" => Some("pause".into()),
+            | "raise volume" | "boost volume" | "turn volume up" | "crank it up"
+            | "higher volume" => Some("volume_up".to_string()),
+            "volume down"
+            | "turn it down"
+            | "turn down the volume"
+            | "quieter"
+            | "decrease volume"
+            | "lower volume"
+            | "turn volume down"
+            | "soften sound"
+            | "lower the volume" => Some("volume_down".to_string()),
+            "play" | "resume" | "play music" | "resume music" | "resume playback"
+            | "resume audio" => Some("play".into()),
+            "pause" | "stop music" | "pause music" | "pause playback" | "stop audio"
+            | "pause audio" => Some("pause".into()),
             "play pause" | "play / pause" | "play/pause" | "toggle play" | "toggle playback" => {
                 Some("play_pause".to_string())
             }
             "next" | "next song" | "next track" | "skip song" | "skip track" | "skip"
-            | "next audio" | "play next song" => {
-                Some("next".to_string())
-            }
+            | "next audio" | "play next song" => Some("next".to_string()),
             "prev" | "previous" | "previous song" | "previous track" | "last song"
             | "last track" | "replay song" | "restart song" | "back track" => {
                 Some("prev".to_string())
@@ -417,14 +470,24 @@ impl SemanticRouter {
 
     fn route_window_focus(s: &str) -> Option<String> {
         let prefixes = [
-            "focus on ", "focus ", "switch to ", "bring up ", "bring ",
-            "activate ", "show window ", "jump to ",
+            "focus on ",
+            "focus ",
+            "switch to ",
+            "bring up ",
+            "bring ",
+            "activate ",
+            "show window ",
+            "jump to ",
         ];
 
         for prefix in &prefixes {
             if s.starts_with(prefix) {
                 let target = s[prefix.len()..].trim().trim_end_matches("window").trim();
-                if !target.is_empty() && target.len() <= 30 && !target.contains("my ") && !target.contains("the ") {
+                if !target.is_empty()
+                    && target.len() <= 30
+                    && !target.contains("my ")
+                    && !target.contains("the ")
+                {
                     return Some(target.to_string());
                 }
             }
@@ -440,65 +503,164 @@ mod tests {
 
     #[test]
     fn test_route_media_intents() {
-        assert_eq!(SemanticRouter::route("mute"), Some(LocalIntent::Media("mute".into())));
-        assert_eq!(SemanticRouter::route("turn it down!"), Some(LocalIntent::Media("volume_down".into())));
-        assert_eq!(SemanticRouter::route("volume up"), Some(LocalIntent::Media("volume_up".into())));
-        assert_eq!(SemanticRouter::route("pause music"), Some(LocalIntent::Media("pause".into())));
-        assert_eq!(SemanticRouter::route("skip track"), Some(LocalIntent::Media("next".into())));
-        assert_eq!(SemanticRouter::route("previous song"), Some(LocalIntent::Media("prev".into())));
+        assert_eq!(
+            SemanticRouter::route("mute"),
+            Some(LocalIntent::Media("mute".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("turn it down!"),
+            Some(LocalIntent::Media("volume_down".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("volume up"),
+            Some(LocalIntent::Media("volume_up".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("pause music"),
+            Some(LocalIntent::Media("pause".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("skip track"),
+            Some(LocalIntent::Media("next".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("previous song"),
+            Some(LocalIntent::Media("prev".into()))
+        );
     }
 
     #[test]
     fn test_route_vitals_intents() {
-        assert_eq!(SemanticRouter::route("gpu temp"), Some(LocalIntent::SystemVitals("gpu".into())));
-        assert_eq!(SemanticRouter::route("how hot is my gpu?"), Some(LocalIntent::SystemVitals("gpu".into())));
-        assert_eq!(SemanticRouter::route("check ram"), Some(LocalIntent::SystemVitals("ram".into())));
-        assert_eq!(SemanticRouter::route("system vitals"), Some(LocalIntent::SystemVitals("all".into())));
-        assert_eq!(SemanticRouter::route("hardware telemetry"), Some(LocalIntent::SystemVitals("all".into())));
+        assert_eq!(
+            SemanticRouter::route("gpu temp"),
+            Some(LocalIntent::SystemVitals("gpu".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("how hot is my gpu?"),
+            Some(LocalIntent::SystemVitals("gpu".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("check ram"),
+            Some(LocalIntent::SystemVitals("ram".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("system vitals"),
+            Some(LocalIntent::SystemVitals("all".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("hardware telemetry"),
+            Some(LocalIntent::SystemVitals("all".into()))
+        );
     }
 
     #[test]
     fn test_route_git_intents() {
-        assert_eq!(SemanticRouter::route("what branch am i on?"), Some(LocalIntent::Git("branch".into())));
-        assert_eq!(SemanticRouter::route("git status"), Some(LocalIntent::Git("status".into())));
-        assert_eq!(SemanticRouter::route("uncommitted changes"), Some(LocalIntent::Git("status".into())));
+        assert_eq!(
+            SemanticRouter::route("what branch am i on?"),
+            Some(LocalIntent::Git("branch".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("git status"),
+            Some(LocalIntent::Git("status".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("uncommitted changes"),
+            Some(LocalIntent::Git("status".into()))
+        );
     }
 
     #[test]
     fn test_route_clipboard_intents() {
-        assert_eq!(SemanticRouter::route("what is on my clipboard?"), Some(LocalIntent::Clipboard("read".into())));
-        assert_eq!(SemanticRouter::route("clear clipboard"), Some(LocalIntent::Clipboard("clear".into())));
+        assert_eq!(
+            SemanticRouter::route("what is on my clipboard?"),
+            Some(LocalIntent::Clipboard("read".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("clear clipboard"),
+            Some(LocalIntent::Clipboard("clear".into()))
+        );
     }
 
     #[test]
     fn test_route_hud_intents() {
-        assert_eq!(SemanticRouter::route("fullscreen"), Some(LocalIntent::SpatialHud("fullscreen".into())));
-        assert_eq!(SemanticRouter::route("open gods eye"), Some(LocalIntent::SpatialHud("godseye".into())));
-        assert_eq!(SemanticRouter::route("hey open gods eye"), Some(LocalIntent::SpatialHud("godseye".into())));
-        assert_eq!(SemanticRouter::route("split view"), Some(LocalIntent::SpatialHud("split".into())));
-        assert_eq!(SemanticRouter::route("iron legion"), Some(LocalIntent::SpatialHud("legion".into())));
-        assert_eq!(SemanticRouter::route("bento grid"), Some(LocalIntent::SpatialHud("grid".into())));
-        assert_eq!(SemanticRouter::route("hey boot up the settings"), Some(LocalIntent::SpatialHud("settings".into())));
-        assert_eq!(SemanticRouter::route("please open settings"), Some(LocalIntent::SpatialHud("settings".into())));
-        assert_eq!(SemanticRouter::route("hey friday, boot up the settings"), Some(LocalIntent::SpatialHud("settings".into())));
-        assert_eq!(SemanticRouter::route("boot up windows settings"), Some(LocalIntent::SpatialHud("settings".into())));
-        assert_eq!(SemanticRouter::route("windows settings"), Some(LocalIntent::SpatialHud("settings".into())));
-        assert_eq!(SemanticRouter::route("can you please open windows settings?"), Some(LocalIntent::SpatialHud("settings".into())));
+        assert_eq!(
+            SemanticRouter::route("fullscreen"),
+            Some(LocalIntent::SpatialHud("fullscreen".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("open gods eye"),
+            Some(LocalIntent::SpatialHud("godseye".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("hey open gods eye"),
+            Some(LocalIntent::SpatialHud("godseye".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("split view"),
+            Some(LocalIntent::SpatialHud("split".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("iron legion"),
+            Some(LocalIntent::SpatialHud("legion".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("bento grid"),
+            Some(LocalIntent::SpatialHud("grid".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("hey boot up the settings"),
+            Some(LocalIntent::SpatialHud("settings".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("please open settings"),
+            Some(LocalIntent::SpatialHud("settings".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("hey friday, boot up the settings"),
+            Some(LocalIntent::SpatialHud("settings".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("boot up windows settings"),
+            Some(LocalIntent::SpatialHud("settings".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("windows settings"),
+            Some(LocalIntent::SpatialHud("settings".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("can you please open windows settings?"),
+            Some(LocalIntent::SpatialHud("settings".into()))
+        );
     }
 
     #[test]
     fn test_route_window_focus_intents() {
-        assert_eq!(SemanticRouter::route("focus chrome"), Some(LocalIntent::WindowFocus("chrome".into())));
-        assert_eq!(SemanticRouter::route("switch to vscode"), Some(LocalIntent::WindowFocus("vscode".into())));
-        assert_eq!(SemanticRouter::route("bring up spotify"), Some(LocalIntent::WindowFocus("spotify".into())));
+        assert_eq!(
+            SemanticRouter::route("focus chrome"),
+            Some(LocalIntent::WindowFocus("chrome".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("switch to vscode"),
+            Some(LocalIntent::WindowFocus("vscode".into()))
+        );
+        assert_eq!(
+            SemanticRouter::route("bring up spotify"),
+            Some(LocalIntent::WindowFocus("spotify".into()))
+        );
     }
 
     #[test]
     fn test_guardrails_prevent_misrouting() {
-        assert_eq!(SemanticRouter::route("how to write a python script to check gpu"), None);
+        assert_eq!(
+            SemanticRouter::route("how to write a python script to check gpu"),
+            None
+        );
         assert_eq!(SemanticRouter::route("explain git branch vs rebase"), None);
         assert_eq!(SemanticRouter::route("build a loan calculator"), None);
-        assert_eq!(SemanticRouter::route("write a python function to mute volume"), None);
+        assert_eq!(
+            SemanticRouter::route("write a python function to mute volume"),
+            None
+        );
         assert_eq!(SemanticRouter::route("create a prototype dashboard"), None);
     }
 }

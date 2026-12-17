@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["./dsh-members.tsx", "../../src/vite-env.d.ts"],
+  "references": [{ "path": "../../tsconfig.node.json" }]
+}

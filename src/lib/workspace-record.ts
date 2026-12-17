@@ -7,7 +7,7 @@ export function recordFingerprint(item: ProjectItem): string {
 }
 
 /** Compare inside the shared write queue; an old editor may never replace a newer record. */
-export async function saveWorkspaceRecord(item: ProjectItem, original?: ProjectItem): Promise<ProjectItem> {
+export async function saveWorkspaceRecord(item: ProjectItem, original?: ProjectItem, validateBeforeWrite?: () => void): Promise<ProjectItem> {
   if (new TextEncoder().encode(JSON.stringify(item)).byteLength > 900_000) throw new Error("This record is too large. Shorten the text or attach smaller evidence.")
   const candidate = structuredClone(item)
   const expected = original ? recordFingerprint(original) : undefined
@@ -18,6 +18,7 @@ export async function saveWorkspaceRecord(item: ProjectItem, original?: ProjectI
     const current = state.items.find(record => record.id === candidate.id)
     if (expected ? !current || recordFingerprint(current) !== expected : Boolean(current)) throw new Error("This record changed elsewhere. Reopen its saved version before replacing it.")
     if (original && (original.projectId !== candidate.projectId || original.tag !== candidate.tag || original.id !== candidate.id)) throw new Error("This record belongs to a different workspace.")
+    validateBeforeWrite?.()
     if (isDesktop) {
       await nativeSave("item", candidate)
       const latest = useProjects.getState(), live = latest.items.find(record => record.id === candidate.id)

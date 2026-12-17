@@ -1,0 +1,9 @@
+{
+  "startedAtUtc": "2026-12-03T22:08:51.1345767Z",
+  "endedAtUtc": "2026-12-03T22:09:19.2529481Z",
+  "exitCode": 1,
+  "command": "node scripts/verify-open-motion-chat.mjs C:/Users/anesx/node_modules C:/Users/anesx/AppData/Local/ms-playwright/chromium-1248/chrome-win64/chrome.exe http://127.0.0.1:1462 artifacts/open-motion-chat/2026-12-03-static-v1",
+  "scriptReport": "report.json",
+  "terminalLog": "terminal.log",
+  "scope": "Actual OpenMotionChat with synthetic service/IPC state against frozen compiled static output."
+}

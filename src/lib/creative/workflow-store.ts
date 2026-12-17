@@ -19,6 +19,7 @@ export const creativeWorkflowHost: WorkflowHost = {
   },
   async commit(expected, next) {
     const state = useCreative.getState(), activation = state.activation
+    if (state.temporary) throw new Error("Save this chat artifact into a workspace before running a Studio workflow.")
     if (!state.ready || state.busy || state.importing || state.reloading || state.document !== expected) throw new Error("Studio changed during workflow execution. Keep the saved checkpoint and reopen it.")
     const parsed = parseCreative(next)
     const outputChanged = parsed.graph.nodes.some(node => node.output !== expected.graph.nodes.find(prior => prior.id === node.id)?.output)
@@ -35,7 +36,10 @@ export const creativeWorkflowHost: WorkflowHost = {
       throw error
     } finally { useCreative.setState({ busy: false }) }
   },
-  lock: workflowLocked => useCreative.setState({ workflowLocked }),
+  lock: workflowLocked => {
+    if (workflowLocked && useCreative.getState().temporary) throw new Error("Save this chat artifact into a workspace before running a Studio workflow.")
+    useCreative.setState({ workflowLocked })
+  },
   activity: (busy, preview) => useWorkflow.setState({ busy, preview }),
 }
 export const studioWorkflow = new WorkflowRunner(creativeWorkflowHost, nativeWorkflowEngine)
@@ -49,6 +53,7 @@ registerBackgroundStop("Studio workflow", async () => {
 export async function startStudioWorkflow() {
   requireWorkflowDesktop()
   const state = useCreative.getState(), doc = state.document
+  if (state.temporary) throw new Error("Save this chat artifact into a workspace before running a Studio workflow.")
   if (!doc || !state.ready || state.busy || state.importing || state.reloading) throw new Error("Wait for the current Studio operation.")
   const project = useProjects.getState().projects.find(project => project.id === doc.projectId)
   if (doc.projectId && !project) throw new Error("The originating project is unavailable.")
@@ -57,7 +62,8 @@ export async function startStudioWorkflow() {
   const generation = startGeneration
   await flushProjects()
   if (generation !== startGeneration) throw new Error("Workflow start was cancelled.")
-  if (useCreative.getState().document !== doc) throw new Error("Studio changed before workflow execution.")
+  const current = useCreative.getState()
+  if (current.document !== doc || current.activation !== state.activation || current.temporary || !current.ready || current.busy || current.importing || current.reloading) throw new Error("Studio changed before workflow execution.")
   await studioWorkflow.start({ projectId: doc.projectId, threadId, providerProfileId, expectedProjectRoot: project?.rootPath ?? "" })
 }
 
@@ -74,7 +80,7 @@ useWorkflow.subscribe(state => {
   if (poll) clearTimeout(poll)
   poll = undefined
   const status = useCreative.getState().document?.workflow?.status
-  if (!state.busy && !state.error && (status === "running" || status === "approval")) {
+  if (!state.busy && !state.error && !useCreative.getState().temporary && (status === "running" || status === "approval")) {
     poll = setTimeout(() => { void workflowAction(() => studioWorkflow.resume()) }, 1500)
   }
 })

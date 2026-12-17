@@ -109,6 +109,42 @@ describe("managed media integrity", () => {
     media.dispose()
     expect(deleted).toEqual(added)
   })
+  it("keeps unused supporting fonts out of composition media cache dependencies", () => {
+    const supportingFont = { ...asset, mime: "font/ttf" as const, name: "Supporting.ttf" }
+    const board = { ...snapshot().board, supportingFont }, key = brandBoardMediaKey(board)
+    expect(brandBoardMediaKey({ ...board, supportingFont: undefined })).toBe(key)
+    expect(brandBoardMediaKey({ ...board, supportingFont: { ...supportingFont, sha256: "1".repeat(64) } })).toBe(key)
+    for (const layout of ["personal", "typography"] as const) {
+      const visible = { ...board, layout }
+      expect(brandBoardMediaKey(visible)).not.toBe(key)
+      expect(brandBoardMediaKey({ ...visible, supportingFont: undefined })).not.toBe(brandBoardMediaKey(visible))
+      expect(brandBoardMediaKey({ ...visible, supportingFont: { ...supportingFont, sha256: "1".repeat(64) } })).not.toBe(brandBoardMediaKey(visible))
+    }
+  })
+  it.each([undefined, "portrait", "landscape", "campaign", "architecture", "guidelines"] as const)("does not let an unavailable supporting font block the %s composition", async layout => {
+    const board = { ...snapshot().board, layout, supportingFont: { ...asset, mime: "font/ttf" as const, name: "Unavailable.ttf" } }
+    vi.stubGlobal("document", { fonts: { load: vi.fn().mockResolvedValue([]), ready: Promise.resolve(), delete: vi.fn() } })
+    const loader = vi.fn(async () => { throw new Error("Saved supporting font is unavailable") })
+    const media = new BrandBoardMedia()
+    await expect(media.load({ board, name: "Atelier" }, loader, new AbortController().signal)).resolves.toBeUndefined()
+    expect(loader).not.toHaveBeenCalled()
+    media.dispose()
+  })
+  it.each(["personal", "typography"] as const)("still rejects an unavailable supporting font in the %s composition", async layout => {
+    const board = { ...snapshot().board, layout, supportingFont: { ...asset, mime: "font/ttf" as const, name: "Unavailable.ttf" } }
+    vi.stubGlobal("document", { fonts: { load: vi.fn().mockResolvedValue([]), ready: Promise.resolve(), delete: vi.fn() } })
+    const loader = vi.fn(async () => { throw new Error("Saved supporting font is unavailable") })
+    await expect(new BrandBoardMedia().load({ board, name: "Atelier" }, loader, new AbortController().signal)).rejects.toThrow("Saved supporting font is unavailable")
+    expect(loader).toHaveBeenCalledWith(board.assetNamespace, board.supportingFont)
+  })
+  it.each(["personal", "typography"] as const)("verifies supporting font bytes before decoding the %s composition", async layout => {
+    const board = { ...snapshot().board, layout, supportingFont: { ...asset, mime: "font/ttf" as const, name: "Changed.ttf" } }
+    vi.stubGlobal("document", { fonts: { load: vi.fn().mockResolvedValue([]), ready: Promise.resolve(), delete: vi.fn() } })
+    const decode = vi.fn()
+    vi.stubGlobal("FontFace", decode)
+    await expect(new BrandBoardMedia().load({ board, name: "Atelier" }, async () => new Blob(["x"]), new AbortController().signal)).rejects.toThrow("Saved asset changed: Changed.ttf")
+    expect(decode).not.toHaveBeenCalled()
+  })
   it("does not let an unused missing image blank the selected composition", async () => {
     const input = snapshot(); input.board.layout = "personal"; input.board.screenshot = asset
     vi.stubGlobal("document", { fonts: { load: vi.fn().mockResolvedValue([]), ready: Promise.resolve(), delete: vi.fn() } })

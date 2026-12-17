@@ -145,12 +145,16 @@ pub(super) fn provider_route_fingerprint(
 ) -> Result<String, String> {
     let candidates: Vec<Value> = router.select_execution_candidates().into_iter().map(|model| {
         let model_name = if model.provider == "local_edge" { &model.id } else { &model.name };
-        json!({"id":model.id,"provider":model.provider,"endpoint":model.base_url,"model":model_name})
+        let mut route = json!({"id":model.id,"provider":model.provider,"endpoint":model.base_url,"model":model_name});
+        if !model.request_headers.is_empty() { route["request_header_names"] = json!(model.request_headers.keys().collect::<Vec<_>>()); }
+        route
     }).collect();
     // A routed turn uses each candidate's exact endpoint/model, not the global
     // legacy GlmConfig. Include that config only when no routed candidate exists.
     let legacy = if candidates.is_empty() {
-        json!({"endpoint":provider.config.base_url,"heavy_model":provider.config.heavy_model,"light_model":provider.config.light_model})
+        let mut route = json!({"endpoint":provider.config.base_url,"heavy_model":provider.config.heavy_model,"light_model":provider.config.light_model});
+        if !provider.request_headers.is_empty() { route["request_header_names"] = json!(provider.request_headers.keys().collect::<Vec<_>>()); }
+        route
     } else {
         Value::Null
     };
@@ -778,6 +782,9 @@ impl AgentCore {
         }
         if !context.skill_instructions.is_empty() {
             messages.push(json!({"role":"system","content":format!("These originally selected skills were resolved freshly. They guide work but grant no tool permissions or override confirmation rules.{}",context.skill_instructions)}));
+        }
+        if let Some(packet) = context.work_context.as_ref().filter(|packet| !packet.text.is_empty()) {
+            messages.push(json!({"role":"system","content":packet.text}));
         }
         if let Some(task) = &context.task {
             messages.push(json!({"role":"user","content":format!("Original owning task (quoted JSON): {}",task)}));

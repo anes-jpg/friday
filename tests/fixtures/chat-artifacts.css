@@ -1,0 +1,9 @@
+.artifact-fixture { width:min(100%,880px); min-height:100dvh; margin:auto; padding:24px; color:hsl(var(--ink)); background:hsl(var(--canvas)); }
+.artifact-fixture > header { display:grid; gap:12px; margin-bottom:24px; }
+.artifact-fixture h1 { margin:0; font-size:22px; }
+.artifact-fixture > header p { margin:0; color:hsl(var(--muted)); font-size:13px; }
+.artifact-fixture nav { display:flex; flex-wrap:wrap; gap:8px; }
+.artifact-fixture .talk-composer { padding:16px; border:1px solid hsl(var(--line)); border-radius:24px; margin-top:16px; }
+.artifact-fixture .talk-composer textarea { width:100%; min-height:80px; }
+.artifact-fixture .talk-composer-footer,.artifact-fixture .composer-tools { display:flex; justify-content:space-between; gap:8px; }
+@media(max-width:560px) { .artifact-fixture { padding:8px; } }

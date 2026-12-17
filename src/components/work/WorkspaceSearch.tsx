@@ -7,7 +7,7 @@ import { useDailyWork } from "@/lib/daily-work"
 import { useProjects } from "@/lib/projects"
 import { useFriday } from "@/lib/store"
 import { invokeCommand, isDesktop } from "@/lib/ipc"
-import { openWorkRecord } from "@/lib/work-navigation"
+import { openConsoleApp, openOrigin, openWorkRecord } from "@/lib/work-navigation"
 
 export interface WorkspaceSearchResult { source: string; kind: string; id: string; projectId?: string; threadId?: string; title: string }
 export function WorkspaceSearchFeedback({ query, hasResults, isFetching, error }: { query: string; hasResults: boolean; isFetching: boolean; error?: string }) {
@@ -22,9 +22,14 @@ export function openSearchResult(result: WorkspaceSearchResult) {
     const capture = useDailyWork.getState().captures.find(record => record.id === result.id)
     if (capture) useDailyWork.getState().openCapture(capture)
   } else if (result.source === "thread" || result.source === "message") {
-    useFriday.getState().setActiveThread(result.source === "thread" ? result.id : result.threadId || "")
-    useFriday.getState().setTab("chat")
-    sessionStorage.setItem("friday-open-message", result.id)
+    const threadId = result.source === "thread" ? result.id : result.threadId || ""
+    const projectId = threadId ? useProjects.getState().projects.find(project => project.threadId === threadId)?.id : undefined
+    useDailyWork.setState({ contextProjectId: projectId, selectedSourceIds: [], selectedTaskId: undefined })
+    if (result.source === "thread") {
+      sessionStorage.removeItem("friday-open-message")
+      useFriday.getState().setActiveThread(threadId)
+      openConsoleApp("chat")
+    } else openOrigin({ threadId, messageId: result.id })
   } else if (result.kind === "routine") { useDailyWork.setState({ routineOpen: true }); sessionStorage.setItem("friday-open-routine", result.id) }
   else if (result.kind === "resume") { openWorkRecord(result.projectId || "", "overview") }
   else if (result.source === "fact") useFriday.getState().setTab("memory")

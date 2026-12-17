@@ -35,7 +35,6 @@ impl HarnessKernel {
         }
     }
 
-
     pub async fn boot(&self) -> Result<(), String> {
         info!("Booting Harness Kernel and connecting to Python MCP Server...");
         let client = AgentMcpClient::spawn().await?;

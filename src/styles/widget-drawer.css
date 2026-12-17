@@ -23,5 +23,5 @@
 @keyframes widget-drawer-enter { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes widget-drawer-exit { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(16px); } }
 .reduce-motion .widget-drawer { animation: none; }
-@media (prefers-reduced-motion: reduce) { .widget-drawer { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) .widget-drawer { animation: none; } }
 @media (max-width: 1000px) { .workspace-widgets > span { display: none; } }

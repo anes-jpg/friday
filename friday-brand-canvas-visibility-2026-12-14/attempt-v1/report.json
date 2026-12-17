@@ -1,0 +1,16 @@
+{
+  "result": "failed",
+  "checks": 0,
+  "names": [],
+  "errors": [],
+  "externalRequests": [],
+  "observations": [],
+  "screenshots": [],
+  "downloads": [],
+  "failure": "locator.waitFor: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('.identity-generator[aria-busy=false]') to be visible\u001b[22m\n\n    at idle (C:\\Users\\anesx\\Desktop\\friday\\scripts\\verify-brand-canvas-visibility.mjs:41:62)\n    at async studio (C:\\Users\\anesx\\Desktop\\friday\\scripts\\verify-brand-canvas-visibility.mjs:53:3)\n    at async file:///C:/Users/anesx/Desktop/friday/scripts/verify-brand-canvas-visibility.mjs:101:3",
+  "limits": [
+    "Isolated Chromium fixture mocks native persistence and clipboard; this does not certify the installed Windows release.",
+    "This verifies geometric visibility of explicitly edited content, not actual opaque pixels, language shaping or final print quality.",
+    "Hidden content and partial crops are exercised in the real editor; unit tests cover all page edges, eligible kinds and inactive-template exclusions."
+  ]
+}

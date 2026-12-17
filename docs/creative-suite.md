@@ -18,6 +18,24 @@ another user's source folder. Packages are bounded to 64 MB; individual assets
 are limited to 32 MB. Save a dirty draft before opening/importing another project.
 Deleting scene objects or clips does not delete their imported source assets.
 
+## Brand Studio board history
+
+In an app project's **Brand kit → Brand Studio**, use **Undo** and **Redo** for
+wordmarks, board details, colors, composition, font selection, image imports and
+removals, canvas edits and mockup-gallery changes. The studio keeps the last 50
+edits while it stays open; adjacent typing is grouped into one step.
+
+With focus in the studio, use **Ctrl+Z** to undo, **Ctrl+Y** or **Ctrl+Shift+Z**
+to redo. **Cmd+Z / Cmd+Shift+Z** also work. Text fields retain their own native
+undo. Controls lock while an import or export is running.
+
+Undo restores retained originals; it does not delete their files or refund the
+original-import limit. It changes the current draft through the existing local
+recovery path. **Save draft** remains explicit, and undo does not rewind saved
+revision or review metadata. Reopening a different saved draft, switching brand
+owners or closing/reloading the studio starts a fresh history session. The
+chosen saved board and its original files remain available after reload.
+
 ## Nodes
 
 Connect compatible outputs and inputs, add independent branches, and edit prompts

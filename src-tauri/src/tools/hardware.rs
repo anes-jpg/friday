@@ -65,21 +65,38 @@ impl HardwareTelemetryEngine {
 
     /// Only observed Windows memory/CPU values; GPU sensors are unavailable.
     pub fn get_telemetry(&self) -> SystemHardwareTelemetry {
-        let sample=crate::health::resources();
-        SystemHardwareTelemetry {cpu_percent:sample.system_cpu_percent,ram_used_mb:sample.ram_used_mb,ram_total_mb:sample.ram_total_mb,
-            gpu:GpuVitals {name:"Unavailable".into(),temperature_c:None,utilization_percent:None,vram_used_mb:None,vram_total_mb:None,power_watts:None,vram_budget_mb:2048,thermal_status:"Unavailable".into()},lan_devices:vec![]}
+        let sample = crate::health::resources();
+        SystemHardwareTelemetry {
+            cpu_percent: sample.system_cpu_percent,
+            ram_used_mb: sample.ram_used_mb,
+            ram_total_mb: sample.ram_total_mb,
+            gpu: GpuVitals {
+                name: "Unavailable".into(),
+                temperature_c: None,
+                utilization_percent: None,
+                vram_used_mb: None,
+                vram_total_mb: None,
+                power_watts: None,
+                vram_budget_mb: 2048,
+                thermal_status: "Unavailable".into(),
+            },
+            lan_devices: vec![],
+        }
     }
-
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test] fn unknown_gpu_does_not_claim_sensor_readings_or_model_capacity() {
-        let telemetry=HardwareTelemetryEngine::new().get_telemetry();
-        assert!(telemetry.gpu.temperature_c.is_none());assert!(telemetry.lan_devices.is_empty());
+    #[test]
+    fn unknown_gpu_does_not_claim_sensor_readings_or_model_capacity() {
+        let telemetry = HardwareTelemetryEngine::new().get_telemetry();
+        assert!(telemetry.gpu.temperature_c.is_none());
+        assert!(telemetry.lan_devices.is_empty());
         assert!(!telemetry.gpu.is_vram_safe_for_model(410));
-        let mut measured=telemetry.gpu;measured.vram_total_mb=Some(2048);
-        assert!(measured.is_vram_safe_for_model(1050));assert!(!measured.is_vram_safe_for_model(4200));
+        let mut measured = telemetry.gpu;
+        measured.vram_total_mb = Some(2048);
+        assert!(measured.is_vram_safe_for_model(1050));
+        assert!(!measured.is_vram_safe_for_model(4200));
     }
 }

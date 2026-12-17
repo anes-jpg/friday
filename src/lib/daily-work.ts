@@ -1,7 +1,10 @@
 import { create } from "zustand"
+import { validateCaptureShortcut, type CaptureShortcutStatus } from "./capture-shortcut"
 import { z } from "zod"
 import { invokeCommand, isDesktop } from "./ipc"
 import { durableWorkspaceWrite, nativeSave, type NativeWorkspace } from "./workspace-native"
+import { dshResultOriginSchema } from "./dsh-result-origin"
+import { workspaceViewIds } from "./workspace-actions"
 
 export const captureSchema = z.object({
   id: z.string().min(1).max(200), title: z.string().trim().min(1).max(1000),
@@ -9,7 +12,8 @@ export const captureSchema = z.object({
   text: z.string().max(1_000_000), url: z.string().url().refine(value => { const url = new URL(value); return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password }).nullish().transform(value => value ?? undefined), path: z.string().nullish().transform(value => value ?? undefined),
   capturedAt: z.string().datetime({ offset: true }), projectId: z.string().nullish().transform(value => value ?? undefined),
   extractionError: z.string().optional(), inbox: z.boolean().default(true),
-  origin: z.object({ threadId: z.string(), messageId: z.string() }).optional(),
+  sourceIds: z.array(z.string()).optional(),
+  origin: z.object({ threadId: z.string(), messageId: z.string(), harness: dshResultOriginSchema.optional() }).optional(),
 })
 const promptStep = z.object({ kind: z.literal("prompt"), text: z.string().trim().min(1).max(20_000) })
 const toolStep = z.object({ kind: z.literal("tool"), tool: z.string().min(1), args: z.record(z.unknown()) })
@@ -24,7 +28,7 @@ export const resumeSchema = z.object({
   checkpoint: z.string().default(""), links: z.array(z.string().url()).default([]), nextStep: z.string().default(""), updatedAt: z.string().datetime({ offset: true }),
 })
 const preferencesSchema = z.object({
-  previousWorkView: z.enum(["today", "overview", "tasks", "notes", "email", "code", "terminal", "git", "conversations", "history", "preview", "builder", "clients", "knowledge", "care", "creator", "services", "brand", "feedback", "delivery"]).default("today"),
+  previousWorkView: z.enum(workspaceViewIds).default("today"),
   restoreView: z.boolean().default(false), previousView: z.enum(["home", "studio", "map", "cameras", "recordings", "alerts", "chat", "hud", "beast", "review", "browser", "delphi", "automations", "skills", "models", "memory", "audit", "settings", "projects", "analytics", "history", "telemetry"]).default("home"),
   shortcut: z.string().regex(/^(?:Ctrl|Alt|Shift)(?:\+(?:Ctrl|Alt|Shift))*\+(?:Space|Key[A-Z]|[A-Z]|F\d{1,2})$/, "Use a modifier and key, such as Ctrl+Alt+Space.").default("Ctrl+Alt+Space"), timezone: z.string().default("UTC"),
 })
@@ -45,6 +49,8 @@ function initial(): Data & { error: string | null } {
   catch { return { ...empty, error: "Saved captures could not be read. The original data is retained." } }
 }
 interface DailyStore extends Data {
+  shortcutStatus: CaptureShortcutStatus; shortcutRetry: number; dismissedShortcutAttempt?: number; shortcutRecording?: string
+  settingsRequest?: { id: string; section: "daily" }
   ready: boolean; error: string | null; selectedSourceIds: string[]; selectedTaskId?: string; contextProjectId?: string
   captureOpen: boolean; searchOpen: boolean; routineOpen: boolean; draft: Partial<Capture>
   reminderDraft?: ReminderDraft
@@ -71,7 +77,7 @@ export const useDailyWork = create<DailyStore>((set, get) => {
       set(data)
     })
   }
-  return { ...initial(), ready: !isDesktop, launchReady: false, selectedSourceIds: [], captureOpen: false, searchOpen: false, routineOpen: false, draft: {},
+  return { ...initial(), ready: !isDesktop, launchReady: false, shortcutStatus: { phase: "idle" }, shortcutRetry: 0, selectedSourceIds: [], captureOpen: false, searchOpen: false, routineOpen: false, draft: {},
     hydrate: async (refresh = false) => {
       if (!isDesktop || (get().ready && !refresh)) return
       try {
@@ -90,6 +96,7 @@ export const useDailyWork = create<DailyStore>((set, get) => {
     savePreferences: async preferences => {
       if (!get().ready || get().error) throw new Error(get().error || "Local workspace is still opening.")
       await durableWorkspaceWrite(async () => {
+        validateCaptureShortcut(preferences.shortcut ?? get().preferences.shortcut)
         const parsed = preferencesSchema.parse({ ...get().preferences, ...preferences })
         new Intl.DateTimeFormat("en", { timeZone: parsed.timezone }).format(new Date())
         if (isDesktop) await invokeCommand("save_daily_preferences", { preferences: parsed })

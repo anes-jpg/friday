@@ -1,0 +1,5 @@
+.dsh-goal-board { gap:16px; }
+.dsh-goal-objective { font-size:14px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
+.dsh-goal-empty { display:grid; gap:12px; justify-items:start; padding:16px; border:1px solid var(--dsh-soft-line); border-radius:16px; background:var(--dsh-control); }
+.dsh-goal-recovery > pre { max-height:280px; margin:0; overflow:auto; padding:12px; border:1px solid var(--dsh-line); border-radius:12px; background:hsl(var(--surface)); color:hsl(var(--ink)); white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.6 var(--font-mono); }
+.dsh-goal-board code { font-size:12px; }

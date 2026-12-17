@@ -11,8 +11,10 @@ android {
         applicationId = "com.friday.mobile"
         minSdk = 24
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        // The selected prepared preview channel is versionCode 2. Keep every
+        // replacement strictly newer so Android can apply it as an update.
+        versionCode = 3
+        versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "protocolVersion": 1,
+  "plannerIdentity": "friday-harness-schedule-planner/1.0.0",
+  "dialect": "dsh-schedule-0.2.2-rc.2",
+  "files": [
+    {
+      "relativePath": ".gitignore",
+      "bytes": 32,
+      "sha256": "47e2c0dc93edbaba05b89f4b845a0a7fb82438076771242ce4fff07af5683007"
+    },
+    {
+      "relativePath": "index.mjs",
+      "bytes": 1105,
+      "sha256": "b65fe60412776a0f5f41c8468cfc00d604b290ff949a0ccbd2e400260918a5da"
+    },
+    {
+      "relativePath": "licenses/dsh-schedule-0.2.2-rc.2/LICENSE",
+      "bytes": 1065,
+      "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+    },
+    {
+      "relativePath": "licenses/dsh-util-time-0.2.2-rc.2/LICENSE",
+      "bytes": 1065,
+      "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+    },
+    {
+      "relativePath": "licenses/jsbi-4.3.2/LICENSE",
+      "bytes": 10174,
+      "sha256": "9568a2b155e66ac3e0ba1fd80b52b827b9460e6cf6f233125e7cbca8e206ddc3"
+    },
+    {
+      "relativePath": "licenses/polyfill-0.5.1/LICENSE",
+      "bytes": 750,
+      "sha256": "ffc4aee7f1279fc0494ff2b27f6829e6b4d16c20aa93aa008c3bd8d8af176387"
+    },
+    {
+      "relativePath": "licenses/rrule-2.8.1/LICENCE",
+      "bytes": 3493,
+      "sha256": "6c12f89b62fce4d9a75629a68086f1bcf0192a2ce678d2caadd9f86aa1a0fa58"
+    },
+    {
+      "relativePath": "licenses/tslib-2.8.1/CopyrightNotice.txt",
+      "bytes": 822,
+      "sha256": "da16ddb65f8ca390998fb99223d0112498b56b45784d00afd77ff8ce1ac4de8b"
+    },
+    {
+      "relativePath": "licenses/tslib-2.8.1/LICENSE.txt",
+      "bytes": 655,
+      "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751"
+    },
+    {
+      "relativePath": "node_modules/@deepseek-ai/dsh-util-time/lib/index.js",
+      "bytes": 61086,
+      "sha256": "01a46863c3857b09172e80be271f61ad27d269bf1b933e20d852f46581fd9562"
+    },
+    {
+      "relativePath": "node_modules/@deepseek-ai/dsh-util-time/package.json",
+      "bytes": 1046,
+      "sha256": "23ff97a7c7b9558cb3de2be82c647118e90dfec36cc2fcd5090861bd637fe968"
+    },
+    {
+      "relativePath": "node_modules/@js-temporal/polyfill/dist/index.esm.js",
+      "bytes": 128868,
+      "sha256": "21f067c54fa5f532f20a8e85e3d2401a3ae1cf60d85fafea6502f621dc93b167"
+    },
+    {
+      "relativePath": "node_modules/@js-temporal/polyfill/package.json",
+      "bytes": 4612,
+      "sha256": "8406de0f5b7642ee1518c01c40ee6b797da7bc97575fea406e1f17876493e9cc"
+    },
+    {
+      "relativePath": "node_modules/jsbi/dist/jsbi-cjs.js",
+      "bytes": 29223,
+      "sha256": "b952fc88337eae5d90b397da4251e207d816056ea4c574df576f17e68626dd94"
+    },
+    {
+      "relativePath": "node_modules/jsbi/package.json",
+      "bytes": 1626,
+      "sha256": "756c2c1b6e80e9e8488fe7ad66403a8307b115a0dc141966e69adf41eb39efc6"
+    },
+    {
+      "relativePath": "node_modules/rrule/dist/es5/rrule.js",
+      "bytes": 130524,
+      "sha256": "653c3065b3fa57aa510852ea943f4a359ebdfb3d962340f648a37f744f237204"
+    },
+    {
+      "relativePath": "node_modules/rrule/package.json",
+      "bytes": 2412,
+      "sha256": "9797906102172cc43e96aa490868e67532e3e7d9b412bf9f27db57e0ce36a529"
+    },
+    {
+      "relativePath": "node_modules/tslib/package.json",
+      "bytes": 1219,
+      "sha256": "f02b4851df316f29bdfcd404aa1eb41e4e216b5859015f81fcd3e91caf8be931"
+    },
+    {
+      "relativePath": "node_modules/tslib/tslib.js",
+      "bytes": 23382,
+      "sha256": "8855865a058bc0a6df8f5db45347be041a2d6bbe1654216c51a805648c1b6e8a"
+    },
+    {
+      "relativePath": "package.json",
+      "bytes": 236,
+      "sha256": "774cfec911a73fd6e5258c67cfb2aed1e82a636bc49f1f1dbcb68d5cb5aac7f2"
+    },
+    {
+      "relativePath": "planner.mjs",
+      "bytes": 10514,
+      "sha256": "0aeac8ee1c0a9d8528b1d37acd4d38e9affa061a5d4df49a82a9f1f9640735f6"
+    },
+    {
+      "relativePath": "protocol.mjs",
+      "bytes": 4864,
+      "sha256": "3bde8b12812b2bb06dff4c1f26fd643436139c821334d74acdaa9fb4147fe12a"
+    },
+    {
+      "relativePath": "README.md",
+      "bytes": 6815,
+      "sha256": "7eb978bb4701c4cc9b0bf4db44de043eb715dfe43734e0f776ab7bf9157fea10"
+    },
+    {
+      "relativePath": "source-manifest.json",
+      "bytes": 7458,
+      "sha256": "ed3bc242dcccfa9b3aad8f2153a2e7855e218397e4dbc4408e01ac17d1f8cad0"
+    },
+    {
+      "relativePath": "THIRD_PARTY_NOTICES.md",
+      "bytes": 1600,
+      "sha256": "b61ee6c6e16962546f71f9115073c6d7d35356a9ffcc33c032230a459e8bf8a7"
+    },
+    {
+      "relativePath": "upstream-domain.mjs",
+      "bytes": 52334,
+      "sha256": "9c649d78d452113f231e3a5d06f93b6249cd62894450bdd404253ba8a43175fc"
+    }
+  ]
+}

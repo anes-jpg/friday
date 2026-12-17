@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": ["./chat-artifacts.tsx", "../../src/vite-env.d.ts"],
+  "references": [{ "path": "../../tsconfig.node.json" }]
+}

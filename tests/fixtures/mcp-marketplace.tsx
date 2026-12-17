@@ -27,6 +27,7 @@ mockIPC((command, payload) => {
     return null
   }
   if (command === "mcp_disconnect") {const server=servers.find(s => s.config.id===args.id); if (server) server.status={state:"disconnected",sessionId:null,tools:[],error:null,serverVersion:null}; return null}
+  if (command === "mcp_oauth_status") return {state:"idle",authorizationUrl:null,issuer:null,scopes:[],error:null}
   if (["mcp_list","mcp_save","mcp_remove"].includes(command)) return structuredClone({revision,servers})
   if (command === "submit_utterance") {localStorage.setItem("mcp-fixture-call",JSON.stringify(args.toolCall)); return {say:"Fixture review prepared.",show:"Test fixture only; no tool was called."}}
   if (["create_thread","set_active_thread","add_message","rename_thread"].includes(command)) return {id:"fixture-thread"}

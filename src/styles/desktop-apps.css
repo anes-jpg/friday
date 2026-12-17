@@ -37,6 +37,17 @@
 .desktop-app-list small { display:block; color:hsl(var(--muted)); font:10px/1.7 var(--font-mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .desktop-app-list button { flex:none; }
 @container marketplace (max-width:440px) { .desktop-app-list article { flex-wrap:wrap; }.desktop-app-list button { margin-left:56px; } }
+.desktop-app-list article > .desktop-app-actions,
+.desktop-connection-list article > .desktop-app-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex:0 0 auto; }
+.desktop-app-actions > .library-favorite { width:32px; height:32px; min-height:32px; padding:0; }
+.desktop-app-actions > .library-favorite[aria-pressed=true] > svg { fill:currentColor; }
+.desktop-apps-section[data-library-layout=list] .desktop-app-list,
+.desktop-apps-section[data-library-layout=list] .desktop-connection-list { grid-template-columns:minmax(0,1fr); }
+@container marketplace (max-width:440px) {
+  .desktop-app-list article > .desktop-app-actions,
+  .desktop-connection-list article > .desktop-app-actions { flex-basis:calc(100% - 56px); margin-left:56px; justify-content:flex-start; flex-wrap:wrap; }
+  .desktop-app-actions > button { margin-left:0; }
+}
 .plugin-command-editor { display:grid; gap:16px; min-width:0; }
 .plugin-command-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
 .plugin-command-heading h3 { font-size:14px; font-weight:600; }

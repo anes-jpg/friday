@@ -1,0 +1,177 @@
+{
+  "result": "passed",
+  "checks": 27,
+  "names": [
+    "The live quality review includes a passing canvas-visibility check before edits",
+    "The actual generated page exposes a selectable text layer",
+    "Moving visible text entirely off-page produces a labelled live warning with reset guidance",
+    "The warning retains the source transform and original text",
+    "The warning leaves SVG and PNG export actions available",
+    "1440px under the dark setting has no document overflow and retains the warning",
+    "1440px under the light setting has no document overflow and retains the warning",
+    "390px under the dark setting has no document overflow and retains the warning",
+    "390px under the light setting has no document overflow and retains the warning",
+    "Reviewing the warning at both root theme settings and sizes does not mutate canvas data",
+    "The actual SVG download preserves the exact off-page artwork",
+    "The actual PNG renders the unchanged edited SVG pixel for pixel",
+    "The actual ZIP includes the same warning with page, element and bounds details",
+    "The exported warning safely escapes user text in standalone HTML",
+    "Manifest preflight paths, status and counts match the archived report",
+    "ZIP export leaves the complete canvas recipe and source SVG unchanged",
+    "The standalone exported report renders the warning and literal identity name",
+    "Existing selected-element reset clears the warning and restores the original SVG",
+    "An intentional partial crop remains passing and its source edit is retained",
+    "Hidden off-page text is excluded without discarding its transform",
+    "Showing the same off-page text restores its warning",
+    "Existing page reset also clears the warning and restores all page artwork",
+    "The real mockup exposes editable print-face text",
+    "Moving print-face text off its own page is included in live review",
+    "Print-face reset removes only its edit and restores its artwork",
+    "No browser page exceptions",
+    "No external network requests"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "observations": [
+    {
+      "layout": {
+        "width": 1440,
+        "scrollWidth": 1440
+      },
+      "rootThemeSetting": "dark",
+      "warning": {
+        "rootLight": false,
+        "width": 318,
+        "scrollWidth": 318,
+        "color": "rgb(245, 245, 245)",
+        "muted": "#a6a6a6",
+        "plate": "#080808"
+      }
+    },
+    {
+      "layout": {
+        "width": 1440,
+        "scrollWidth": 1440
+      },
+      "rootThemeSetting": "light",
+      "warning": {
+        "rootLight": true,
+        "width": 318,
+        "scrollWidth": 318,
+        "color": "rgb(245, 245, 245)",
+        "muted": "#a6a6a6",
+        "plate": "#080808"
+      }
+    },
+    {
+      "layout": {
+        "width": 390,
+        "scrollWidth": 390
+      },
+      "rootThemeSetting": "dark",
+      "warning": {
+        "rootLight": false,
+        "width": 190,
+        "scrollWidth": 190,
+        "color": "rgb(245, 245, 245)",
+        "muted": "#a6a6a6",
+        "plate": "#080808"
+      }
+    },
+    {
+      "layout": {
+        "width": 390,
+        "scrollWidth": 390
+      },
+      "rootThemeSetting": "light",
+      "warning": {
+        "rootLight": true,
+        "width": 190,
+        "scrollWidth": 190,
+        "color": "rgb(245, 245, 245)",
+        "muted": "#a6a6a6",
+        "plate": "#080808"
+      }
+    },
+    {
+      "png": {
+        "width": 1200,
+        "height": 1800,
+        "expectedWidth": 1200,
+        "expectedHeight": 1800,
+        "differentPixels": 0
+      }
+    },
+    {
+      "page": "01-identity-board",
+      "text": {
+        "id": "text-14tnefa-1",
+        "label": "Canvas & Orbit <HQ>"
+      },
+      "base": {
+        "x": 56,
+        "y": 56,
+        "width": 928,
+        "height": 140
+      },
+      "size": {
+        "width": 1200,
+        "height": 1800
+      },
+      "moved": {
+        "x": 10056,
+        "y": 56,
+        "width": 928,
+        "height": 140
+      },
+      "originalSvgSha256": "1cbc7ba323721992d093192607d7f1c86f8020e4d601b2cc9c0c2129f6f140e2",
+      "editedSvgSha256": "8dc92ee0dcacbb3536cbe79557b96481bc5e93d5391f67a81d5a4b477e5fc8bf",
+      "archivedSvgSha256": "8dc92ee0dcacbb3536cbe79557b96481bc5e93d5391f67a81d5a4b477e5fc8bf",
+      "visibility": {
+        "id": "canvas-visibility",
+        "category": "canvas",
+        "status": "warn",
+        "title": "Edited content visibility",
+        "summary": "1 moved or resized content element has bounds entirely outside its page.",
+        "details": [
+          "The identity, at a glance (01-identity-board) / Canvas & Orbit <HQ> (text-14tnefa-1): x=10056, y=56, width=928, height=140; page 1200 × 1800."
+        ],
+        "evidence": "Use the Element selector to find the listed content, then move it onto the page or choose Reset selected element. Checks descriptor bounds for explicit position and scale edits only. Overlap does not prove painted-pixel visibility, internal clipping, legibility or print readiness."
+      },
+      "manifestPreflight": {
+        "json": "preflight.json",
+        "html": "preflight.html",
+        "status": "fail",
+        "counts": {
+          "pass": 8,
+          "warn": 4,
+          "fail": 1,
+          "unmeasured": 2
+        }
+      }
+    }
+  ],
+  "screenshots": [
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\warning-1440-dark.png",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\editor-1440-dark.png",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\warning-1440-light.png",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\warning-390-dark.png",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\editor-390-dark.png",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\warning-390-light.png",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\exported-warning-row.png",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\reset-passing-review.png"
+  ],
+  "downloads": [
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\off-page.svg",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\off-page.png",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\off-page-kit.zip",
+    "D:\\friday-brand-canvas-visibility-2026-12-14\\exported-preflight.html"
+  ],
+  "limits": [
+    "Isolated Chromium fixture mocks native persistence and clipboard; this does not certify the installed Windows release.",
+    "The fixture toggles the real root light class. Existing Brand Studio scoped tokens retain a dark palette under both root theme settings; identical row screenshots do not certify a separate light studio design.",
+    "The exported report can include unrelated pre-existing recipe or palette failures; canvas-visibility is independently asserted as a warning.",
+    "This verifies geometric visibility of explicitly edited content, not actual opaque pixels, language shaping or final print quality.",
+    "Hidden content and partial crops are exercised in the real editor; unit tests cover all page edges, eligible kinds and inactive-template exclusions."
+  ]
+}

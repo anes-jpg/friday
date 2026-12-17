@@ -34,4 +34,4 @@
 .website-readiness :where(strong,p,span,code,summary) { overflow-wrap: anywhere; }
 @container (max-width: 460px) { .website-readiness-step-heading { align-items: start; flex-direction: column; gap: 8px; }.website-readiness-step-heading>span { text-align: left; }.website-readiness-next { align-items: start; flex-direction: column; }.website-readiness-list>li { gap: 8px; } }
 @media (max-width: 600px) { .website-readiness { padding: 16px; } }
-@media (prefers-reduced-motion: reduce) { .website-readiness * { transition: none!important; } }
+@media (prefers-reduced-motion: reduce) { :root:not(.full-motion) .website-readiness * { transition: none!important; } }

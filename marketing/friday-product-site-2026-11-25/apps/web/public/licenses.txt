@@ -1,0 +1,8 @@
+FRIDAY PRODUCT WEBSITE — ASSET NOTES
+
+FRIDAY logo: user-supplied asset, retained without modification.
+Application screenshots: actual FRIDAY Windows application in a new isolated demo profile, captured 25 November 2026. Cropped for presentation; no private user records.
+Manrope: SIL Open Font License 1.1. See /fonts/Manrope-OFL.txt.
+Doto: SIL Open Font License 1.1. See /fonts/Doto-OFL.txt.
+Icons: lucide-react, ISC license, https://github.com/lucide-icons/lucide.
+Layout reference: Watermelon hero-16 structural hierarchy, adapted to FRIDAY; no upstream artwork or runtime dependency copied.

@@ -178,10 +178,11 @@ export const BeastTab: React.FC = () => {
             <Button
               onClick={() => handleChunkFile()}
               disabled={loading}
+              aria-busy={loading}
               className="rounded-[calc(var(--radius-control)-2px)] bg-[hsl(var(--ink))] text-[hsl(var(--surface))] hover:opacity-90 font-instrument text-xs h-8 px-3"
             >
               <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${loading ? "animate-spin" : ""}`} />
-              Chunk File ({elapsedMs}ms)
+              {loading ? "Chunking file..." : "Chunk File"} ({elapsedMs}ms)
             </Button>
           </div>
 

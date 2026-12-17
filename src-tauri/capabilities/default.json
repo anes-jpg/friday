@@ -2,11 +2,12 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Default permissions for Friday windows",
-  "windows": ["main", "console"],
+  "windows": ["main", "console", "notch"],
   "permissions": [
     "core:default",
     "core:window:default",
     "core:window:allow-set-size",
+    "core:window:allow-set-ignore-cursor-events",
     "core:window:allow-show",
     "core:window:allow-hide",
     "core:window:allow-set-focus",

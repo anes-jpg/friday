@@ -1,0 +1,332 @@
+/* Folder directory: reference-led landscape folders within the existing shell. */
+:root .project-workspace.is-directory .folder-directory {
+  container: folder-directory / inline-size;
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 16px;
+  padding: 8px 2px 16px;
+}
+
+:root .project-workspace.is-directory :is(.folder-directory-heading, .folder-directory-toolbar, .folder-section-heading, .folder-context-active > header, .folder-taskboard > header) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 16px;
+}
+
+:root .project-workspace.is-directory .folder-directory-heading { align-items: end; }
+:root .project-workspace.is-directory .folder-directory-breadcrumb {
+  display: block;
+  max-width: 70ch;
+  overflow: hidden;
+  color: hsl(var(--muted));
+  font: 400 12px/18px var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .project-workspace.is-directory .folder-directory-heading h2 {
+  margin: 6px 0 0;
+  font: 600 clamp(36px, 2.1vw, 40px)/1.15 var(--font-sans);
+  letter-spacing: -.035em;
+}
+:root .project-workspace.is-directory .folder-directory-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:root .project-workspace.is-directory .folder-directory-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding-inline: 12px;
+  white-space: nowrap;
+}
+:root .project-workspace.is-directory .folder-directory-toolbar {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root .project-workspace.is-directory .folder-directory-search {
+  display: flex;
+  align-items: center;
+  width: min(320px, 100%);
+  min-width: 0;
+  gap: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--glass-fill) 72%, transparent);
+  color: hsl(var(--muted));
+}
+:root .project-workspace.is-directory .folder-directory-search > svg { flex: 0 0 auto; }
+:root .project-workspace.is-directory .folder-directory-search input {
+  min-width: 0;
+  min-height: 34px;
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root .project-workspace.is-directory :is(.folder-directory-count, .folder-section-heading > span, .folder-heading-count) {
+  color: hsl(var(--muted));
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root .project-workspace.is-directory .folder-directory-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  align-items: start;
+  min-width: 0;
+  gap: 24px;
+}
+:root .project-workspace.is-directory .folder-directory-main {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 28px;
+}
+:root .project-workspace.is-directory .folder-section {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root .project-workspace.is-directory .folder-section-heading { min-height: 28px; margin-bottom: 12px; }
+:root .project-workspace.is-directory .folder-section-heading h3 {
+  margin: 0;
+  color: hsl(var(--ink));
+  font: 500 18px/24px var(--font-sans);
+  letter-spacing: -.025em;
+}
+:root .project-workspace.is-directory .folder-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+:root .project-workspace.is-directory .folder-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 156px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgb(255 255 255 / .08), transparent 58%), color-mix(in srgb, var(--glass-fill) 92%, var(--content-plate));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), 0 16px 30px -22px rgb(0 0 0 / .7);
+  color: hsl(var(--ink));
+  text-align: left;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(22px) saturate(1.18);
+  backdrop-filter: blur(22px) saturate(1.18);
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1), opacity 180ms cubic-bezier(.22, 1, .36, 1);
+}
+:root .project-workspace.is-directory .folder-card[data-kind="research"] .icon-folder { --folder-category-color: rgb(191 158 101); }
+:root .project-workspace.is-directory .folder-card[data-kind="design"] .icon-folder { --folder-category-color: rgb(185 126 112); }
+:root .project-workspace.is-directory .folder-card[data-kind="code"] .icon-folder { --folder-category-color: rgb(120 156 183); }
+:root .project-workspace.is-directory .folder-card[data-kind="general"] .icon-folder { --folder-category-color: rgb(158 143 126); }
+:root .project-workspace.is-directory .folder-card[data-folder-color="slate"] .icon-folder { --folder-category-color: rgb(147 155 163); }
+:root .project-workspace.is-directory .folder-card[data-folder-color="cyan"] .icon-folder { --folder-category-color: rgb(121 174 191); }
+:root .project-workspace.is-directory .folder-card[data-folder-color="blue"] .icon-folder { --folder-category-color: rgb(120 156 183); }
+:root .project-workspace.is-directory .folder-card[data-folder-color="amber"] .icon-folder { --folder-category-color: rgb(191 158 101); }
+:root .project-workspace.is-directory .folder-card[data-folder-color="coral"] .icon-folder { --folder-category-color: rgb(185 126 112); }
+:root .project-workspace.is-directory .folder-card .icon-folder-back { fill: color-mix(in srgb, var(--folder-category-color) 68%, var(--folder-front-plate)); }
+:root .project-workspace.is-directory .folder-card .icon-folder-pocket-base { fill: color-mix(in srgb, var(--folder-category-color) 48%, transparent); }
+:root .project-workspace.is-directory .folder-card .icon-folder-glass { background: linear-gradient(155deg, rgb(255 255 255 / .15), transparent 58%), color-mix(in srgb, var(--folder-category-color) 52%, var(--folder-front-plate)); }
+:root .project-workspace.is-directory .folder-card .icon-folder-papers { top: 21%; left: 7%; width: 45%; height: 31%; }
+:root .project-workspace.is-directory .folder-card .icon-folder-papers > span { border-color: rgb(255 255 255 / .38); box-shadow: 0 -5px 12px -4px rgb(0 0 0 / .58), 0 6px 14px -10px rgb(255 255 255 / .3); }
+:root .project-workspace.is-directory .folder-card.is-selected { border-color: color-mix(in srgb, var(--color-acid) 68%, var(--glass-edge)); }
+:root .project-workspace.is-directory .folder-card:hover:not(:disabled) { transform: translateY(-2px); }
+:root .project-workspace.is-directory :is(.folder-card, .folder-record-name, .folder-resume):focus-visible {
+  outline: 2px solid var(--color-acid);
+  outline-offset: 3px;
+}
+:root .project-workspace.is-directory .folder-directory-empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 24px 8px;
+  color: hsl(var(--muted));
+}
+:root .project-workspace.is-directory .folder-directory-empty h3 { margin: 0; color: hsl(var(--ink)); font-size: 16px; }
+:root .project-workspace.is-directory .folder-directory-empty p { max-width: 48ch; margin: 0 0 8px; font-size: 13px; line-height: 20px; }
+:root .project-workspace.is-directory .folder-record-table-wrap {
+  width: 100%;
+  overflow: auto;
+  max-height: 204px;
+  overscroll-behavior: contain;
+  border: 1px solid var(--glass-edge);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--content-plate) 88%, transparent);
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted) / .35) transparent;
+}
+:root .project-workspace.is-directory .folder-record-table {
+  width: 100%;
+  min-width: 600px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  color: hsl(var(--ink));
+}
+:root .project-workspace.is-directory .folder-record-table :is(th, td) {
+  height: 42px;
+  padding: 4px 12px;
+  overflow: hidden;
+  border-bottom: 1px solid hsl(var(--line));
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root .project-workspace.is-directory .folder-record-table th { position: sticky; z-index: 1; top: 0; height: 34px; background: var(--content-plate); color: hsl(var(--muted)); font-size: 12px; font-weight: 500; }
+:root .project-workspace.is-directory .folder-record-table tr:last-child td { border-bottom: 0; }
+:root .project-workspace.is-directory .folder-record-table th:first-child { width: 40%; }
+:root .project-workspace.is-directory .folder-record-table th:nth-child(2) { width: 14%; }
+:root .project-workspace.is-directory .folder-record-table th:nth-child(3) { width: 28%; }
+:root .project-workspace.is-directory .folder-record-table th:nth-child(4) { width: 18%; }
+:root .project-workspace.is-directory .folder-record-name {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  gap: 8px;
+  padding: 2px 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: hsl(var(--ink));
+  font: 500 13px/20px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+:root .project-workspace.is-directory .folder-record-name > svg { flex: 0 0 auto; color: hsl(var(--muted)); }
+:root .project-workspace.is-directory .folder-record-name > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:root .project-workspace.is-directory .folder-record-name > svg:last-child { opacity: .55; }
+:root .project-workspace.is-directory :is(.folder-record-type, .folder-record-state) { color: hsl(var(--muted)); font-size: 12px; }
+:root .project-workspace.is-directory .folder-record-location { display: flex; align-items: center; min-width: 0; gap: 7px; color: hsl(var(--muted)); font-size: 12px; }
+:root .project-workspace.is-directory .folder-record-location > svg { flex: 0 0 auto; }
+:root .project-workspace.is-directory .folder-record-location > span { overflow: hidden; text-overflow: ellipsis; }
+:root .project-workspace.is-directory .folder-record-table td.folder-record-empty { height: 84px; color: hsl(var(--muted)); font-size: 12px; white-space: normal; }
+:root .project-workspace.is-directory .folder-context-card {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 18px;
+  margin-top: 40px;
+  padding: 16px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--glass-fill) 86%, var(--content-plate));
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 20px 40px -15px rgb(0 0 0 / .55);
+  -webkit-backdrop-filter: blur(24px) saturate(1.12);
+  backdrop-filter: blur(24px) saturate(1.12);
+}
+:root .project-workspace.is-directory .folder-context-active { display: grid; min-width: 0; gap: 12px; }
+:root .project-workspace.is-directory :is(.folder-context-active, .folder-taskboard) h3 { margin: 0; font: 600 14px/20px var(--font-sans); letter-spacing: -.02em; overflow-wrap: anywhere; }
+:root .project-workspace.is-directory .folder-context-active > header { align-items: start; }
+:root .project-workspace.is-directory .folder-context-active > header > svg,
+:root .project-workspace.is-directory .folder-taskboard > header > svg { flex: 0 0 auto; color: hsl(var(--muted)); }
+:root .project-workspace.is-directory .folder-context-label { display: block; margin-bottom: 4px; color: hsl(var(--muted)); font: 400 11px/16px var(--font-sans); }
+:root .project-workspace.is-directory .folder-context-card p { margin: 0; color: hsl(var(--muted)); font-size: 12px; line-height: 19px; }
+:root .project-workspace.is-directory .folder-context-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root .project-workspace.is-directory .folder-context-stats { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; color: hsl(var(--muted)); font-size: 11px; }
+:root .project-workspace.is-directory .folder-context-stats > span { padding: 0; border: 0; border-radius: 0; background: transparent; }
+:root .project-workspace.is-directory .folder-context-stats strong { display: inline; margin: 0; color: hsl(var(--ink)); font: 600 13px/18px var(--font-sans); font-variant-numeric: tabular-nums; }
+:root .project-workspace.is-directory .folder-task-progress { display: block; width: 100%; height: 5px; overflow: hidden; appearance: none; border: 0; border-radius: 999px; background: hsl(var(--line)); }
+:root .project-workspace.is-directory .folder-task-progress::-webkit-progress-bar { border-radius: 999px; background: hsl(var(--line)); }
+:root .project-workspace.is-directory .folder-task-progress::-webkit-progress-value { border-radius: 999px; background: hsl(var(--ink) / .7); }
+:root .project-workspace.is-directory .folder-task-progress::-moz-progress-bar { border-radius: 999px; background: hsl(var(--ink) / .7); }
+:root .project-workspace.is-directory .folder-current-task { display: grid; min-width: 0; gap: 3px; }
+:root .project-workspace.is-directory .folder-current-task > strong { overflow: hidden; color: hsl(var(--ink)); font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+:root .project-workspace.is-directory .folder-current-task > small { color: hsl(var(--muted)); font-size: 11px; }
+:root .project-workspace.is-directory .folder-context-active > button { width: 100%; min-height: 36px; font-size: 12px; }
+:root .project-workspace.is-directory .folder-resume { display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: hsl(var(--ink)); text-align: left; cursor: pointer; }
+:root .project-workspace.is-directory .folder-resume > svg { flex: 0 0 auto; color: hsl(var(--muted)); }
+:root .project-workspace.is-directory .folder-resume > span { display: grid; min-width: 0; gap: 2px; }
+:root .project-workspace.is-directory .folder-resume strong { font-size: 12px; font-weight: 500; }
+:root .project-workspace.is-directory .folder-resume small { overflow: hidden; color: hsl(var(--muted)); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+:root .project-workspace.is-directory .folder-taskboard { display: grid; gap: 12px; padding-top: 16px; border-top: 1px solid hsl(var(--line)); }
+:root .project-workspace.is-directory .folder-task-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+:root .project-workspace.is-directory .folder-task-list > li { display: flex; align-items: start; min-width: 0; gap: 8px; }
+:root .project-workspace.is-directory .folder-task-marker { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 3px; border: 1px solid hsl(var(--muted) / .65); border-radius: 50%; }
+:root .project-workspace.is-directory .folder-task-marker[data-state="in-progress"] { border: 4px solid hsl(var(--muted) / .8); }
+:root .project-workspace.is-directory .folder-task-copy { display: grid; min-width: 0; gap: 3px; }
+:root .project-workspace.is-directory .folder-task-copy strong { overflow: hidden; color: hsl(var(--ink)); font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+:root .project-workspace.is-directory :is(.folder-task-copy small, .folder-task-more) { color: hsl(var(--muted)); font-size: 11px; line-height: 16px; }
+:root[data-theme="bright"] .project-workspace.is-directory .folder-context-card { box-shadow: inset 0 1px 0 var(--glass-highlight), 0 16px 32px -22px rgb(24 41 47 / .18); }
+
+/* The directory reference carries large curved reflections across the open
+   canvas. Keep these scoped to the folder route so editors retain their calmer scene. */
+:root .friday-workspace:has(.project-workspace.is-directory) .workspace-atmosphere::before,
+:root .friday-workspace:has(.project-workspace.is-directory) .workspace-atmosphere::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border: 1px solid rgb(229 236 241 / .09);
+  border-radius: 50%;
+  filter: blur(6px);
+}
+:root .friday-workspace:has(.project-workspace.is-directory) .workspace-atmosphere::before {
+  width: 118vw;
+  height: 102vh;
+  left: 18vw;
+  top: -50vh;
+  transform: rotate(-18deg);
+  background: linear-gradient(160deg, rgb(238 243 246 / .06), transparent 60%);
+}
+:root .friday-workspace:has(.project-workspace.is-directory) .workspace-atmosphere::after {
+  width: 128vw;
+  height: 96vh;
+  left: -28vw;
+  top: 58vh;
+  transform: rotate(12deg);
+  border-color: rgb(222 187 153 / .08);
+  background: linear-gradient(185deg, rgb(209 169 126 / .05), transparent 64%);
+}
+
+@container folder-directory (max-width: 1080px) {
+  :root .project-workspace.is-directory .folder-directory-layout { grid-template-columns: minmax(0, 1fr); }
+  :root .project-workspace.is-directory .folder-context-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 0; }
+  :root .project-workspace.is-directory .folder-taskboard { align-content: start; padding: 0 0 0 20px; border-top: 0; border-left: 1px solid hsl(var(--line)); }
+}
+@container folder-directory (max-width: 800px) {
+  :root .project-workspace.is-directory .folder-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :root .project-workspace.is-directory .folder-directory-heading { align-items: start; flex-direction: column; gap: 12px; }
+  :root .project-workspace.is-directory .folder-directory-heading h2 { font-size: 32px; }
+}
+@container folder-directory (max-width: 620px) {
+  :root .project-workspace.is-directory .folder-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  :root .project-workspace.is-directory .folder-directory-count { white-space: normal; text-align: right; }
+  :root .project-workspace.is-directory .folder-context-card { grid-template-columns: minmax(0, 1fr); }
+  :root .project-workspace.is-directory .folder-taskboard { padding: 16px 0 0; border-top: 1px solid hsl(var(--line)); border-left: 0; }
+}
+@container folder-directory (max-width: 380px) {
+  :root .project-workspace.is-directory .folder-grid { grid-template-columns: minmax(0, 1fr); }
+  :root .project-workspace.is-directory .folder-directory-heading h2 { font-size: 26px; }
+  :root .project-workspace.is-directory .folder-directory-toolbar { align-items: stretch; flex-direction: column; gap: 8px; }
+  :root .project-workspace.is-directory .folder-directory-search { width: 100%; }
+  :root .project-workspace.is-directory .folder-directory-count { text-align: left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not(.full-motion) .project-workspace.is-directory .folder-card { transition: none; }
+}
+:root.reduce-motion .project-workspace.is-directory .folder-card { transition: none; }
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root .project-workspace.is-directory .folder-card,
+  :root .project-workspace.is-directory .folder-context-card { background: var(--content-plate); }
+}

@@ -11,6 +11,8 @@
 /* Shared fullscreen workspace and ASCII instrumentation. */
 .control-room-shell { width: 100vw; height: 100dvh; display: flex; flex-direction: column; background: hsl(var(--canvas)); color: hsl(var(--ink)); }
 .control-room-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.control-room-view { position: absolute; inset: 0; display: flex; min-width: 0; min-height: 0; }
+.control-room-view > * { width: 100%; height: 100%; min-width: 0; min-height: 0; }
 .workspace-inspector { position: absolute; inset: 16px 16px 16px auto; width: min(600px, calc(100% - 32px)); z-index: 40; border: 1px solid hsl(var(--line)); border-radius: 16px; overflow: hidden; background: hsl(var(--surface)); box-shadow: 0 20px 40px -15px rgba(0,0,0,.6); animation: instrument-enter 180ms var(--ease-friday) both; }
 .inspector-close { position: absolute; right: 8px; top: 8px; z-index: 2; }
 .workspace-inspector .operations-workspace { padding: 32px 24px; }
@@ -196,13 +198,13 @@
 .operations-readings li.is-over-budget strong { color: var(--color-fail); }
 
 /* ASCII Reveal-inspired staged glyph layers use only GPU opacity/transform. */
-.fullscreen-mark .boot-ascii { position: absolute; font: clamp(12px, 2vw, 20px)/1.2 var(--font-mono); color: hsl(var(--muted)); animation: instrument-fade-out 180ms var(--ease-friday) 160ms both; }
-.fullscreen-mark > .contour-core { width: 96px; height: 96px; animation: instrument-enter 180ms var(--ease-friday) 220ms both; }
-.fullscreen-mark > span:not(.contour-core) { animation: instrument-enter 180ms var(--ease-friday) 160ms both; }
+.fullscreen-mark .boot-ascii { position: absolute; font: clamp(12px, 2vw, 20px)/1.2 var(--font-mono); color: hsl(var(--muted)); animation: instrument-fade-out 120ms var(--ease-friday) 60ms both; }
+.fullscreen-mark > .contour-core { width: 96px; height: 96px; animation: instrument-enter 120ms var(--ease-friday) both; }
+.fullscreen-mark > span:not(.contour-core) { animation: instrument-enter 120ms var(--ease-friday) 40ms both; }
 .boot-register { display: flex; gap: 24px; font: 9px var(--font-mono); color: hsl(var(--muted)); }
 .boot-register span { animation: instrument-enter 120ms var(--ease-friday) both; }
-.boot-register span:nth-child(2) { animation-delay: 120ms; }
-.boot-register span:nth-child(3) { animation-delay: 240ms; }
+.boot-register span:nth-child(2) { animation-delay: 40ms; }
+.boot-register span:nth-child(3) { animation-delay: 80ms; }
 .contour-core { position: relative; }
 .contour-state-ring { position: absolute; inset: 4%; pointer-events: none; border: 1px dashed currentColor; border-radius: 50%; opacity: 0; transition: opacity 120ms var(--ease-friday), transform 180ms var(--ease-friday); }
 .contour-core-active .contour-state-ring { opacity: .5; }
@@ -493,6 +495,16 @@ body {
     scroll-behavior: auto !important;
   }
  } }
+
+/* The explicit Reduced setting applies even when the operating system allows motion. */
+:root.reduce-motion,
+:root.reduce-motion *,
+:root.reduce-motion *::before,
+:root.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
 
 /* ============================================================================
    WATERMELON UI + BENCHO SCOPED DESIGN TOKENS (APPEND-ONLY)

@@ -9,6 +9,20 @@ import threading
 import time
 
 
+def disable_slow_windows_wmi_probe():
+    """Keep the bundled Needle/ONNX import on Python's non-WMI fallback."""
+    import platform
+
+    def unavailable(*_arguments):
+        raise OSError("WMI platform probe unavailable")
+
+    if hasattr(platform, "_wmi_query"):
+        platform._wmi_query = unavailable
+
+
+disable_slow_windows_wmi_probe()
+
+
 def configure_stdio():
     """Match the native UTF-8 pipe reader even under Windows legacy code pages."""
     for stream in (sys.stdin, sys.stdout, sys.stderr):

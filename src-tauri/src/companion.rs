@@ -226,13 +226,19 @@ impl CompanionManager {
         let output = child.stdout.take().ok_or("Gateway output is unavailable")?;
         let diagnostics = Arc::new(Mutex::new(String::new()));
         let diagnostic_buffer = diagnostics.clone();
-        let stderr = child.stderr.take().ok_or("Gateway diagnostics are unavailable")?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or("Gateway diagnostics are unavailable")?;
         let diagnostic_reader = tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 if let Ok(mut details) = diagnostic_buffer.lock() {
                     let remaining = 4000_usize.saturating_sub(details.chars().count());
-                    if remaining > 0 { details.extend(line.chars().take(remaining)); details.push('\n'); }
+                    if remaining > 0 {
+                        details.extend(line.chars().take(remaining));
+                        details.push('\n');
+                    }
                 }
             }
         });
@@ -254,10 +260,16 @@ impl CompanionManager {
                         let data = &message["payload"];
                         state.running = true;
                         state.address = data["address"].as_str().unwrap_or_default().into();
-                        state.local_address = data["localAddress"].as_str().unwrap_or(&state.address).into();
-                        state.tailscale_address = data["tailscaleAddress"].as_str().map(str::to_owned);
-                        state.tailscale_https_address = data["tailscaleHttpsAddress"].as_str().map(str::to_owned);
-                        state.tailscale_message = data["tailscaleMessage"].as_str().unwrap_or_default().into();
+                        state.local_address = data["localAddress"]
+                            .as_str()
+                            .unwrap_or(&state.address)
+                            .into();
+                        state.tailscale_address =
+                            data["tailscaleAddress"].as_str().map(str::to_owned);
+                        state.tailscale_https_address =
+                            data["tailscaleHttpsAddress"].as_str().map(str::to_owned);
+                        state.tailscale_message =
+                            data["tailscaleMessage"].as_str().unwrap_or_default().into();
                         state.pin = data["pin"].as_str().unwrap_or_default().into();
                         state.pin_expires_at = data["pinExpiresAt"].as_f64().unwrap_or_default();
                         state.devices =
@@ -453,7 +465,11 @@ impl CompanionManager {
             let _ = failed.child.kill().await;
         }
         let details = diagnostics.lock().map_err(|e| e.to_string())?.clone();
-        let reason = if details.contains("ModuleNotFoundError") { "Companion packages are missing. Use Repair setup, then enable the companion again." } else { "The companion could not start. Retry, or inspect the startup details below." };
+        let reason = if details.contains("ModuleNotFoundError") {
+            "Companion packages are missing. Use Repair setup, then enable the companion again."
+        } else {
+            "The companion could not start. Retry, or inspect the startup details below."
+        };
         Err(format!("{reason}\n{details}"))
     }
     async fn stop(&self, agent: &AgentCore) -> Result<(), String> {

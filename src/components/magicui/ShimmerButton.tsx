@@ -39,7 +39,7 @@ export const ShimmerButton = React.forwardRef<HTMLButtonElement, ShimmerButtonPr
         }
         className={cn(
           "group relative z-0 flex cursor-pointer items-center justify-center overflow-hidden [border-radius:var(--radius)] border border-[var(--color-edge)] px-3.5 py-1.5 whitespace-nowrap text-xs font-medium text-[var(--color-text)] [background:var(--bg)]",
-          "transform-gpu transition-all duration-200 ease-out active:scale-95 hover:border-[var(--color-mute)]",
+          "transform-gpu transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-95 hover:border-[var(--color-mute)]",
           className
         )}
         ref={ref}

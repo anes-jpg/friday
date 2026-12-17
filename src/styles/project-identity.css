@@ -1,0 +1,35 @@
+.project-mark { --project-identity-color: rgb(147 155 163); display: inline-grid; flex: 0 0 auto; place-items: center; width: 40px; height: 40px; border: 1px solid color-mix(in srgb, var(--project-identity-color) 48%, var(--glass-edge)); border-radius: 12px; color: hsl(var(--ink)); background: color-mix(in srgb, var(--project-identity-color) 20%, var(--content-plate)); }
+.project-mark[data-kind=code] { --project-identity-color: rgb(120 156 183); }
+.project-mark[data-kind=research] { --project-identity-color: rgb(191 158 101); }
+.project-mark[data-kind=design] { --project-identity-color: rgb(185 126 112); }
+.project-mark[data-folder-color=slate], .project-folder-color-swatch[data-folder-color=slate] { --project-identity-color: #939ba3; }
+.project-mark[data-folder-color=cyan], .project-folder-color-swatch[data-folder-color=cyan] { --project-identity-color: #79aebf; }
+.project-mark[data-folder-color=blue], .project-folder-color-swatch[data-folder-color=blue] { --project-identity-color: #789cb7; }
+.project-mark[data-folder-color=amber], .project-folder-color-swatch[data-folder-color=amber] { --project-identity-color: #bf9e65; }
+.project-mark[data-folder-color=coral], .project-folder-color-swatch[data-folder-color=coral] { --project-identity-color: #b97e70; }
+.project-mark.project-heading-mark { width: 64px; height: 64px; border-radius: 16px; }
+.project-mark.project-monogram { width: 32px; height: 32px; border-radius: 8px; }
+.project-mark.project-setup-identity-mark { width: 48px; height: 48px; border-radius: 16px; }
+.project-identity-picker { display: grid; gap: 24px; }
+.project-identity-picker fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+.project-identity-picker legend { margin-bottom: 12px; font: 600 12px/18px var(--font-sans); color: hsl(var(--ink)); }
+.project-icon-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.project-icon-options label { position: relative; min-width: 0; cursor: pointer; }
+.project-icon-options input, .project-folder-color-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.project-icon-options label > span { display: grid; justify-items: center; gap: 8px; padding: 12px 4px; min-height: 68px; border: 1px solid hsl(var(--line)); border-radius: 12px; background: hsl(var(--surface) / .65); }
+.project-icon-options small { color: hsl(var(--muted)); font: 400 11px/16px var(--font-sans); }
+.project-icon-options label[data-selected=true] > span { border-color: var(--color-acid); background: color-mix(in srgb, var(--color-acid) 10%, var(--content-plate)); }
+.project-icon-options label[data-selected=true] small { color: hsl(var(--ink)); }
+.project-icon-options input:focus-visible + span, .project-folder-color-options input:focus-visible + span { outline: 2px solid var(--color-acid); outline-offset: 3px; }
+.project-icon-options label:hover > span { border-color: hsl(var(--line-strong)); }
+.project-folder-color-options { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.project-folder-color-options label { display: grid; justify-items: center; gap: 8px; position: relative; min-width: 0; cursor: pointer; }
+.project-folder-color-swatch { --project-identity-color: #939ba3; display: grid; width: 32px; height: 32px; place-items: center; border-radius: 50%; background: var(--project-identity-color); border: 4px solid var(--content-plate); outline: 1px solid hsl(var(--line)); }
+.project-folder-color-swatch[data-folder-color=auto] { background: linear-gradient(135deg, #789cb7 50%, #bf9e65 50%); }
+.project-folder-color-options label[data-selected=true] .project-folder-color-swatch { outline: 2px solid var(--color-acid); }
+.project-folder-color-options small { color: hsl(var(--muted)); text-align: center; font: 400 10px/16px var(--font-sans); }
+.project-folder-color-options label[data-selected=true] small { color: hsl(var(--ink)); }
+.project-identity-picker fieldset:disabled label { cursor: default; opacity: .6; }
+.icon-folder-project-mark { position: absolute; z-index: 4; top: 18%; left: 8%; }
+.icon-folder-project-mark.project-mark { width: 32px; height: 32px; border-radius: 8px; background: var(--content-plate); }
+@media (max-width: 420px) { .project-folder-color-options { gap: 4px; } .project-folder-color-options small { font-size: 9px; } }

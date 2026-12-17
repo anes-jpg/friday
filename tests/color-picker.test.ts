@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest"
-import { paletteColors, parseColor, updatePalette, withAlpha } from "../src/lib/color-picker"
+import { hexToPicker, paletteColors, parseColor, pickerToHex, updatePalette, withAlpha } from "../src/lib/color-picker"
+
+describe("board color editing", () => {
+  it("keeps precise channels through a round trip, including dark and near-gray colors", () => {
+    for (const hex of ["#46798c", "#0d01f3", "#fa3239", "#000001", "#eff0ef", "#081010", "#000000", "#ffffff"]) {
+      expect(pickerToHex(hexToPicker(hex))).toBe(hex)
+    }
+    expect(() => hexToPicker("#1234abcd")).toThrow("six-digit")
+  })
+  it("preserves hue through gray and permits moving the hue handle to either red endpoint", () => {
+    const neutral = hexToPicker("#808080", 210)
+    expect(pickerToHex({ ...neutral, saturation: 100 })).toBe("#004080")
+    const spectrum = [0, 60, 120, 180, 240, 300, 360].map(hue => pickerToHex({ hue, saturation: 100, brightness: 100 }))
+    expect(spectrum).toEqual(["#ff0000", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#ff00ff", "#ff0000"])
+  })
+})
 
 describe("client brand color parsing", () => {
   it("accepts shorthand, alpha, palette names and finite RGB", () => {

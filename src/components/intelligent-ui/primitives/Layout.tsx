@@ -13,12 +13,12 @@ export interface LayoutChildProps {
 }
 
 export const ColPrimitive: React.FC<LayoutChildProps> = ({ children, className = "" }) => {
-  return <div className={`flex flex-col gap-3.5 w-full ${className}`}>{children}</div>
+  return <div className={`flex min-w-0 flex-col gap-3.5 w-full ${className}`}>{children}</div>
 }
 
 export const RowPrimitive: React.FC<LayoutChildProps> = ({ children, className = "" }) => {
   return (
-    <div className={`flex flex-wrap items-center gap-3 w-full ${className}`}>
+    <div className={`flex min-w-0 flex-wrap items-center gap-3 w-full ${className}`}>
       {children}
     </div>
   )
@@ -27,7 +27,7 @@ export const RowPrimitive: React.FC<LayoutChildProps> = ({ children, className =
 export const BoxPrimitive: React.FC<LayoutChildProps> = ({ children, className = "" }) => {
   return (
     <div
-      className={`rounded-2xl border border-black/10 dark:border-white/10 bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] ${className}`}
+      className={`min-w-0 [overflow-wrap:anywhere] rounded-2xl border border-black/10 dark:border-white/10 bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] ${className}`}
     >
       {children}
     </div>
@@ -48,7 +48,7 @@ export const GridPrimitive: React.FC<LayoutChildProps & { columns?: number }> = 
       ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-4"
       : "grid-cols-1 md:grid-cols-2"
 
-  return <div className={`grid ${colClass} gap-3.5 w-full ${className}`}>{children}</div>
+  return <div className={`grid min-w-0 ${colClass} gap-3.5 w-full ${className}`}>{children}</div>
 }
 
 export const CardPrimitive: React.FC<
@@ -64,11 +64,11 @@ export const CardPrimitive: React.FC<
 
   return (
     <div
-      className={`rounded-2xl border border-black/10 dark:border-white/10 bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] space-y-3.5 ${className}`}
+      className={`min-w-0 [overflow-wrap:anywhere] rounded-2xl border border-black/10 dark:border-white/10 bg-[hsl(var(--surface-raised))] p-4 shadow-[0_20px_40px_-15px_rgba(0,0,0,0.6)] space-y-3.5 ${className}`}
     >
       {(displayTitle || displaySubtitle || displayBadge) && (
-        <div className="flex items-start justify-between border-b border-black/10 dark:border-white/[0.08] pb-3">
-          <div className="space-y-0.5">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-2 border-b border-black/10 dark:border-white/[0.08] pb-3">
+          <div className="min-w-0 flex-1 basis-40 space-y-0.5">
             {displayTitle && (
               <h3 className="text-sm font-semibold tracking-[-0.02em] text-[hsl(var(--ink))]">
                 {displayTitle}
@@ -79,7 +79,7 @@ export const CardPrimitive: React.FC<
             )}
           </div>
           {displayBadge && (
-            <span className="px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-black/10 dark:bg-white/10 text-[hsl(var(--ink))]">
+            <span className="max-w-full px-2 py-0.5 rounded text-[10px] font-mono uppercase bg-black/10 dark:bg-white/10 text-[hsl(var(--ink))]">
               {displayBadge}
             </span>
           )}

@@ -1,0 +1,6 @@
+/* Fixture geometry only. Production component styles remain unchanged. */
+.chat-visual-fixture { height:100dvh; width:100%; display:flex; flex-direction:column; min-width:0; color:hsl(var(--ink)); background:hsl(var(--canvas)); }
+.chat-visual-caption { flex:none; margin:0; padding:8px 16px; border-bottom:1px solid hsl(var(--line)); color:hsl(var(--muted)); font-size:12px; line-height:18px; }
+.chat-visual-frame { flex:1; min-width:0; min-height:0; width:100%; overflow:hidden; }
+.chat-visual-frame[data-pane="dock"] { width:288px; max-width:100%; border-right:1px solid hsl(var(--line)); }
+.chat-visual-content { width:100%; height:100%; min-width:0; min-height:0; overflow:auto; }
